@@ -119,6 +119,8 @@ export class PostgresStore implements DataStore {
       connectionString: databaseUrl,
       ...(requiresSsl(databaseUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
       max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 10,
+      connectionTimeoutMillis: 15_000,
+      idleTimeoutMillis: 30_000,
     });
   }
 
@@ -132,17 +134,30 @@ export class PostgresStore implements DataStore {
         connectionString: directUrl,
         ...(requiresSsl(directUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
         max: 2,
+        connectionTimeoutMillis: 15_000,
       });
       try {
-        for (const statement of STATEMENTS) await direct.query(statement);
+        await this.runSchema(direct);
       } finally {
         await direct.end();
       }
       return;
     }
-    for (const statement of STATEMENTS) {
-      await this.pool.query(statement);
+    await this.runSchema(this.pool);
+  }
+
+  private async runSchema(pool: Pool): Promise<void> {
+    for (let index = 0; index < STATEMENTS.length; index++) {
+      const statement = STATEMENTS[index];
+      if (process.env.DEBUG_SCHEMA === '1') {
+        console.log('[schema]', index + 1, statement.replace(/\s+/g, ' ').slice(0, 70));
+      }
+      await pool.query(statement);
     }
+  }
+
+  public async ping(): Promise<void> {
+    await this.pool.query('SELECT 1');
   }
 
   public async close(): Promise<void> {

@@ -64,6 +64,9 @@ export interface DataStore {
   expireInvites(now: number): Promise<number>;
   pendingInvitesFor(userId: number, now: number): Promise<InviteRecord[]>;
 
+  /** Cheap connectivity probe used by /api/health. */
+  ping(): Promise<void>;
+
   close(): Promise<void>;
 }
 
@@ -78,9 +81,27 @@ export async function createStore(
   if (config.databaseUrl) {
     const { PostgresStore } = await import('./postgres');
     const store = new PostgresStore(config.databaseUrl);
-    await store.init(config.directUrl);
-    console.log('[arena] persistence: PostgreSQL');
-    return { store, close: () => store.close() };
+    // Managed poolers can briefly reject DDL when their client limit is saturated.
+    const attempts = 5;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        await store.init(config.directUrl);
+        console.log('[arena] persistence: PostgreSQL');
+        return { store, close: () => store.close() };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (attempt === attempts) {
+          await store.close().catch(() => undefined);
+          throw new Error(
+            `Не удалось подготовить схему PostgreSQL: ${message}. ` +
+              'Проверьте DATABASE_URL/DIRECT_URL, доступность хоста (IPv4/IPv6) и лимит соединений пулера.'
+          );
+        }
+        console.warn(`[arena] схема не создана (попытка ${attempt}/${attempts}): ${message}`);
+        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+      }
+    }
+    throw new Error('Не удалось подготовить схему PostgreSQL: неизвестная ошибка.');
   }
   const { Repo } = await import('./db');
   const store = new SqliteStore(new Repo(config.dbPath));
@@ -195,6 +216,10 @@ export class SqliteStore implements DataStore {
   public async pendingInvitesFor(userId: number, now: number): Promise<InviteRecord[]> {
     return this.repo.pendingInvitesFor(userId, now);
   }
+  public async ping(): Promise<void> {
+    this.repo.ping();
+  }
+
   public async close(): Promise<void> {
     this.repo.close();
   }

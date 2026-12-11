@@ -164,6 +164,10 @@ export class Repo {
     }
   }
 
+  public ping(): void {
+    this.db.prepare('SELECT 1').get();
+  }
+
   public close(): void {
     this.db.close();
   }

@@ -321,13 +321,19 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     { auth: true }
   );
 
-  router.add('GET', '/api/health', ({ res }) => {
-    json(res, 200, {
-      ok: true,
-      cards: 20,
-      persistence: config.databaseUrl ? 'postgres' : 'sqlite',
-      now: config.now(),
-    });
+  router.add('GET', '/api/health', async ({ res }) => {
+    try {
+      await repo.ping();
+      json(res, 200, {
+        ok: true,
+        cards: 20,
+        persistence: config.databaseUrl ? 'postgres' : 'sqlite',
+        db: 'ok',
+        now: config.now(),
+      });
+    } catch {
+      json(res, 503, { ok: false, cards: 20, db: 'unavailable', now: config.now() });
+    }
   });
 }
 

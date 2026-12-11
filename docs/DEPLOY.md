@@ -119,7 +119,7 @@ npm run server:start        # http://127.0.0.1:8787 — отдаёт и клие
 | `DATABASE_URL` | — | PostgreSQL вместо SQLite (Supabase transaction pooler, 6543) |
 | `DIRECT_URL` | — | session pooler (5432) только для создания схемы |
 | `PGSSL` | авто | `require` / `disable`; для Supabase TLS включается сам |
-| `PG_POOL_MAX` | `10` | размер пула соединений PostgreSQL |
+| `PG_POOL_MAX` | `4` | размер пула; у Supabase session-пулер даёт всего 15 клиентов |
 | `DB_PATH` | `server/data/arena.db` | файл SQLite; **должен лежать на постоянном диске** |
 | `AUTH_SECRET` | `dev-secret-change-me` | подпись токенов — **обязательно смените** |
 | `STATIC_DIR` | `dist` | папка со собранным клиентом |
@@ -258,7 +258,21 @@ DIRECT_URL=postgresql://postgres.<ref>:<PASSWORD>@aws-0-eu-west-1.pooler.supabas
 поэтому с pgbouncer совместимо; регистрация выполняется в транзакции на одном соединении.
 
 TLS включается автоматически для хостов `*.supabase.com/co/net` и при `sslmode=require`.
-Принудительно: `PGSSL=require` или `PGSSL=disable`. Размер пула — `PG_POOL_MAX` (по умолчанию 10).
+Принудительно: `PGSSL=require` или `PGSSL=disable`.
+
+### Лимиты и адреса Supabase
+
+- **Session-пулер держит максимум 15 клиентов.** Если пул больше, при старте можно получить
+  `EMAXCONNSESSION: max clients reached in session mode`. Поэтому `PG_POOL_MAX=4`
+  (или `3`), а не 10.
+- **Прямой хост** `db.<ref>.supabase.co` отдаётся **только по IPv6**. Он удобен локально
+  (если у провайдера есть IPv6) и не подходит для площадок без IPv6 — там нужен пулер
+  или платная IPv4-надстройка Supabase.
+- При старте схема создаётся с **5 повторами** (пауза 1.5–7.5 с): пулер может кратко
+  отказывать в DDL, когда его клиентский лимит занят. Если все попытки неудачны — в логе
+  будет понятная ошибка с подсказкой.
+- `EHOSTUNREACH` при старте означает, что **сеть хостинга не может достучаться до адреса БД**:
+  проверьте, IPv4 это или IPv6, и доступен ли порт 6543/5432 с площадки. Это не ошибка кода.
 
 Проверка после деплоя:
 
@@ -338,29 +352,37 @@ curl https://<домен>/api/health
 
 ### Layero: Node-приложение (клиент + API + WebSocket + PostgreSQL)
 
-1. Тип приложения: **Node.js**, корень — репозиторий.
-2. **Build command**:
-   ```bash
-   npm ci --include=dev && npm run build && npm ci --prefix server --include=dev --ignore-scripts && npm run server:build
-   ```
-   `--include=dev` обязателен: на некоторых платформах `NODE_ENV=production` на этапе сборки,
-   и без него не поставятся Vite и TypeScript.
-3. **Start command**:
-   ```bash
-   node server/dist/server/src/index.js
-   ```
-4. **Node.js version: 24** — сервер использует встроенный `node:sqlite`. Если в Layero максимум
-   22.x, добавьте флаг: `node --experimental-sqlite server/dist/server/src/index.js`.
-5. **Переменные окружения** (панель Layero):
+В панели Layero **три разных поля**, их нельзя путать:
+
+| Поле | Значение |
+|---|---|
+| **Install / Build dependencies** | `npm ci --include=dev && npm run build && npm ci --prefix server --include=dev --ignore-scripts && npm run server:build` |
+| **Build command** | оставить **пустым** (сборка уже выполнена на шаге Install) |
+| **Start / Run command** | `node server/dist/server/src/index.js` |
+
+Типичная ошибка: вписать `node server/dist/server/src/index.js` в **Build command**. Тогда
+сервер запускается на этапе сборки, пытается подключиться к базе и деплой падает с
+`EHOSTUNREACH` — при этом код и сборка тут ни при чём.
+
+`--include=dev` обязателен: на некоторых платформах `NODE_ENV=production` на этапе сборки,
+и без него не поставятся Vite и TypeScript.
+
+**Node.js version: 24.** С Postgres путь `node:sqlite` не загружается, поэтому 22.x тоже
+заведётся; на 22.x с SQLite нужен флаг `node --experimental-sqlite`.
+**Переменные окружения** (панель Layero):
    - `DATABASE_URL` — transaction pooler Supabase (6543)
    - `DIRECT_URL` — session pooler Supabase (5432)
    - `AUTH_SECRET` — случайная строка (`openssl rand -hex 32`)
    - `STATIC_DIR=dist`
+   - `PG_POOL_MAX=4` — у session-пулера всего 15 клиентов
    - `PORT` обычно выдаёт платформа сама; если нет — `8787`
-   - опционально `PGSSL`, `PG_POOL_MAX`, `MATCH_WINDOW_MS`, `RECONNECT_GRACE_MS`
-6. **Health check**: `/api/health` (должен вернуть `ok:true` и `persistence:"postgres"`).
-7. Убедитесь, что прокси пропускает **WebSocket upgrade** на `/ws`; если Layero даёт отдельный
-   домен для API — соберите статику с `VITE_API_BASE`/`VITE_WS_URL` (см. вариант 4).
+   - опционально `PGSSL`, `MATCH_WINDOW_MS`, `RECONNECT_GRACE_MS`
+
+**Health check**: `/api/health` должен вернуть `ok:true`, `persistence:"postgres"` и `db:"ok"`.
+Если `db:"unavailable"` — сервер поднялся, но база недоступна; смотрите лог старта.
+
+Убедитесь, что прокси пропускает **WebSocket upgrade** на `/ws`; если Layero даёт отдельный
+домен для API — соберите статику с `VITE_API_BASE`/`VITE_WS_URL` (см. вариант 4).
 
 ### Layero: только статика (офлайн)
 
@@ -418,6 +440,9 @@ curl https://<домен>/api/health
 | Аккаунты пропали после редеплоя | нет постоянного диска под `DB_PATH` |
 | Страница 404 на Pages | публикуется не `dist`, либо Pages не включён в Settings → Pages |
 | `node:sqlite` не найден | Node ниже 22.5; нужен Node 24 |
+| `EHOSTUNREACH` при старте | сеть хостинга не видит адрес БД (IPv4/IPv6 или закрытый порт). Проверьте доступность 6543/5432 с площадки |
+| `EMAXCONNSESSION: max clients reached` | у Supabase session-пулера лимит 15 клиентов: `PG_POOL_MAX=4`, лишние соединения закрыть |
+| `db:"unavailable"` в /api/health | сервер работает, база недоступна: смотрите лог старта и лимиты пулера |
 | В лобби пусто, хотя друзья есть | оба игрока должны быть в сети; статус обновляется по WebSocket |
 
 ---
@@ -428,7 +453,8 @@ curl https://<домен>/api/health
 - `server/dist/server/src/index.js` — точка входа сервера.
 - `server/src/config.ts` — все переменные окружения.
 - `server/src/store.ts` — выбор бэкенда, интерфейс хранилища.
-- `server/src/postgres.ts` — PostgreSQL/Supabase (TLS, пулер, схема).
+- `server/src/postgres.ts` — PostgreSQL/Supabase (TLS, пулер, схема, ping).
+- `server/src/env.ts` — загрузка локального `.env` (в процесс-окружении приоритет выше).
 - `server/src/db.ts` — SQLite для локальной разработки.
 - `.env.example` — шаблон переменных (секреты не коммитятся).
 - `.github/workflows/pages.yml` — авто-деплой клиента на GitHub Pages.

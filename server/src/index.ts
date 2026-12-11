@@ -1,7 +1,9 @@
 import { loadConfig } from './config';
 import { createApp } from './app';
+import { loadDotEnv } from './env';
 
 async function main(): Promise<void> {
+  if (loadDotEnv()) console.log('[arena] .env загружен');
   const config = loadConfig();
   const app = await createApp(config);
   const port = await app.listen();
