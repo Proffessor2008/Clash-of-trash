@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --font-display: "Segoe UI", "Inter", "SF Pro Display", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #111b33 0%, #070b16 62%, #03050b 100%);
+  font-family: var(--font-display);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes card-deny {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px) rotate(-2deg); }
+  45% { transform: translateX(5px) rotate(2deg); }
+  70% { transform: translateX(-3px) rotate(-1deg); }
+}
+
+.animate-card-deny {
+  animation: card-deny 0.28s ease-out;
+}
+
+@keyframes energy-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.energy-sheen {
+  background-image: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.34) 48%,
+    rgba(255, 255, 255, 0.08) 60%,
+    transparent 78%
+  );
+  background-size: 200% 100%;
+  animation: energy-shimmer 2.1s linear infinite;
+}
+
+@keyframes surge-pulse {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(232, 121, 249, 0.55), inset 0 0 8px rgba(250, 204, 21, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(250, 204, 21, 0.85), inset 0 0 14px rgba(232, 121, 249, 0.45);
+  }
+}
+
+.animate-surge {
+  animation: surge-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes card-enter {
+  0% {
+    opacity: 0.4;
+    transform: translateY(8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-enter {
+  animation: card-enter 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes badge-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2px); }
+}
+
+.animate-badge-float {
+  animation: badge-float 2.6s ease-in-out infinite;
+}
+
+@keyframes level-up-flash {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.9), inset 0 0 28px rgba(254, 240, 138, 0.7);
+  }
+  45% {
+    transform: scale(1.028);
+    box-shadow: 0 0 28px 6px rgba(52, 211, 153, 0.65), inset 0 0 18px rgba(110, 231, 183, 0.45);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0), inset 0 0 0 rgba(52, 211, 153, 0);
+  }
+}
+
+.animate-level-up {
+  animation: level-up-flash 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes reward-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.84);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-reward-pop {
+  animation: reward-pop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes upgrade-ready-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(52, 211, 153, 0.9);
+  }
+}
+
+.animate-upgrade-glow {
+  animation: upgrade-ready-glow 1.5s ease-in-out infinite;
+}

@@ -1,0 +1,498 @@
+export type Team = 'blue' | 'red';
+
+export type GameMode = 'bot' | 'local2p' | 'online';
+export type Difficulty = 'normal' | 'tactician';
+export type ScreenPhase = 'menu' | 'playing' | 'paused' | 'finishing' | 'gameover';
+
+export type CardId =
+  | 'fighter'
+  | 'archer'
+  | 'golem'
+  | 'swarm'
+  | 'interceptor'
+  | 'orb'
+  | 'haste'
+  | 'pylon'
+  | 'valkyrie'
+  | 'cryomage'
+  | 'sniper'
+  | 'dreadnought'
+  | 'frost'
+  | 'reactor'
+  | 'bulwark'
+  | 'medic'
+  | 'stalker'
+  | 'mortar'
+  | 'leviathan'
+  | 'imp';
+
+export type CardRole = 'troop' | 'spell' | 'building';
+export type CardRarity = 'core' | 'rare' | 'epic';
+export type MoveLayer = 'ground' | 'air';
+export type TargetPreference = 'ground' | 'both' | 'buildings';
+export type TowerSlot = 'left' | 'right' | 'citadel';
+/** How the character deals its damage — shown in the collection UI and used by balance rules. */
+export type AttackType = 'melee' | 'ranged' | 'splash' | 'beam' | 'artillery' | 'heal' | 'none';
+/** How the character crosses the plasma rift: over the bridges, straight through, or flying. */
+export type RiverCrossing = 'bridge' | 'ford' | 'air';
+/** Target selection flavour: closest enemy or the squishiest one in sight. */
+export type TargetPriority = 'nearest' | 'fragile';
+
+export interface CardDef {
+  id: CardId;
+  name: string;
+  subtitle: string;
+  cost: number;
+  role: CardRole;
+  rarity: CardRarity;
+  isNew?: boolean;
+  count?: number;
+  hp?: number;
+  damage?: number;
+  towerDamageMultiplier?: number;
+  attackInterval?: number;
+  range?: number;
+  sightRange?: number;
+  speed?: number;
+  radius?: number;
+  moveLayer?: MoveLayer;
+  targets?: TargetPreference;
+  spellRadius?: number;
+  splashRadius?: number;
+  whirlwindRadius?: number;
+  slowDuration?: number;
+  freezeDuration?: number;
+  towerFreezeDuration?: number;
+  spawnInterval?: number;
+  spawnCount?: number;
+  deathSpawnCount?: number;
+  duration?: number;
+  projectileSpeed?: number;
+  deployTime?: number;
+  knockback?: number;
+  /** Presentation + balance metadata */
+  attackType?: AttackType;
+  riverCrossing?: RiverCrossing;
+  targetPriority?: TargetPriority;
+  /** Flat reduction of every non-spell hit (spells ignore armor). */
+  armor?: number;
+  /** Opens the fight hidden; attacks and nearby enemies reveal the character. */
+  stealth?: boolean;
+  stealthReveal?: number;
+  /** Support characters: healing pulse. */
+  healAmount?: number;
+  healRadius?: number;
+  /** Artillery dead zone: cannot attack targets closer than this. */
+  minRange?: number;
+  /** Takes reduced damage while standing in the rift. */
+  riverDamageReduction?: number;
+  /** Detonates on death, damaging enemies of the owner. */
+  deathBlast?: number;
+  deathBlastRadius?: number;
+  accent: string;
+  description: string;
+}
+
+export interface DeckPreset {
+  id: string;
+  name: string;
+  cards: CardId[];
+}
+
+export interface Tower {
+  id: string;
+  team: Team;
+  slot: TowerSlot;
+  level: number;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  displayHp: number;
+  maxHp: number;
+  damage: number;
+  range: number;
+  attackInterval: number;
+  attackCooldown: number;
+  active: boolean;
+  awakenProgress: number;
+  destroyed: boolean;
+  aimAngle: number;
+  recoil: number;
+  hitFlash: number;
+  hasteTimer: number;
+  slowTimer: number;
+  freezeTimer: number;
+  spinPhase: number;
+}
+
+export interface Unit {
+  id: number;
+  team: Team;
+  cardId: CardId;
+  level: number;
+  isBuilding: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  kbX: number;
+  kbY: number;
+  radius: number;
+  moveLayer: MoveLayer;
+  targets: TargetPreference;
+  hp: number;
+  displayHp: number;
+  maxHp: number;
+  damage: number;
+  range: number;
+  sightRange: number;
+  attackInterval: number;
+  attackCooldown: number;
+  speed: number;
+  angle: number;
+  deployTimer: number;
+  deployDuration: number;
+  lifeTimer: number;
+  maxLife: number;
+  hitFlash: number;
+  attackAnim: number;
+  walkPhase: number;
+  stepTimer: number;
+  hasteTimer: number;
+  slowTimer: number;
+  freezeTimer: number;
+  spawnTimer: number;
+  spawnInterval: number;
+  spawnPulse: number;
+  chargeRatio: number;
+  aimX: number;
+  aimY: number;
+  hasAimLock: boolean;
+  lockedTargetKey: string | null;
+  preferredLane: 'left' | 'right';
+  /** Hidden from enemies until they get too close or the character strikes. */
+  stealthed: boolean;
+  /** Seconds left until a revealed assassin can hide again. */
+  stealthCooldown: number;
+  /** Support characters: cooldown until the next healing pulse. */
+  healCooldown: number;
+}
+
+export type ProjectileKind =
+  | 'arrow'
+  | 'drone'
+  | 'air'
+  | 'frost'
+  | 'bomb'
+  | 'shell'
+  | 'tower'
+  | 'citadel'
+  | 'pylon'
+  | 'orb';
+
+export interface Projectile {
+  id: number;
+  team: Team;
+  kind: ProjectileKind;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  targetKey: string | null;
+  speed: number;
+  progress: number;
+  duration: number;
+  arcHeight: number;
+  damage: number;
+  towerDamageMultiplier: number;
+  splashRadius: number;
+  slowDuration: number;
+  knockback: number;
+  angle: number;
+  trail: Array<{ x: number; y: number }>;
+}
+
+export interface HasteZone {
+  id: number;
+  team: Team;
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  duration: number;
+  phase: number;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  endSize: number;
+  color: string;
+  alpha: number;
+  life: number;
+  maxLife: number;
+  shape: 'circle' | 'diamond' | 'spark' | 'ring' | 'shard' | 'chevron' | 'snowflake' | 'smoke';
+  rotation: number;
+  vRot: number;
+  drag: number;
+  additive?: boolean;
+}
+
+export interface BeamEffect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  coreColor: string;
+  width: number;
+  life: number;
+  maxLife: number;
+  jagged: boolean;
+  kind: 'zap' | 'rail';
+}
+
+export interface MuzzleFlash {
+  x: number;
+  y: number;
+  angle: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface SlashEffect {
+  x: number;
+  y: number;
+  angle: number;
+  radius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  heavy: boolean;
+  fullCircle?: boolean;
+}
+
+export interface Decal {
+  x: number;
+  y: number;
+  radius: number;
+  kind: 'scorch' | 'rubble' | 'step' | 'frost' | 'towerRuin';
+  color: string;
+  life: number;
+  maxLife: number;
+  seed: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  scale: number;
+  life: number;
+  maxLife: number;
+  bold: boolean;
+}
+
+export interface BannerEvent {
+  text: string;
+  subtext?: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface PlayerStats {
+  cardsPlayed: number;
+  energySpent: number;
+  towerDamage: number;
+  unitsDestroyed: number;
+}
+
+export interface PlayerState {
+  team: Team;
+  energy: number;
+  hand: [CardId, CardId, CardId, CardId];
+  slotVersions: [number, number, number, number];
+  queue: [CardId, CardId, CardId, CardId];
+  selectedSlot: number | null;
+  lastEnergyInt: number;
+  energyPulse: number;
+  stats: PlayerStats;
+}
+
+export interface PreviewInput {
+  team: Team;
+  slot: number;
+  cardId: CardId;
+  x: number;
+  y: number;
+  inArena: boolean;
+  valid: boolean;
+  clampedX: number;
+  clampedY: number;
+  source: 'drag' | 'hover' | 'reticle';
+}
+
+export interface KeyboardReticle {
+  active: boolean;
+  x: number;
+  y: number;
+}
+
+export type ArenaId = 'bastion' | 'frost' | 'forge' | 'biolab' | 'ziggurat' | 'astral';
+
+export interface ArenaTheme {
+  id: ArenaId;
+  index: number;
+  roman: string;
+  name: string;
+  subtitle: string;
+  minTrophies: number;
+  botLevel: number;
+  accent: string;
+  badgeClass: string;
+  pageBg: string;
+  topHalo: string;
+  bottomHalo: string;
+  outerStops: [string, string, string];
+  floorStops: [string, string, string, string, string, string];
+  tileNorthTint: string;
+  tileSouthTint: string;
+  tileDarkAlpha: number;
+  glyphShape: 'hex' | 'snowflake' | 'chevron' | 'circle' | 'sun' | 'star';
+  glyphNorth: string;
+  glyphSouth: string;
+  centerEmblemNorth: string;
+  centerEmblemSouth: string;
+  redAura: string;
+  blueAura: string;
+  roadMidAlpha: number;
+  roadTintRgb: string;
+  rearLinkRed: string;
+  rearLinkBlue: string;
+  padRedStroke: string;
+  padRedFill: string;
+  padRedGlow: string;
+  padBlueStroke: string;
+  padBlueFill: string;
+  padBlueGlow: string;
+  wallStops: [string, string, string];
+  rimTop: string;
+  rimMid: string;
+  rimBot: string;
+  cornerTop: string;
+  cornerTopCore: string;
+  cornerBot: string;
+  cornerBotCore: string;
+  riftStops: [string, string, string, string, string];
+  riftVein: string;
+  riftWellCore: string;
+  riftWellRing: string;
+  riftWaveBright: string;
+  riftWaveSoft: string;
+  riftStreak: string;
+  riftCurb: string;
+  riftVent: string;
+  bridgeTop: string;
+  bridgeMid: string;
+  bridgeBot: string;
+  bridgeAura: string;
+  bridgeCenterMid: string;
+  bridgeRailLight: string;
+  bridgeRailMid: string;
+  bridgeRailDark: string;
+  bridgeLampMid: string;
+  ambientColors: [string, string];
+  ambientShape: 'diamond' | 'snowflake' | 'circle' | 'spark';
+  hasLavaCracks?: boolean;
+  hasIceSheen?: boolean;
+  hasStars?: boolean;
+  hasBioBubbles?: boolean;
+}
+
+export interface CardProgress {
+  level: number;
+  copies: number;
+}
+
+export interface ProfileState {
+  trophies: number;
+  bestTrophies: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  streak: number;
+  cards: Record<CardId, CardProgress>;
+  claimedMilestones: number[];
+}
+
+export interface CardReward {
+  cardId: CardId;
+  amount: number;
+  canUpgradeNow: boolean;
+}
+
+export interface MatchReward {
+  trophyDelta: number;
+  streakBonus: number;
+  previousTrophies: number;
+  newTrophies: number;
+  previousArenaIndex: number;
+  newArenaIndex: number;
+  arenaChanged: 'up' | 'down' | 'none';
+  unlockedMilestone: number | null;
+  cards: CardReward[];
+  ranked: boolean;
+}
+
+export interface MatchResult {
+  winner: Team | 'draw';
+  reason: string;
+  blueCrowns: number;
+  redCrowns: number;
+  blueStats: PlayerStats;
+  redStats: PlayerStats;
+  durationPlayed: number;
+  reward: MatchReward | null;
+}
+
+export interface HudPlayerSnapshot {
+  energy: number;
+  hand: [CardId, CardId, CardId, CardId];
+  slotVersions: [number, number, number, number];
+  nextCard: CardId;
+  selectedSlot: number | null;
+  citadelHp: number;
+  citadelMaxHp: number;
+  citadelActive: boolean;
+  towerLevel: number;
+  cardLevels: Record<CardId, number>;
+  crowns: number;
+}
+
+export interface HudSnapshot {
+  phase: ScreenPhase;
+  mode: GameMode;
+  difficulty: Difficulty;
+  timeLeft: number;
+  doubleEnergy: boolean;
+  blue: HudPlayerSnapshot;
+  red: HudPlayerSnapshot;
+  decks: Record<Team, CardId[]>;
+  profile: ProfileState;
+  arena: ArenaTheme;
+  nextArena: ArenaTheme | null;
+  masterTier: number;
+  result: MatchResult | null;
+  muted: boolean;
+}

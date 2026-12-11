@@ -1,0 +1,2889 @@
+import { decideAiMove } from './ai';
+import { getArenaForTrophies, getMasterTier, getNextArena } from './arenas';
+import { sound } from './audio';
+import {
+  ARENA_W,
+  BASE_ENERGY_RATE,
+  BOT_DECKS,
+  BRIDGE_HALF_W,
+  BRIDGE_LEFT_X,
+  BRIDGE_RIGHT_X,
+  CARDS,
+  DEFAULT_BLUE_DECK,
+  DEFAULT_RED_DECK,
+  DEPLOY_MARGIN_RIVER,
+  DOUBLE_ENERGY_TIME,
+  HASTE_ATTACK_MULT,
+  HASTE_SPEED_MULT,
+  MATCH_DURATION,
+  MAX_ENERGY,
+  PLAY_BOTTOM,
+  PLAY_LEFT,
+  PLAY_RIGHT,
+  PLAY_TOP,
+  POCKET_BLUE_MIN_Y,
+  POCKET_RED_MAX_Y,
+  RIVER_BOTTOM,
+  RIVER_TOP,
+  RIVER_Y,
+  SLOW_ATTACK_MULT,
+  SLOW_SPEED_MULT,
+  START_ENERGY,
+  SWARM_OFFSETS,
+  TEAM_PALETTE,
+  TOWER_CONFIG,
+  TOWER_POSITIONS,
+  getEnemyTeam,
+  getUnitAltitude,
+  isValidDeck,
+} from './constants';
+import {
+  applyCardUpgrade,
+  canUpgradeCard,
+  claimArenaMilestone,
+  cloneProfile,
+  getBotLevelForTrophies,
+  getDeckTowerLevel,
+  getProfileCardLevels,
+  getScaledCardStats,
+  getScaledTowerStats,
+  getUniformCardLevels,
+  loadProfile,
+  settleRankedMatch,
+} from './progression';
+import type {
+  ArenaTheme,
+  BannerEvent,
+  BeamEffect,
+  CardId,
+  CardReward,
+  Decal,
+  Difficulty,
+  FloatingText,
+  GameMode,
+  HasteZone,
+  HudPlayerSnapshot,
+  HudSnapshot,
+  KeyboardReticle,
+  MatchResult,
+  MuzzleFlash,
+  Particle,
+  PlayerState,
+  ProfileState,
+  Projectile,
+  ScreenPhase,
+  SlashEffect,
+  Team,
+  Tower,
+  Unit,
+} from './types';
+
+const DECK_STORAGE_KEYS: Record<Team, string> = {
+  blue: 'reactor_arena_deck_blue_v2',
+  red: 'reactor_arena_deck_red_v2',
+};
+
+function loadSavedDeck(team: Team): CardId[] {
+  const fallback = team === 'blue' ? [...DEFAULT_BLUE_DECK] : [...DEFAULT_RED_DECK];
+  try {
+    const raw = localStorage.getItem(DECK_STORAGE_KEYS[team]);
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidDeck(parsed) ? [...parsed] : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveDeck(team: Team, deck: CardId[]): void {
+  try {
+    localStorage.setItem(DECK_STORAGE_KEYS[team], JSON.stringify(deck));
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+function shuffleCards(source: CardId[]): CardId[] {
+  const arr = [...source];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function createPlayer(team: Team, deckSource: CardId[]): PlayerState {
+  const deck = shuffleCards(deckSource);
+  return {
+    team,
+    energy: START_ENERGY,
+    hand: [deck[0], deck[1], deck[2], deck[3]],
+    slotVersions: [1, 1, 1, 1],
+    queue: [deck[4], deck[5], deck[6], deck[7]],
+    selectedSlot: null,
+    lastEnergyInt: Math.floor(START_ENERGY),
+    energyPulse: 0,
+    stats: {
+      cardsPlayed: 0,
+      energySpent: 0,
+      towerDamage: 0,
+      unitsDestroyed: 0,
+    },
+  };
+}
+
+function createTowers(levels: Record<Team, number>): Tower[] {
+  const list: Tower[] = [];
+  for (const team of ['red', 'blue'] as const) {
+    const level = levels[team];
+    for (const slot of ['left', 'right', 'citadel'] as const) {
+      const pos = TOWER_POSITIONS[team][slot];
+      const cfg = slot === 'citadel' ? TOWER_CONFIG.citadel : TOWER_CONFIG.lane;
+      const scaled = getScaledTowerStats(slot, level);
+      list.push({
+        id: `${team}_${slot}`,
+        team,
+        slot,
+        level,
+        x: pos.x,
+        y: pos.y,
+        radius: cfg.radius,
+        hp: scaled.maxHp,
+        displayHp: scaled.maxHp,
+        maxHp: scaled.maxHp,
+        damage: scaled.damage,
+        range: cfg.range,
+        attackInterval: cfg.attackInterval,
+        attackCooldown: 0.4,
+        active: slot !== 'citadel',
+        awakenProgress: slot !== 'citadel' ? 1 : 0,
+        destroyed: false,
+        aimAngle: team === 'red' ? Math.PI / 2 : -Math.PI / 2,
+        recoil: 0,
+        hitFlash: 0,
+        hasteTimer: 0,
+        slowTimer: 0,
+        freezeTimer: 0,
+        spinPhase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+  return list;
+}
+
+type TargetRef =
+  | { key: string; kind: 'unit'; unit: Unit; x: number; y: number; radius: number }
+  | { key: string; kind: 'tower'; tower: Tower; x: number; y: number; radius: number };
+
+export interface EngineOptions {
+  /** Sound engine override. Pass null to run headless (server simulation). */
+  audio?: typeof sound | null;
+  /** Authoritative profile instead of localStorage. */
+  profile?: ProfileState;
+  /** Authoritative decks instead of localStorage. */
+  decks?: Record<Team, CardId[]>;
+}
+
+export class GameEngine {
+  public phase: ScreenPhase = 'menu';
+  public mode: GameMode = 'bot';
+  public difficulty: Difficulty = 'tactician';
+
+  public elapsed = 0;
+  public worldTime = 0;
+  public timeLeft = MATCH_DURATION;
+  public doubleEnergy = false;
+
+  public profile: ProfileState = loadProfile();
+  public currentArena: ArenaTheme = getArenaForTrophies(this.profile.trophies);
+
+  public decks: Record<Team, CardId[]> = {
+    blue: loadSavedDeck('blue'),
+    red: loadSavedDeck('red'),
+  };
+
+  public teamCardLevels: Record<Team, Record<CardId, number>> = {
+    blue: getUniformCardLevels(1),
+    red: getUniformCardLevels(1),
+  };
+
+  public teamTowerLevels: Record<Team, number> = {
+    blue: 1,
+    red: 1,
+  };
+
+  public players: Record<Team, PlayerState>;
+  public towers: Tower[] = createTowers({ blue: 1, red: 1 });
+  public units: Unit[] = [];
+  public projectiles: Projectile[] = [];
+  public hasteZones: HasteZone[] = [];
+  public particles: Particle[] = [];
+  public beams: BeamEffect[] = [];
+  public muzzleFlashes: MuzzleFlash[] = [];
+  public slashes: SlashEffect[] = [];
+  public decals: Decal[] = [];
+  public texts: FloatingText[] = [];
+  public banner: BannerEvent | null = null;
+
+  public shakeMag = 0;
+  public shakeX = 0;
+  public shakeY = 0;
+  public surgeFlash = 0;
+  public finishTimer = 0;
+  public pendingResult: MatchResult | null = null;
+  public result: MatchResult | null = null;
+
+  public reticles: Record<Team, KeyboardReticle> = {
+    blue: { active: false, x: BRIDGE_LEFT_X, y: RIVER_BOTTOM + 78 },
+    red: { active: false, x: BRIDGE_RIGHT_X, y: RIVER_TOP - 78 },
+  };
+
+  private nextId = 1;
+  private aiTimerRed = 1.1;
+  private aiTimerBlue = 1.4;
+  private attractResetTimer = 0;
+  private hudEmitAccum = 0;
+  private hitstopTimer = 0;
+  private onHudUpdate: (snap: HudSnapshot) => void;
+  private onDenyCard?: (team: Team, slot: number) => void;
+  private audio: typeof sound | null = sound;
+  /** Offline bot matches award progress locally; server-matched ones are settled by the server. */
+  private localRewards = true;
+
+  constructor(
+    onHudUpdate: (snap: HudSnapshot) => void,
+    onDenyCard?: (team: Team, slot: number) => void,
+    options?: EngineOptions
+  ) {
+    this.onHudUpdate = onHudUpdate;
+    this.onDenyCard = onDenyCard;
+    if (options) {
+      if (options.audio !== undefined) this.audio = options.audio;
+      if (options.profile) {
+        this.profile = options.profile;
+        this.currentArena = getArenaForTrophies(this.profile.trophies);
+      }
+      if (options.decks) {
+        this.decks = { blue: [...options.decks.blue], red: [...options.decks.red] };
+      }
+    }
+    this.players = {
+      blue: createPlayer('blue', this.decks.blue),
+      red: createPlayer('red', this.decks.red),
+    };
+    this.seedAttractBattle();
+  }
+
+  private isAudioLive(): boolean {
+    return this.phase === 'playing' || this.phase === 'finishing';
+  }
+
+  public setTeamDeck(team: Team, deck: CardId[]): void {
+    if (!isValidDeck(deck)) return;
+    this.decks[team] = [...deck];
+    saveDeck(team, deck);
+    this.emitHud(true);
+  }
+
+  public setLocalRewards(enabled: boolean): void {
+    this.localRewards = enabled;
+  }
+
+  public upgradeCard(cardId: CardId): boolean {
+    const ok = applyCardUpgrade(this.profile, cardId);
+    if (!ok) return false;
+    this.audio?.playCardUpgrade();
+    // Refresh live canUpgradeNow badges when upgrading directly from the Game Over overlay
+    if (this.result?.reward) {
+      this.result = {
+        ...this.result,
+        reward: {
+          ...this.result.reward,
+          cards: this.result.reward.cards.map((cr) => ({
+            ...cr,
+            canUpgradeNow: canUpgradeCard(this.profile, cr.cardId),
+          })),
+        },
+      };
+    }
+    this.emitHud(true);
+    return true;
+  }
+
+  public claimMilestone(arenaIndex: number): CardReward[] | null {
+    const rewards = claimArenaMilestone(this.profile, arenaIndex, this.decks.blue);
+    if (!rewards) return null;
+    this.audio?.playCapsuleOpen();
+    if (this.result?.reward) {
+      this.result = {
+        ...this.result,
+        reward: {
+          ...this.result.reward,
+          unlockedMilestone:
+            this.result.reward.unlockedMilestone === arenaIndex
+              ? null
+              : this.result.reward.unlockedMilestone,
+          cards: this.result.reward.cards.map((cr) => ({
+            ...cr,
+            canUpgradeNow: canUpgradeCard(this.profile, cr.cardId),
+          })),
+        },
+      };
+    }
+    this.emitHud(true);
+    return rewards;
+  }
+
+  private resetWorld(
+    blueDeck: CardId[],
+    redDeck: CardId[],
+    blueLevels: Record<CardId, number>,
+    redLevels: Record<CardId, number>,
+    blueTowerLevel: number,
+    redTowerLevel: number
+  ): void {
+    this.elapsed = 0;
+    this.timeLeft = MATCH_DURATION;
+    this.doubleEnergy = false;
+    this.currentArena = getArenaForTrophies(this.profile.trophies);
+    this.teamCardLevels = { blue: blueLevels, red: redLevels };
+    this.teamTowerLevels = { blue: blueTowerLevel, red: redTowerLevel };
+    this.players = {
+      blue: createPlayer('blue', blueDeck),
+      red: createPlayer('red', redDeck),
+    };
+    this.towers = createTowers(this.teamTowerLevels);
+    this.units = [];
+    this.projectiles = [];
+    this.hasteZones = [];
+    this.particles = [];
+    this.beams = [];
+    this.muzzleFlashes = [];
+    this.slashes = [];
+    this.decals = [];
+    this.texts = [];
+    this.banner = null;
+    this.shakeMag = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+    this.surgeFlash = 0;
+    this.finishTimer = 0;
+    this.hitstopTimer = 0;
+    this.pendingResult = null;
+    this.result = null;
+    this.reticles = {
+      blue: { active: false, x: BRIDGE_LEFT_X, y: RIVER_BOTTOM + 74 },
+      red: { active: false, x: BRIDGE_RIGHT_X, y: RIVER_TOP - 74 },
+    };
+    this.aiTimerRed = this.difficulty === 'tactician' ? 0.95 : 1.55;
+    this.aiTimerBlue = 1.05;
+  }
+
+  private seedAttractBattle(): void {
+    const blueDemo = [...DEFAULT_BLUE_DECK];
+    const redDemo = [...DEFAULT_RED_DECK];
+    this.resetWorld(
+      blueDemo,
+      redDemo,
+      getUniformCardLevels(1),
+      getUniformCardLevels(1),
+      1,
+      1
+    );
+    this.phase = 'menu';
+    this.players.blue.energy = 7.0;
+    this.players.red.energy = 7.0;
+    // Showcase both classic and new cyber-fantasy models right on the live menu backdrop
+    this.spawnCardEffect('blue', 'valkyrie', BRIDGE_LEFT_X, RIVER_BOTTOM + 66);
+    this.spawnCardEffect('blue', 'cryomage', BRIDGE_LEFT_X - 24, RIVER_BOTTOM + 132);
+    this.spawnCardEffect('blue', 'sniper', BRIDGE_RIGHT_X - 10, RIVER_BOTTOM + 165);
+    this.spawnCardEffect('red', 'dreadnought', BRIDGE_RIGHT_X, RIVER_TOP - 84);
+    this.spawnCardEffect('red', 'swarm', BRIDGE_LEFT_X, RIVER_TOP - 60);
+    this.spawnCardEffect('red', 'reactor', BRIDGE_LEFT_X - 22, 124);
+    this.attractResetTimer = 44;
+    this.emitHud(true);
+  }
+
+  /** The bot's skill is rolled by the game (later: by the matchmaking server), never chosen by the player. */
+  private rollDifficulty(): Difficulty {
+    return Math.random() < 0.62 ? 'normal' : 'tactician';
+  }
+
+  public startMatch(mode: GameMode, difficulty?: Difficulty): void {
+    this.audio?.unlock();
+    this.mode = mode;
+    this.difficulty = difficulty ?? this.rollDifficulty();
+    const blueDeck = this.decks.blue;
+    const redDeck =
+      mode === 'bot'
+        ? BOT_DECKS[Math.floor(Math.random() * BOT_DECKS.length)]
+        : this.decks.red;
+
+    if (mode === 'bot') {
+      const botLvl = getBotLevelForTrophies(this.profile.trophies);
+      this.resetWorld(
+        blueDeck,
+        redDeck,
+        getProfileCardLevels(this.profile),
+        getUniformCardLevels(botLvl),
+        getDeckTowerLevel(blueDeck, this.profile),
+        botLvl
+      );
+    } else {
+      // Friendly local 2P duel uses fair equalized Level 1 stats
+      this.resetWorld(
+        blueDeck,
+        redDeck,
+        getUniformCardLevels(1),
+        getUniformCardLevels(1),
+        1,
+        1
+      );
+    }
+
+    this.phase = 'playing';
+    this.showBanner(
+      mode === 'local2p'
+        ? 'ДУЭЛЬ НА ДВОИХ'
+        : `АРЕНА ${this.currentArena.roman}: ${this.currentArena.name.toUpperCase()}`,
+      mode === 'local2p'
+        ? 'Дружеский матч · равные уровни (Ур. 1)'
+        : 'Уничтожьте Цитадель противника',
+      mode === 'local2p' ? '#67e8f9' : this.currentArena.accent,
+      2.2
+    );
+    this.audio?.playMatchStart();
+    this.emitHud(true);
+  }
+
+  /**
+   * Starts an authoritative online duel with per-player decks and card levels.
+   * Used by the match server; the browser never calls this directly.
+   */
+  public startPvpMatch(
+    blueDeck: CardId[],
+    redDeck: CardId[],
+    blueLevels: Record<CardId, number>,
+    redLevels: Record<CardId, number>,
+    blueTowerLevel: number,
+    redTowerLevel: number
+  ): void {
+    this.audio?.unlock();
+    this.mode = 'local2p';
+    this.difficulty = 'normal';
+    this.decks = { blue: [...blueDeck], red: [...redDeck] };
+    this.resetWorld(blueDeck, redDeck, blueLevels, redLevels, blueTowerLevel, redTowerLevel);
+    this.phase = 'playing';
+    this.showBanner('ОНЛАЙН-БОЙ', 'Уничтожьте Цитадель противника', '#67e8f9', 2.0);
+    this.audio?.playMatchStart();
+    this.emitHud(true);
+  }
+
+  public setDifficulty(difficulty: Difficulty): void {
+    this.difficulty = difficulty;
+    this.emitHud(true);
+  }
+
+  public returnToMenu(): void {
+    this.seedAttractBattle();
+  }
+
+  public togglePause(): void {
+    if (this.phase === 'playing') {
+      this.phase = 'paused';
+      this.emitHud(true);
+    } else if (this.phase === 'paused') {
+      this.phase = 'playing';
+      this.emitHud(true);
+    }
+  }
+
+  public toggleMute(): void {
+    this.audio?.toggleMute();
+    this.emitHud(true);
+  }
+
+  public selectSlot(team: Team, slot: number | null): void {
+    if (this.phase !== 'playing') return;
+    if (this.mode === 'bot' && team === 'red') return;
+    const p = this.players[team];
+    if (slot === null) {
+      p.selectedSlot = null;
+      this.emitHud(true);
+      return;
+    }
+    if (slot < 0 || slot > 3) return;
+    if (p.selectedSlot === slot) {
+      p.selectedSlot = null;
+    } else {
+      const def = CARDS[p.hand[slot]];
+      if (p.energy < def.cost) {
+        this.audio?.playCantAfford();
+        this.onDenyCard?.(team, slot);
+      } else {
+        this.audio?.playSelect();
+      }
+      p.selectedSlot = slot;
+    }
+    this.emitHud(true);
+  }
+
+  public moveReticle(team: Team, dx: number, dy: number, dt: number): void {
+    if (this.phase !== 'playing') return;
+    if (this.mode === 'bot' && team === 'red') return;
+    if (dx === 0 && dy === 0) return;
+    const r = this.reticles[team];
+    r.active = true;
+    const speed = 340;
+    const len = Math.hypot(dx, dy) || 1;
+    r.x = Math.max(PLAY_LEFT + 14, Math.min(PLAY_RIGHT - 14, r.x + (dx / len) * speed * dt));
+    r.y = Math.max(PLAY_TOP + 14, Math.min(PLAY_BOTTOM - 14, r.y + (dy / len) * speed * dt));
+    if (this.players[team].selectedSlot === null) {
+      this.players[team].selectedSlot = 0;
+      this.emitHud(true);
+    }
+  }
+
+  public deployAtReticle(team: Team): void {
+    if (this.phase !== 'playing') return;
+    if (this.mode === 'bot' && team === 'red') return;
+    const p = this.players[team];
+    const slot = p.selectedSlot;
+    if (slot === null) return;
+    const r = this.reticles[team];
+    const cardId = p.hand[slot];
+    const clamped = this.clampDropPoint(team, cardId, r.x, r.y);
+    this.tryPlayCard(team, slot, clamped.x, clamped.y, true);
+  }
+
+  public isPocketUnlocked(team: Team, side: 'left' | 'right'): boolean {
+    const enemy = getEnemyTeam(team);
+    const t = this.towers.find((tw) => tw.team === enemy && tw.slot === side);
+    return Boolean(t && t.destroyed);
+  }
+
+  public isInsideTerritory(team: Team, cardId: CardId, x: number, y: number): boolean {
+    const def = CARDS[cardId];
+    const pad = def.role === 'spell' ? 12 : Math.max(12, (def.radius ?? 14) * 0.72);
+    if (x < PLAY_LEFT + pad || x > PLAY_RIGHT - pad || y < PLAY_TOP + pad || y > PLAY_BOTTOM - pad) {
+      return false;
+    }
+    if (def.role === 'spell') return true;
+
+    const leftUnlocked = this.isPocketUnlocked(team, 'left');
+    const rightUnlocked = this.isPocketUnlocked(team, 'right');
+
+    if (team === 'blue') {
+      if (y >= RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) return true;
+      if (y >= POCKET_BLUE_MIN_Y && y <= RIVER_TOP - DEPLOY_MARGIN_RIVER) {
+        if (leftUnlocked && x <= ARENA_W / 2 - 6) return true;
+        if (rightUnlocked && x >= ARENA_W / 2 + 6) return true;
+      }
+      return false;
+    } else {
+      if (y <= RIVER_TOP - DEPLOY_MARGIN_RIVER) return true;
+      if (y <= POCKET_RED_MAX_Y && y >= RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) {
+        if (leftUnlocked && x <= ARENA_W / 2 - 6) return true;
+        if (rightUnlocked && x >= ARENA_W / 2 + 6) return true;
+      }
+      return false;
+    }
+  }
+
+  public pushOutOfStructures(cardId: CardId, x: number, y: number): { x: number; y: number } {
+    const def = CARDS[cardId];
+    if (def.role === 'spell' || def.moveLayer === 'air') return { x, y };
+    const r = def.radius ?? 14;
+    let px = x;
+    let py = y;
+
+    for (let iter = 0; iter < 3; iter++) {
+      for (const t of this.towers) {
+        if (t.destroyed) continue;
+        const minDist = t.radius + r + 5;
+        const dx = px - t.x;
+        const dy = py - t.y;
+        const d = Math.hypot(dx, dy);
+        if (d < minDist) {
+          const ang = d > 0.01 ? Math.atan2(dy, dx) : Math.PI / 2;
+          px = t.x + Math.cos(ang) * minDist;
+          py = t.y + Math.sin(ang) * minDist;
+        }
+      }
+      for (const u of this.units) {
+        if (!u.isBuilding || u.hp <= 0) continue;
+        const minDist = u.radius + r + 4;
+        const dx = px - u.x;
+        const dy = py - u.y;
+        const d = Math.hypot(dx, dy);
+        if (d < minDist) {
+          const ang = d > 0.01 ? Math.atan2(dy, dx) : Math.PI / 2;
+          px = u.x + Math.cos(ang) * minDist;
+          py = u.y + Math.sin(ang) * minDist;
+        }
+      }
+      px = Math.max(PLAY_LEFT + r + 2, Math.min(PLAY_RIGHT - r - 2, px));
+      py = Math.max(PLAY_TOP + r + 2, Math.min(PLAY_BOTTOM - r - 2, py));
+    }
+
+    return { x: px, y: py };
+  }
+
+  public isValidDrop(team: Team, cardId: CardId, x: number, y: number): boolean {
+    if (!this.isInsideTerritory(team, cardId, x, y)) return false;
+    const def = CARDS[cardId];
+    if (def.role === 'building') {
+      const r = def.radius ?? 18;
+      for (const t of this.towers) {
+        if (!t.destroyed && Math.hypot(x - t.x, y - t.y) < t.radius + r + 4) return false;
+      }
+      for (const u of this.units) {
+        if (u.isBuilding && u.hp > 0 && Math.hypot(x - u.x, y - u.y) < u.radius + r + 4) return false;
+      }
+    }
+    return true;
+  }
+
+  public clampDropPoint(team: Team, cardId: CardId, rawX: number, rawY: number): { x: number; y: number } {
+    const def = CARDS[cardId];
+    const pad = def.role === 'spell' ? 14 : Math.max(14, (def.radius ?? 14) + 2);
+    let x = Math.max(PLAY_LEFT + pad, Math.min(PLAY_RIGHT - pad, rawX));
+    let y = Math.max(PLAY_TOP + pad, Math.min(PLAY_BOTTOM - pad, rawY));
+
+    if (def.role !== 'spell') {
+      const leftUnlocked = this.isPocketUnlocked(team, 'left');
+      const rightUnlocked = this.isPocketUnlocked(team, 'right');
+
+      if (team === 'blue') {
+        const inLeftPocket = leftUnlocked && x <= ARENA_W / 2 - 6 && rawY < RIVER_Y;
+        const inRightPocket = rightUnlocked && x >= ARENA_W / 2 + 6 && rawY < RIVER_Y;
+        if (inLeftPocket || inRightPocket) {
+          y = Math.max(POCKET_BLUE_MIN_Y, Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y));
+        } else {
+          y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, y);
+        }
+      } else {
+        const inLeftPocket = leftUnlocked && x <= ARENA_W / 2 - 6 && rawY > RIVER_Y;
+        const inRightPocket = rightUnlocked && x >= ARENA_W / 2 + 6 && rawY > RIVER_Y;
+        if (inLeftPocket || inRightPocket) {
+          y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, Math.min(POCKET_RED_MAX_Y, y));
+        } else {
+          y = Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y);
+        }
+      }
+
+      const pushed = this.pushOutOfStructures(cardId, x, y);
+      x = pushed.x;
+      y = pushed.y;
+      if (!this.isInsideTerritory(team, cardId, x, y)) {
+        if (team === 'blue') {
+          y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, y);
+        } else {
+          y = Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y);
+        }
+      }
+    }
+    return { x, y };
+  }
+
+  public tryPlayCard(
+    team: Team,
+    slot: number,
+    rawX: number,
+    rawY: number,
+    allowClamp = false
+  ): boolean {
+    if (this.phase !== 'playing' && this.phase !== 'menu') return false;
+    if (slot < 0 || slot > 3) return false;
+    const player = this.players[team];
+    const cardId = player.hand[slot];
+    const def = CARDS[cardId];
+
+    let x = rawX;
+    let y = rawY;
+
+    if (allowClamp) {
+      const clamped = this.clampDropPoint(team, cardId, x, y);
+      x = clamped.x;
+      y = clamped.y;
+    } else if (def.role === 'troop') {
+      if (!this.isInsideTerritory(team, cardId, x, y)) return false;
+      const pushed = this.pushOutOfStructures(cardId, x, y);
+      x = pushed.x;
+      y = pushed.y;
+      if (!this.isInsideTerritory(team, cardId, x, y)) return false;
+    } else if (!this.isValidDrop(team, cardId, x, y)) {
+      return false;
+    }
+
+    if (player.energy < def.cost) {
+      if (this.isAudioLive()) {
+        this.audio?.playCantAfford();
+        this.onDenyCard?.(team, slot);
+      }
+      return false;
+    }
+
+    player.energy = Math.max(0, player.energy - def.cost);
+    player.lastEnergyInt = Math.floor(player.energy);
+    player.stats.cardsPlayed += 1;
+    player.stats.energySpent += def.cost;
+
+    const nextCard = player.queue[0];
+    player.hand[slot] = nextCard;
+    player.slotVersions[slot] += 1;
+    player.queue = [player.queue[1], player.queue[2], player.queue[3], cardId];
+
+    if (player.selectedSlot === slot) {
+      player.selectedSlot = null;
+    }
+
+    this.spawnCardEffect(team, cardId, x, y);
+    if (this.phase === 'playing') {
+      this.emitHud(true);
+    }
+    return true;
+  }
+
+  private spawnSingleUnit(
+    team: Team,
+    cardId: CardId,
+    rawX: number,
+    rawY: number,
+    customDeploy?: number,
+    overrideLevel?: number
+  ): void {
+    const def = CARDS[cardId];
+    const level = overrideLevel ?? this.teamCardLevels[team][cardId] ?? 1;
+    const scaled = getScaledCardStats(cardId, level);
+    const pal = TEAM_PALETTE[team];
+    let sx = rawX;
+    let sy = rawY;
+    if (def.moveLayer === 'ground') {
+      const safe = this.pushOutOfStructures(cardId, sx, sy);
+      sx = safe.x;
+      sy = safe.y;
+    }
+    const r = def.radius ?? 14;
+    sx = Math.max(PLAY_LEFT + r + 2, Math.min(PLAY_RIGHT - r - 2, sx));
+    sy = Math.max(PLAY_TOP + r + 2, Math.min(PLAY_BOTTOM - r - 2, sy));
+
+    const deployDuration = customDeploy ?? def.deployTime ?? 0.55;
+    const maxHp = scaled.hp ?? def.hp ?? 500;
+    const maxLife = def.role === 'building' ? (def.duration ?? 28) : 0;
+    const spawnInterval = def.spawnInterval ?? 0;
+
+    this.units.push({
+      id: this.nextId++,
+      team,
+      cardId,
+      level,
+      isBuilding: def.role === 'building',
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      kbX: 0,
+      kbY: 0,
+      radius: r,
+      moveLayer: def.moveLayer ?? 'ground',
+      targets: def.targets ?? 'ground',
+      hp: maxHp,
+      displayHp: maxHp,
+      maxHp,
+      damage: scaled.damage ?? def.damage ?? 0,
+      range: def.range ?? 24,
+      sightRange: def.sightRange ?? 140,
+      attackInterval: def.attackInterval ?? 1,
+      attackCooldown: cardId === 'sniper' ? 0.85 : 0.16,
+      speed: def.speed ?? 55,
+      angle: team === 'blue' ? -Math.PI / 2 : Math.PI / 2,
+      deployTimer: deployDuration,
+      deployDuration,
+      lifeTimer: maxLife,
+      maxLife,
+      hitFlash: 0,
+      attackAnim: 0,
+      walkPhase: Math.random() * Math.PI * 2,
+      stepTimer: 0.25,
+      hasteTimer: 0,
+      slowTimer: 0,
+      freezeTimer: 0,
+      spawnTimer: spawnInterval > 0 ? 1.25 : 0,
+      spawnInterval,
+      spawnPulse: 0,
+      chargeRatio: 0,
+      aimX: sx,
+      aimY: sy,
+      hasAimLock: false,
+      lockedTargetKey: null,
+      preferredLane: sx < ARENA_W / 2 ? 'left' : 'right',
+      stealthed: Boolean(def.stealth),
+      stealthCooldown: 0,
+      healCooldown: 0.6,
+    });
+
+    const isHeavy = cardId === 'golem' || cardId === 'dreadnought';
+    this.spawnRing(sx, sy, r * 2.25, r * 0.6, pal.bright, deployDuration, true);
+    for (let i = 0; i < (isHeavy ? 18 : 8); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 25 + Math.random() * (isHeavy ? 95 : 68);
+      this.particles.push({
+        x: sx + Math.cos(a) * (r * 0.4),
+        y: sy + Math.sin(a) * (r * 0.4),
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 26,
+        size: isHeavy ? 6 : 3.8,
+        endSize: 0.4,
+        color: i % 2 === 0 ? pal.core : def.accent,
+        alpha: 0.95,
+        life: 0,
+        maxLife: 0.36 + Math.random() * 0.24,
+        shape: 'diamond',
+        rotation: a,
+        vRot: (Math.random() - 0.5) * 6,
+        drag: 0.92,
+        additive: true,
+      });
+    }
+  }
+
+  private spawnCardEffect(team: Team, cardId: CardId, x: number, y: number): void {
+    const def = CARDS[cardId];
+    const level = this.teamCardLevels[team][cardId] ?? 1;
+    const scaled = getScaledCardStats(cardId, level);
+
+    if (cardId === 'orb') {
+      const citadel = TOWER_POSITIONS[team].citadel;
+      const dist = Math.hypot(x - citadel.x, y - citadel.y);
+      const duration = Math.max(0.38, Math.min(0.68, dist / 980 + 0.16));
+      this.projectiles.push({
+        id: this.nextId++,
+        team,
+        kind: 'orb',
+        x: citadel.x,
+        y: citadel.y - 22,
+        startX: citadel.x,
+        startY: citadel.y - 22,
+        targetX: x,
+        targetY: y,
+        targetKey: null,
+        speed: dist / duration,
+        progress: 0,
+        duration,
+        arcHeight: Math.min(135, 62 + dist * 0.11),
+        damage: scaled.damage ?? def.damage ?? 325,
+        towerDamageMultiplier: def.towerDamageMultiplier ?? 0.4,
+        splashRadius: def.spellRadius ?? 78,
+        slowDuration: 0,
+        knockback: def.knockback ?? 150,
+        angle: Math.atan2(y - citadel.y, x - citadel.x),
+        trail: [],
+      });
+      this.spawnRing(citadel.x, citadel.y - 22, 12, 54, '#fb923c', 0.3, true);
+      if (this.isAudioLive()) this.audio?.playOrbLaunch();
+      return;
+    }
+
+    if (cardId === 'frost') {
+      const enemy = getEnemyTeam(team);
+      const r = def.spellRadius ?? 92;
+      const dmg = scaled.damage ?? def.damage ?? 85;
+      const towerDmg = Math.round(dmg * (def.towerDamageMultiplier ?? 0.35));
+      const unitFreeze = scaled.freezeDuration ?? def.freezeDuration ?? 3.2;
+      const towerFreeze = scaled.towerFreezeDuration ?? def.towerFreezeDuration ?? 2.1;
+
+      for (const u of this.units) {
+        if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0) continue;
+        if (Math.hypot(u.x - x, u.y - y) <= r + u.radius) {
+          u.freezeTimer = Math.max(u.freezeTimer, unitFreeze);
+          u.slowTimer = Math.max(u.slowTimer, unitFreeze + 1.1);
+          u.hasAimLock = false;
+          this.applyDamage(
+            team,
+            { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius },
+            dmg,
+            true
+          );
+        }
+      }
+      for (const tw of this.towers) {
+        if (tw.team !== enemy || tw.destroyed) continue;
+        if (Math.hypot(tw.x - x, tw.y - y) <= r + tw.radius) {
+          tw.freezeTimer = Math.max(tw.freezeTimer, towerFreeze);
+          tw.slowTimer = Math.max(tw.slowTimer, towerFreeze + 1.0);
+          this.applyDamage(
+            team,
+            { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius },
+            towerDmg,
+            true
+          );
+        }
+      }
+
+      this.decals.push({
+        x,
+        y,
+        radius: r,
+        kind: 'frost',
+        color: '#7dd3fc',
+        life: 0,
+        maxLife: unitFreeze + 0.45,
+        seed: Math.random() * 100,
+      });
+      this.spawnRing(x, y, 14, r * 1.12, '#e0f2fe', 0.34, true);
+      this.spawnRing(x, y, 10, r * 0.94, '#38bdf8', 0.46, true);
+      this.spawnBurst(x, y, 22, ['#ffffff', '#bae6fd', '#7dd3fc', '#38bdf8'], 55, 195, 4, 9, 0.36, 0.72, 'shard', true);
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rad = 14 + Math.random() * (r - 16);
+        this.particles.push({
+          x: x + Math.cos(a) * rad,
+          y: y + Math.sin(a) * rad,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -18 - Math.random() * 28,
+          size: 4.5 + Math.random() * 4,
+          endSize: 0.8,
+          color: i % 2 === 0 ? '#ffffff' : '#bae6fd',
+          alpha: 0.95,
+          life: 0,
+          maxLife: 0.75 + Math.random() * 0.55,
+          shape: 'snowflake',
+          rotation: a,
+          vRot: (Math.random() - 0.5) * 3,
+          drag: 0.97,
+          additive: true,
+        });
+      }
+      this.addShake(5.5);
+      if (this.isAudioLive()) this.audio?.playFrostNova();
+      return;
+    }
+
+    if (cardId === 'haste') {
+      const dur = scaled.duration ?? def.duration ?? 5.5;
+      this.hasteZones.push({
+        id: this.nextId++,
+        team,
+        x,
+        y,
+        radius: def.spellRadius ?? 94,
+        timer: dur,
+        duration: dur,
+        phase: 0,
+      });
+      this.spawnRing(x, y, 16, (def.spellRadius ?? 94) * 1.08, '#e879f9', 0.36, true);
+      this.spawnRing(x, y, 10, (def.spellRadius ?? 94) * 0.72, '#fde047', 0.28, true);
+      for (let i = 0; i < 18; i++) {
+        const ang = (Math.PI * 2 * i) / 18;
+        const r = 18 + Math.random() * ((def.spellRadius ?? 94) - 24);
+        this.particles.push({
+          x: x + Math.cos(ang) * r,
+          y: y + Math.sin(ang) * r,
+          vx: Math.cos(ang) * 18,
+          vy: -44 - Math.random() * 46,
+          size: 7.5,
+          endSize: 2,
+          color: i % 2 === 0 ? '#f0abfc' : '#fde047',
+          alpha: 0.95,
+          life: 0,
+          maxLife: 0.55 + Math.random() * 0.25,
+          shape: 'chevron',
+          rotation: 0,
+          vRot: 0,
+          drag: 0.96,
+          additive: true,
+        });
+      }
+      if (this.isAudioLive()) this.audio?.playHaste();
+      return;
+    }
+
+    const count = def.count ?? 1;
+    const offsets = count === 4 ? SWARM_OFFSETS : [{ dx: 0, dy: 0 }];
+    for (const off of offsets) {
+      this.spawnSingleUnit(team, cardId, x + off.dx, y + off.dy);
+    }
+
+    if (this.isAudioLive()) {
+      this.audio?.playDeploy(team, def.role);
+    }
+  }
+
+  private spawnFactoryWave(u: Unit, count: number): void {
+    const dir = u.team === 'blue' ? -1 : 1;
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * 20;
+      this.spawnSingleUnit(u.team, 'swarm', u.x + spread, u.y + dir * (u.radius + 13), 0.28, u.level);
+    }
+    u.spawnPulse = 1;
+    this.spawnRing(u.x, u.y, 10, u.radius * 1.9, '#34d399', 0.34, true);
+    if (this.isAudioLive()) this.audio?.playFactorySpawn();
+  }
+
+  private showBanner(text: string, subtext: string | undefined, color: string, duration: number): void {
+    this.banner = { text, subtext, color, life: duration, maxLife: duration };
+  }
+
+  private addShake(amount: number): void {
+    this.shakeMag = Math.min(18, Math.max(this.shakeMag, amount));
+  }
+
+  private spawnMuzzleFlash(x: number, y: number, angle: number, size: number, color: string): void {
+    this.muzzleFlashes.push({
+      x,
+      y,
+      angle,
+      size,
+      color,
+      life: 0,
+      maxLife: 0.11,
+    });
+  }
+
+  private spawnRing(
+    x: number,
+    y: number,
+    startSize: number,
+    endSize: number,
+    color: string,
+    maxLife: number,
+    additive = false
+  ): void {
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size: startSize,
+      endSize,
+      color,
+      alpha: 0.94,
+      life: 0,
+      maxLife,
+      shape: 'ring',
+      rotation: 0,
+      vRot: 0,
+      drag: 1,
+      additive,
+    });
+  }
+
+  private spawnBurst(
+    x: number,
+    y: number,
+    count: number,
+    colors: string[],
+    speedMin: number,
+    speedMax: number,
+    sizeMin: number,
+    sizeMax: number,
+    lifeMin: number,
+    lifeMax: number,
+    shape: Particle['shape'] = 'shard',
+    additive = false
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: sizeMin + Math.random() * (sizeMax - sizeMin),
+        endSize: 0.4,
+        color: colors[i % colors.length],
+        alpha: 1,
+        life: 0,
+        maxLife: lifeMin + Math.random() * (lifeMax - lifeMin),
+        shape,
+        rotation: a,
+        vRot: (Math.random() - 0.5) * 9,
+        drag: 0.91,
+        additive,
+      });
+    }
+  }
+
+  private spawnIceBreak(x: number, y: number, radius: number): void {
+    this.spawnBurst(
+      x,
+      y,
+      8,
+      ['#ffffff', '#bae6fd', '#38bdf8'],
+      42,
+      125,
+      3,
+      6.5,
+      0.22,
+      0.42,
+      'shard',
+      true
+    );
+    this.spawnRing(x, y, radius * 0.6, radius * 1.45, '#bae6fd', 0.24, true);
+    if (this.isAudioLive()) this.audio?.playIceShatter();
+  }
+
+  private spawnFloatingText(
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    bold = false,
+    scale = 1
+  ): void {
+    if (this.phase === 'menu') return;
+    if (this.texts.length > 48) {
+      this.texts.shift();
+    }
+    this.texts.push({
+      x: x + (Math.random() - 0.5) * 14,
+      y,
+      vy: bold ? -42 : -32,
+      text,
+      color,
+      scale,
+      life: 0,
+      maxLife: bold ? 0.85 : 0.62,
+      bold,
+    });
+  }
+
+  public step(rawDt: number): void {
+    const dt = Math.min(0.05, Math.max(0, rawDt));
+    this.worldTime += dt;
+
+    if (this.phase === 'paused' || this.phase === 'gameover') {
+      this.updateParticles(dt * 0.45);
+      return;
+    }
+
+    if (this.phase === 'finishing') {
+      this.finishTimer -= dt;
+      const slowDt = dt * 0.28;
+      this.updateShake(dt);
+      this.updateParticles(dt * 0.85);
+      this.updateBeams(dt);
+      this.updateMuzzleFlashes(dt);
+      this.updateSlashes(dt);
+      this.updateTexts(dt);
+      this.updateDecals(slowDt);
+      if (this.finishTimer <= 0 && this.pendingResult) {
+        this.result = this.pendingResult;
+        this.pendingResult = null;
+        this.phase = 'gameover';
+        this.currentArena = getArenaForTrophies(this.profile.trophies);
+        if (this.mode === 'bot') {
+          if (this.result.reward?.arenaChanged === 'up') this.audio?.playArenaUp();
+          else if (this.result.winner === 'blue') this.audio?.playVictory();
+          else if (this.result.winner === 'red') this.audio?.playDefeat();
+          else this.audio?.playDoubleEnergy();
+        } else {
+          this.audio?.playVictory();
+        }
+        this.emitHud(true);
+      }
+      return;
+    }
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.updateShake(dt);
+      return;
+    }
+
+    this.elapsed += dt;
+    this.surgeFlash = Math.max(0, this.surgeFlash - dt * 1.4);
+
+    if (this.banner) {
+      this.banner.life -= dt;
+      if (this.banner.life <= 0) this.banner = null;
+    }
+
+    if (this.phase === 'playing') {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (!this.doubleEnergy && this.timeLeft <= DOUBLE_ENERGY_TIME) {
+        this.doubleEnergy = true;
+        this.surgeFlash = 1;
+        this.addShake(4.5);
+        this.showBanner('×2 ЭНЕРГИЯ', 'Последняя минута — ускоренный заряд!', '#f0abfc', 2.6);
+        this.audio?.playDoubleEnergy();
+        this.emitHud(true);
+      }
+    } else if (this.phase === 'menu') {
+      this.attractResetTimer -= dt;
+      if (this.attractResetTimer <= 0) {
+        this.seedAttractBattle();
+        return;
+      }
+    }
+
+    const energyRate = BASE_ENERGY_RATE * (this.doubleEnergy ? 2 : 1);
+    for (const team of ['blue', 'red'] as const) {
+      const p = this.players[team];
+      const rate = this.phase === 'menu' ? energyRate * 1.4 : energyRate;
+      p.energy = Math.min(MAX_ENERGY, p.energy + rate * dt);
+      p.energyPulse = Math.max(0, p.energyPulse - dt * 3);
+      const curInt = Math.floor(p.energy);
+      if (curInt > p.lastEnergyInt) {
+        p.lastEnergyInt = curInt;
+        p.energyPulse = 1;
+        if (this.phase === 'playing' && (team === 'blue' || this.mode === 'local2p')) {
+          this.audio?.playEnergyTick();
+        }
+      }
+    }
+
+    if (this.phase === 'playing' && this.mode === 'bot') {
+      this.aiTimerRed -= dt;
+      if (this.aiTimerRed <= 0) {
+        const move = decideAiMove(
+          'red',
+          this.players.red,
+          this.players.blue.energy,
+          this.units,
+          this.towers,
+          this.difficulty,
+          this.doubleEnergy,
+          (t, c, x, y) => this.isValidDrop(t, c, x, y)
+        );
+        if (move) {
+          this.tryPlayCard('red', move.slot, move.x, move.y, false);
+          this.aiTimerRed =
+            this.difficulty === 'tactician'
+              ? 0.56 + Math.random() * 0.42
+              : 1.05 + Math.random() * 0.65;
+        } else {
+          this.aiTimerRed = this.difficulty === 'tactician' ? 0.34 : 0.58;
+        }
+      }
+    } else if (this.phase === 'menu') {
+      this.aiTimerRed -= dt;
+      this.aiTimerBlue -= dt;
+      if (this.aiTimerRed <= 0) {
+        const m = decideAiMove('red', this.players.red, this.players.blue.energy, this.units, this.towers, 'tactician', false, (t, c, x, y) => this.isValidDrop(t, c, x, y));
+        if (m) this.tryPlayCard('red', m.slot, m.x, m.y, false);
+        this.aiTimerRed = 0.95 + Math.random() * 0.85;
+      }
+      if (this.aiTimerBlue <= 0) {
+        const m = decideAiMove('blue', this.players.blue, this.players.red.energy, this.units, this.towers, 'tactician', false, (t, c, x, y) => this.isValidDrop(t, c, x, y));
+        if (m) this.tryPlayCard('blue', m.slot, m.x, m.y, false);
+        this.aiTimerBlue = 0.95 + Math.random() * 0.85;
+      }
+    }
+
+    this.updateHasteZones(dt);
+    this.updateUnits(dt);
+    this.resolveCollisions();
+    this.updateTowers(dt);
+    this.updateProjectiles(dt);
+    this.cleanupDead();
+    this.updateParticles(dt);
+    this.updateBeams(dt);
+    this.updateMuzzleFlashes(dt);
+    this.updateSlashes(dt);
+    this.updateDecals(dt);
+    this.updateTexts(dt);
+    this.updateShake(dt);
+
+    // Ambient arena-themed rift motes (snowflakes, molten embers, bio-spores, gold dust, void gems)
+    if (Math.random() < (this.doubleEnergy ? 0.68 : 0.38)) {
+      const arena = this.currentArena;
+      const rx = PLAY_LEFT + 12 + Math.random() * (PLAY_RIGHT - PLAY_LEFT - 24);
+      const ry = RIVER_TOP + 6 + Math.random() * (RIVER_BOTTOM - RIVER_TOP - 12);
+      this.particles.push({
+        x: rx,
+        y: ry,
+        vx: (Math.random() > 0.5 ? 1 : -1) * (10 + Math.random() * 20),
+        vy: arena.ambientShape === 'snowflake' ? 10 + Math.random() * 14 : -16 - Math.random() * 24,
+        size: arena.ambientShape === 'snowflake' ? 3.4 + Math.random() * 2.2 : 2.5 + Math.random() * 2.2,
+        endSize: 0,
+        color: this.doubleEnergy
+          ? Math.random() > 0.5
+            ? '#f0abfc'
+            : '#fde047'
+          : Math.random() > 0.5
+            ? arena.ambientColors[0]
+            : arena.ambientColors[1],
+        alpha: 0.82,
+        life: 0,
+        maxLife: 0.78 + Math.random() * 0.52,
+        shape: this.doubleEnergy ? 'diamond' : arena.ambientShape,
+        rotation: Math.random() * Math.PI,
+        vRot: 2.4,
+        drag: 0.99,
+        additive: true,
+      });
+    }
+
+    if (this.phase === 'playing' && this.timeLeft <= 0) {
+      this.finishByTimeout();
+    }
+
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.06 && this.phase === 'playing') {
+      this.hudEmitAccum = 0;
+      this.emitHud(false);
+    }
+  }
+
+  private updateHasteZones(dt: number): void {
+    for (let i = this.hasteZones.length - 1; i >= 0; i--) {
+      const z = this.hasteZones[i];
+      z.timer -= dt;
+      z.phase += dt * 2.4;
+
+      if (z.timer <= 0) {
+        this.hasteZones.splice(i, 1);
+        continue;
+      }
+
+      for (const u of this.units) {
+        if (u.team === z.team && u.hp > 0 && u.deployTimer <= 0) {
+          if (Math.hypot(u.x - z.x, u.y - z.y) <= z.radius + u.radius * 0.5) {
+            u.hasteTimer = Math.max(u.hasteTimer, 0.22);
+          }
+        }
+      }
+      for (const t of this.towers) {
+        if (t.team === z.team && !t.destroyed && t.active) {
+          if (Math.hypot(t.x - z.x, t.y - z.y) <= z.radius + t.radius * 0.6) {
+            t.hasteTimer = Math.max(t.hasteTimer, 0.22);
+          }
+        }
+      }
+
+      if (Math.random() < 0.4) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * (z.radius - 10);
+        this.particles.push({
+          x: z.x + Math.cos(a) * r,
+          y: z.y + Math.sin(a) * r,
+          vx: 0,
+          vy: -34 - Math.random() * 24,
+          size: 5.5,
+          endSize: 1.5,
+          color: Math.random() > 0.4 ? '#f0abfc' : '#fde047',
+          alpha: 0.85,
+          life: 0,
+          maxLife: 0.45 + Math.random() * 0.25,
+          shape: 'chevron',
+          rotation: 0,
+          vRot: 0,
+          drag: 0.98,
+          additive: true,
+        });
+      }
+    }
+  }
+
+  private canUnitTarget(attacker: Unit, candidate: Unit): boolean {
+    if (candidate.team === attacker.team || candidate.hp <= 0 || candidate.deployTimer > 0) {
+      return false;
+    }
+    if (candidate.stealthed) {
+      const reveal = CARDS[candidate.cardId].stealthReveal ?? 104;
+      if (Math.hypot(candidate.x - attacker.x, candidate.y - attacker.y) > reveal) return false;
+    }
+    if (attacker.targets === 'buildings') return candidate.isBuilding;
+    if (attacker.targets === 'ground') return candidate.moveLayer === 'ground';
+    return true;
+  }
+
+  private resolveTargetByKey(key: string | null, enemyTeam: Team, attacker?: Unit): TargetRef | null {
+    if (!key) return null;
+    if (key.startsWith('t:')) {
+      const id = key.slice(2);
+      const t = this.towers.find((tw) => tw.id === id && tw.team === enemyTeam && !tw.destroyed);
+      return t ? { key, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius } : null;
+    }
+    if (key.startsWith('u:')) {
+      const id = Number(key.slice(2));
+      const u = this.units.find((un) => un.id === id && un.team === enemyTeam && un.hp > 0 && un.deployTimer <= 0);
+      if (!u) return null;
+      if (attacker && !this.canUnitTarget(attacker, u)) return null;
+      return { key, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius };
+    }
+    return null;
+  }
+
+  private effectiveDistance(ax: number, ay: number, bx: number, by: number, isAir: boolean): number {
+    if (isAir) return Math.hypot(bx - ax, by - ay);
+    const crossRiver = (ay < RIVER_Y && by > RIVER_Y) || (ay > RIVER_Y && by < RIVER_Y);
+    if (!crossRiver) return Math.hypot(bx - ax, by - ay);
+    const dLeft = Math.hypot(BRIDGE_LEFT_X - ax, RIVER_Y - ay) + Math.hypot(bx - BRIDGE_LEFT_X, by - RIVER_Y);
+    const dRight = Math.hypot(BRIDGE_RIGHT_X - ax, RIVER_Y - ay) + Math.hypot(bx - BRIDGE_RIGHT_X, by - RIVER_Y);
+    return Math.min(dLeft, dRight);
+  }
+
+  private acquireUnitTarget(u: Unit): TargetRef | null {
+    const enemy = getEnemyTeam(u.team);
+    const isAir = u.moveLayer === 'air';
+
+    const locked = this.resolveTargetByKey(u.lockedTargetKey, enemy, u);
+    if (locked) {
+      const edgeDist = Math.hypot(locked.x - u.x, locked.y - u.y) - u.radius - locked.radius;
+      if (edgeDist <= u.range + 16) {
+        return locked;
+      }
+      if (u.isBuilding) {
+        u.lockedTargetKey = null;
+      }
+    }
+
+    let bestInSight: TargetRef | null = null;
+    let bestSightDist = Infinity;
+    let bestScore = Infinity;
+    const attackerDef = CARDS[u.cardId];
+    const minRange = attackerDef.minRange ?? 0;
+
+    for (const c of this.units) {
+      if (!this.canUnitTarget(u, c)) continue;
+      const dist = Math.hypot(c.x - u.x, c.y - u.y) - u.radius - c.radius;
+      if (dist > u.sightRange || dist < minRange) continue;
+      const score =
+        attackerDef.targetPriority === 'fragile'
+          ? dist * 0.25 + (c.hp / c.maxHp) * 220
+          : dist;
+      if (score < bestScore) {
+        bestScore = score;
+        bestSightDist = dist;
+        bestInSight = { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius };
+      }
+    }
+
+    if (u.isBuilding) {
+      return bestInSight;
+    }
+
+    for (const t of this.towers) {
+      if (t.team !== enemy || t.destroyed) continue;
+      const dist = Math.hypot(t.x - u.x, t.y - u.y) - u.radius - t.radius;
+      if (dist <= u.range + 6 && dist >= minRange && dist < bestSightDist) {
+        bestSightDist = dist;
+        bestInSight = { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius };
+      }
+    }
+
+    if (bestInSight) {
+      u.lockedTargetKey = bestInSight.key;
+      return bestInSight;
+    }
+
+    let bestTower: Tower | null = null;
+    let bestTowerScore = Infinity;
+    const ignoresRiver = isAir || attackerDef.riverCrossing === 'ford';
+    for (const t of this.towers) {
+      if (t.team !== enemy || t.destroyed) continue;
+      let score = this.effectiveDistance(u.x, u.y, t.x, t.y, ignoresRiver);
+      if (t.slot === u.preferredLane) score -= 32;
+      if (t.slot === 'citadel') {
+        const sameLaneAlive = this.towers.some(
+          (ot) => ot.team === enemy && ot.slot === u.preferredLane && !ot.destroyed
+        );
+        if (sameLaneAlive) score += 95;
+      }
+      if (score < bestTowerScore) {
+        bestTowerScore = score;
+        bestTower = t;
+      }
+    }
+
+    if (!bestTower) return null;
+    const ref: TargetRef = {
+      key: `t:${bestTower.id}`,
+      kind: 'tower',
+      tower: bestTower,
+      x: bestTower.x,
+      y: bestTower.y,
+      radius: bestTower.radius,
+    };
+    u.lockedTargetKey = ref.key;
+    return ref;
+  }
+
+  private getMoveWaypoint(u: Unit, targetX: number, targetY: number): { x: number; y: number } {
+    if (u.moveLayer === 'air') return { x: targetX, y: targetY };
+    // Amphibious characters swim straight through the rift instead of detouring to a bridge
+    if (CARDS[u.cardId].riverCrossing === 'ford') return { x: targetX, y: targetY };
+
+    const uAbove = u.y < RIVER_Y;
+    const tAbove = targetY < RIVER_Y;
+    const onLeftSpan = Math.abs(u.x - BRIDGE_LEFT_X) <= BRIDGE_HALF_W - u.radius - 2;
+    const onRightSpan = Math.abs(u.x - BRIDGE_RIGHT_X) <= BRIDGE_HALF_W - u.radius - 2;
+
+    if (uAbove === tAbove) {
+      const insideRiverBand = u.y > RIVER_TOP - u.radius && u.y < RIVER_BOTTOM + u.radius;
+      if (insideRiverBand) {
+        const bx = onLeftSpan ? BRIDGE_LEFT_X : BRIDGE_RIGHT_X;
+        const exitY = uAbove ? RIVER_TOP - u.radius - 12 : RIVER_BOTTOM + u.radius + 12;
+        return { x: bx, y: exitY };
+      }
+      return { x: targetX, y: targetY };
+    }
+
+    const dLeft =
+      Math.hypot(BRIDGE_LEFT_X - u.x, RIVER_Y - u.y) +
+      Math.hypot(targetX - BRIDGE_LEFT_X, targetY - RIVER_Y) * 0.72;
+    const dRight =
+      Math.hypot(BRIDGE_RIGHT_X - u.x, RIVER_Y - u.y) +
+      Math.hypot(targetX - BRIDGE_RIGHT_X, targetY - RIVER_Y) * 0.72;
+
+    let bridgeX = dLeft <= dRight ? BRIDGE_LEFT_X : BRIDGE_RIGHT_X;
+    if (u.y > RIVER_TOP - 4 && u.y < RIVER_BOTTOM + 4) {
+      bridgeX = onLeftSpan ? BRIDGE_LEFT_X : onRightSpan ? BRIDGE_RIGHT_X : bridgeX;
+    }
+
+    const safeHalf = BRIDGE_HALF_W - u.radius - 5;
+    if (Math.abs(u.x - bridgeX) > safeHalf) {
+      const approachY = uAbove ? RIVER_TOP - u.radius - 10 : RIVER_BOTTOM + u.radius + 10;
+      return { x: bridgeX, y: approachY };
+    }
+
+    const crossY = uAbove ? RIVER_BOTTOM + u.radius + 14 : RIVER_TOP - u.radius - 14;
+    return { x: bridgeX, y: crossY };
+  }
+
+  private updateUnits(dt: number): void {
+        for (const u of this.units) {
+            if (u.hp <= 0)
+                continue;
+            u.displayHp += (u.hp - u.displayHp) * Math.min(1, dt * 8.5);
+            u.hitFlash = Math.max(0, u.hitFlash - dt * 6);
+            u.attackAnim = Math.max(0, u.attackAnim - dt * (u.cardId === 'valkyrie' ? 2.6 : 4.2));
+            u.spawnPulse = Math.max(0, u.spawnPulse - dt * 2.4);
+            u.hasteTimer = Math.max(0, u.hasteTimer - dt);
+            u.slowTimer = Math.max(0, u.slowTimer - dt);
+            const wasFrozen = u.freezeTimer > 0;
+            u.freezeTimer = Math.max(0, u.freezeTimer - dt);
+            if (wasFrozen && u.freezeTimer === 0) {
+                this.spawnIceBreak(u.x, u.y - getUnitAltitude(u.cardId), u.radius);
+            }
+            if (u.stealthCooldown > 0) {
+                u.stealthCooldown = Math.max(0, u.stealthCooldown - dt);
+                if (u.stealthCooldown === 0 && CARDS[u.cardId].stealth)
+                    u.stealthed = true;
+            }
+            if (!u.isBuilding && (Math.abs(u.kbX) > 1 || Math.abs(u.kbY) > 1)) {
+                u.x += u.kbX * dt;
+                u.y += u.kbY * dt;
+                const damp = Math.pow(0.015, dt);
+                u.kbX *= damp;
+                u.kbY *= damp;
+            }
+            if (u.deployTimer > 0) {
+                u.deployTimer = Math.max(0, u.deployTimer - dt);
+                u.vx = 0;
+                u.vy = 0;
+                u.hasAimLock = false;
+                u.chargeRatio = 0;
+                continue;
+            }
+            if (u.isBuilding && u.maxLife > 0) {
+                u.lifeTimer -= dt;
+                u.hp -= (u.maxHp / u.maxLife) * dt;
+                if (u.hp <= 0 || u.lifeTimer <= 0) {
+                    u.hp = 0;
+                    continue;
+                }
+            }
+            // Completely immobilized while frozen by Cryo-Nova
+            if (u.freezeTimer > 0) {
+                u.vx = 0;
+                u.vy = 0;
+                u.hasAimLock = false;
+                u.chargeRatio = Math.max(0, u.chargeRatio - dt * 1.6);
+                continue;
+            }
+            const hasted = u.hasteTimer > 0;
+            const slowed = u.slowTimer > 0;
+            const atkRate = (hasted ? HASTE_ATTACK_MULT : 1) * (slowed ? SLOW_ATTACK_MULT : 1);
+            const moveRate = (hasted ? HASTE_SPEED_MULT : 1) * (slowed ? SLOW_SPEED_MULT : 1);
+            // Support drone: repairs allies instead of fighting
+            if (u.cardId === 'medic') {
+                this.updateMedic(u, dt, atkRate, moveRate);
+                continue;
+            }
+            // Gentle frost vapor flakes drifting off slowed units
+            if (slowed && Math.random() < 0.14) {
+                const alt = getUnitAltitude(u.cardId);
+                this.particles.push({
+                    x: u.x + (Math.random() - 0.5) * u.radius * 1.5,
+                    y: u.y - alt + (Math.random() - 0.5) * u.radius,
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: -12 - Math.random() * 14,
+                    size: 2.8,
+                    endSize: 0.4,
+                    color: '#bae6fd',
+                    alpha: 0.78,
+                    life: 0,
+                    maxLife: 0.42,
+                    shape: 'snowflake',
+                    rotation: Math.random() * Math.PI,
+                    vRot: 2.5,
+                    drag: 0.96,
+                    additive: true,
+                });
+            }
+            // Passive drone spawner building (Factory)
+            if (u.cardId === 'reactor') {
+                u.vx = 0;
+                u.vy = 0;
+                u.angle += dt * 1.4 * atkRate;
+                u.spawnTimer -= dt * atkRate;
+                if (u.spawnTimer <= 0) {
+                    u.spawnTimer = u.spawnInterval;
+                    this.spawnFactoryWave(u, CARDS.reactor.spawnCount ?? 2);
+                }
+                continue;
+            }
+            u.attackCooldown = Math.max(0, u.attackCooldown - dt * atkRate);
+            const target = this.acquireUnitTarget(u);
+            if (!target) {
+                u.vx = 0;
+                u.vy = 0;
+                u.hasAimLock = false;
+                u.chargeRatio = Math.max(0, u.chargeRatio - dt * 2.2);
+                continue;
+            }
+            const dx = target.x - u.x;
+            const dy = target.y - u.y;
+            const centerDist = Math.hypot(dx, dy);
+            const edgeDist = centerDist - u.radius - target.radius;
+            const deadZone = CARDS[u.cardId].minRange ?? 0;
+            if (edgeDist <= u.range && edgeDist >= deadZone) {
+                u.vx = 0;
+                u.vy = 0;
+                u.angle = Math.atan2(dy, dx);
+                if (u.cardId === 'sniper') {
+                    const tAlt = target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4;
+                    u.hasAimLock = true;
+                    u.aimX = target.x;
+                    u.aimY = target.y - tAlt;
+                    u.chargeRatio = Math.max(0, Math.min(1, 1 - u.attackCooldown / u.attackInterval));
+                }
+                if (u.attackCooldown <= 0) {
+                    this.performUnitAttack(u, target);
+                    u.attackCooldown = u.attackInterval;
+                    u.attackAnim = 1;
+                    u.chargeRatio = 0;
+                }
+            }
+            else if (!u.isBuilding && edgeDist < deadZone) {
+                // Artillery cannot fire point-blank: back away while the crew reloads
+                u.hasAimLock = false;
+                const backAngle = Math.atan2(-dy, -dx);
+                const spd = u.speed * moveRate * 0.72;
+                u.vx = Math.cos(backAngle) * spd;
+                u.vy = Math.sin(backAngle) * spd;
+                u.x = Math.max(PLAY_LEFT + u.radius + 2, Math.min(PLAY_RIGHT - u.radius - 2, u.x + u.vx * dt));
+                u.y = Math.max(PLAY_TOP + u.radius + 2, Math.min(PLAY_BOTTOM - u.radius - 2, u.y + u.vy * dt));
+                u.angle = Math.atan2(dy, dx);
+                u.walkPhase += dt * 7;
+            }
+            else if (!u.isBuilding) {
+                u.hasAimLock = false;
+                u.chargeRatio = Math.max(0, u.chargeRatio - dt * 2.4);
+                const wp = this.getMoveWaypoint(u, target.x, target.y);
+                const wdx = wp.x - u.x;
+                const wdy = wp.y - u.y;
+                const wd = Math.hypot(wdx, wdy) || 1;
+                const spd = u.speed * moveRate;
+                u.vx = (wdx / wd) * spd;
+                u.vy = (wdy / wd) * spd;
+                u.x += u.vx * dt;
+                u.y += u.vy * dt;
+                u.angle = Math.atan2(u.vy, u.vx);
+                u.walkPhase +=
+                    dt *
+                        (u.cardId === 'swarm' ? 18 : u.cardId === 'golem' ? 5.2 : u.cardId === 'dreadnought' ? 3.4 : 10.5) *
+                        moveRate;
+                if (u.cardId === 'golem') {
+                    u.stepTimer -= dt * moveRate;
+                    if (u.stepTimer <= 0) {
+                        u.stepTimer = 0.62;
+                        this.decals.push({
+                            x: u.x,
+                            y: u.y + 8,
+                            radius: 16,
+                            kind: 'step',
+                            color: TEAM_PALETTE[u.team].bright,
+                            life: 0,
+                            maxLife: 1.15,
+                            seed: Math.random() * 10,
+                        });
+                    }
+                }
+                else if (u.cardId === 'cryomage' && Math.random() < 0.22) {
+                    this.particles.push({
+                        x: u.x + (Math.random() - 0.5) * 14,
+                        y: u.y + 4,
+                        vx: (Math.random() - 0.5) * 10,
+                        vy: -10 - Math.random() * 12,
+                        size: 2.8,
+                        endSize: 0.4,
+                        color: '#a5f3fc',
+                        alpha: 0.72,
+                        life: 0,
+                        maxLife: 0.48,
+                        shape: 'snowflake',
+                        rotation: Math.random() * Math.PI,
+                        vRot: 2,
+                        drag: 0.96,
+                        additive: true,
+                    });
+                }
+            }
+            else {
+                u.angle += dt * 1.1;
+            }
+        }
+    }
+
+  private updateMedic(u: Unit, dt: number, atkRate: number, moveRate: number): void {
+        const def = CARDS.medic;
+        const radius = def.healRadius ?? 92;
+        u.attackCooldown = Math.max(0, u.attackCooldown - dt * atkRate);
+        let wounded = null;
+        let worstRatio = 0.995;
+        for (const ally of this.units) {
+            if (ally.team !== u.team || ally === u || ally.hp <= 0 || ally.isBuilding)
+                continue;
+            if (Math.hypot(ally.x - u.x, ally.y - u.y) > radius + ally.radius)
+                continue;
+            const ratio = ally.hp / ally.maxHp;
+            if (ratio < worstRatio) {
+                worstRatio = ratio;
+                wounded = ally;
+            }
+        }
+        if (wounded) {
+            u.vx = 0;
+            u.vy = 0;
+            u.angle = Math.atan2(wounded.y - u.y, wounded.x - u.x);
+            if (u.attackCooldown <= 0) {
+                u.attackCooldown = u.attackInterval;
+                u.attackAnim = 1;
+                const mult = u.maxHp / (def.hp ?? 320);
+                const heal = Math.max(1, Math.round((def.healAmount ?? 38) * mult));
+                wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+                const wy = wounded.y - getUnitAltitude(wounded.cardId) - wounded.radius - 8;
+                this.spawnFloatingText(wounded.x, wy, `+${heal}`, '#4ade80', true, 0.9);
+                this.spawnRing(wounded.x, wounded.y - getUnitAltitude(wounded.cardId), 6, 30, '#86efac', 0.32, true);
+                this.spawnBurst(wounded.x, wy + 8, 5, ['#bbf7d0', '#4ade80', '#ecfdf5'], 20, 70, 2, 3.4, 0.18, 0.3, 'spark', true);
+                if (this.isAudioLive())
+                    this.audio?.playHeal();
+            }
+            return;
+        }
+        let escort = null;
+        let escortPriority = Infinity;
+        for (const ally of this.units) {
+            if (ally.team !== u.team || ally === u || ally.hp <= 0 || ally.isBuilding)
+                continue;
+            const forward = u.team === 'blue' ? u.y - ally.y : ally.y - u.y;
+            if (forward < -40)
+                continue;
+            const priority = Math.hypot(ally.x - u.x, ally.y - u.y) + Math.max(0, forward) * 0.35;
+            if (priority < escortPriority) {
+                escortPriority = priority;
+                escort = ally;
+            }
+        }
+        if (!escort) {
+            u.vx = 0;
+            u.vy = 0;
+            return;
+        }
+        const gap = Math.hypot(escort.x - u.x, escort.y - u.y);
+        if (gap <= 72) {
+            u.vx = 0;
+            u.vy = 0;
+            u.angle = Math.atan2(escort.y - u.y, escort.x - u.x);
+            return;
+        }
+        const wp = this.getMoveWaypoint(u, escort.x, escort.y);
+        const wdx = wp.x - u.x;
+        const wdy = wp.y - u.y;
+        const wd = Math.hypot(wdx, wdy) || 1;
+        const spd = u.speed * moveRate;
+        u.vx = (wdx / wd) * spd;
+        u.vy = (wdy / wd) * spd;
+        u.x += u.vx * dt;
+        u.y += u.vy * dt;
+        u.angle = Math.atan2(u.vy, u.vx);
+        u.walkPhase += dt * 8;
+    }
+
+  private performUnitAttack(u: Unit, target: TargetRef): void {
+        const pal = TEAM_PALETTE[u.team];
+        if (u.cardId === 'imp') {
+            // Contact detonation: the bomber removes itself, cleanupDead fires the blast
+            u.hp = 0;
+            return;
+        }
+        if (u.cardId === 'fighter') {
+            this.applyDamage(u.team, target, u.damage);
+            this.slashes.push({
+                x: u.x + Math.cos(u.angle) * (u.radius + 6),
+                y: u.y + Math.sin(u.angle) * (u.radius + 6),
+                angle: u.angle,
+                radius: 25,
+                color: pal.bright,
+                life: 0,
+                maxLife: 0.2,
+                heavy: false,
+            });
+            this.spawnBurst(target.x, target.y, 4, [pal.core, pal.bright], 40, 110, 2, 4, 0.14, 0.24, 'spark', true);
+            if (this.isAudioLive())
+                this.audio?.playMelee();
+            return;
+        }
+        if (u.cardId === 'valkyrie') {
+            const enemy = getEnemyTeam(u.team);
+            const rad = CARDS.valkyrie.whirlwindRadius ?? 56;
+            for (const c of this.units) {
+                if (c.team !== enemy || c.hp <= 0 || c.deployTimer > 0 || c.moveLayer !== 'ground')
+                    continue;
+                if (Math.hypot(c.x - u.x, c.y - u.y) <= rad + c.radius) {
+                    this.applyDamage(u.team, { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius }, u.damage);
+                }
+            }
+            for (const tw of this.towers) {
+                if (tw.team !== enemy || tw.destroyed)
+                    continue;
+                if (Math.hypot(tw.x - u.x, tw.y - u.y) <= rad + tw.radius) {
+                    this.applyDamage(u.team, { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius }, u.damage);
+                }
+            }
+            this.slashes.push({
+                x: u.x,
+                y: u.y,
+                angle: u.angle,
+                radius: rad - 4,
+                color: pal.rim,
+                life: 0,
+                maxLife: 0.34,
+                heavy: true,
+                fullCircle: true,
+            });
+            this.spawnRing(u.x, u.y, 18, rad, pal.bright, 0.26, true);
+            this.spawnBurst(u.x, u.y, 10, ['#fde68a', pal.core, pal.bright], 80, 185, 2.5, 5, 0.18, 0.34, 'spark', true);
+            if (this.isAudioLive())
+                this.audio?.playWhirlwind();
+            return;
+        }
+        if (u.cardId === 'golem') {
+            this.applyDamage(u.team, target, u.damage);
+            const hitX = u.x + Math.cos(u.angle) * (u.radius + 8);
+            const hitY = u.y + Math.sin(u.angle) * (u.radius + 8);
+            this.slashes.push({
+                x: hitX,
+                y: hitY,
+                angle: u.angle,
+                radius: 36,
+                color: '#fbbf24',
+                life: 0,
+                maxLife: 0.26,
+                heavy: true,
+            });
+            this.spawnRing(hitX, hitY, 8, 44, '#fbbf24', 0.3, true);
+            this.spawnBurst(hitX, hitY, 9, ['#fde68a', '#f59e0b', pal.bright], 45, 135, 3, 6, 0.22, 0.44, 'shard', true);
+            this.addShake(3.2);
+            if (this.isAudioLive())
+                this.audio?.playGolemSlam();
+            return;
+        }
+        if (u.cardId === 'swarm') {
+            this.applyDamage(u.team, target, u.damage);
+            this.beams.push({
+                x1: u.x + Math.cos(u.angle) * 6,
+                y1: u.y + Math.sin(u.angle) * 6,
+                x2: target.x + (Math.random() - 0.5) * 6,
+                y2: target.y + (Math.random() - 0.5) * 6,
+                color: pal.bright,
+                coreColor: '#ffffff',
+                width: 2.1,
+                life: 0,
+                maxLife: 0.1,
+                jagged: true,
+                kind: 'zap',
+            });
+            if (this.isAudioLive())
+                this.audio?.playDroneZap();
+            return;
+        }
+        if (u.cardId === 'pylon') {
+            this.applyDamage(u.team, target, u.damage);
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y;
+            this.beams.push({
+                x1: u.x,
+                y1: u.y - 20,
+                x2: target.x,
+                y2: ty,
+                color: pal.rim,
+                coreColor: pal.core,
+                width: 3.6,
+                life: 0,
+                maxLife: 0.16,
+                jagged: true,
+                kind: 'zap',
+            });
+            this.spawnMuzzleFlash(u.x, u.y - 20, u.angle, 12, pal.core);
+            this.spawnBurst(target.x, ty, 5, [pal.core, pal.bright], 32, 98, 2.2, 4.2, 0.15, 0.28, 'spark', true);
+            if (this.isAudioLive())
+                this.audio?.playPylonZap();
+            return;
+        }
+        if (u.cardId === 'sniper') {
+            const mx = u.x + Math.cos(u.angle) * 24;
+            const my = u.y - 5 + Math.sin(u.angle) * 18;
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 6;
+            this.applyDamage(u.team, target, u.damage, false);
+            this.beams.push({
+                x1: mx,
+                y1: my,
+                x2: target.x,
+                y2: ty,
+                color: u.team === 'blue' ? '#a855f7' : '#fb7185',
+                coreColor: '#ffffff',
+                width: 6.2,
+                life: 0,
+                maxLife: 0.36,
+                jagged: false,
+                kind: 'rail',
+            });
+            this.spawnMuzzleFlash(mx, my, u.angle, 20, '#f0abfc');
+            this.spawnRing(target.x, ty, 6, 36, '#e879f9', 0.28, true);
+            this.spawnBurst(target.x, ty, 12, ['#ffffff', '#f0abfc', pal.bright], 60, 195, 2.5, 5.5, 0.2, 0.42, 'spark', true);
+            this.addShake(3.8);
+            if (this.isAudioLive())
+                this.audio?.playRailgun();
+            return;
+        }
+        if (u.cardId === 'dreadnought') {
+            const alt = getUnitAltitude('dreadnought');
+            const sx = u.x;
+            const sy = u.y - alt + 8;
+            this.projectiles.push({
+                id: this.nextId++,
+                team: u.team,
+                kind: 'bomb',
+                x: sx,
+                y: sy,
+                startX: sx,
+                startY: sy,
+                targetX: target.x,
+                targetY: target.y,
+                targetKey: target.key,
+                speed: 0,
+                progress: 0,
+                duration: 0.34,
+                arcHeight: 8,
+                damage: u.damage,
+                towerDamageMultiplier: 1,
+                splashRadius: CARDS.dreadnought.splashRadius ?? 62,
+                slowDuration: 0,
+                knockback: 75,
+                angle: Math.PI / 2,
+                trail: [],
+            });
+            this.spawnMuzzleFlash(sx, sy, Math.PI / 2, 13, '#fbbf24');
+            return;
+        }
+        if (u.cardId === 'bulwark') {
+            const lunge = Math.sin(u.attackAnim * Math.PI) * 2;
+            this.applyDamage(u.team, target, u.damage);
+            const hx = u.x + Math.cos(u.angle) * (u.radius + 9 + lunge);
+            const hy = u.y + Math.sin(u.angle) * (u.radius + 9);
+            this.slashes.push({ x: hx, y: hy, angle: u.angle, radius: 30, color: '#cbd5e1', life: 0, maxLife: 0.24, heavy: true });
+            this.spawnBurst(hx, hy, 6, ['#f8fafc', '#94a3b8', pal.core], 35, 96, 2.4, 4.6, 0.16, 0.3, 'shard', true);
+            if (this.isAudioLive())
+                this.audio?.playGolemSlam();
+            return;
+        }
+        if (u.cardId === 'stalker') {
+            // Twin shadow daggers: the strike breaks the veil
+            u.stealthed = false;
+            u.stealthCooldown = 2.2;
+            this.applyDamage(u.team, target, u.damage);
+            const cx = target.x;
+            const cy = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4);
+            this.beams.push({
+                x1: u.x, y1: u.y - 8, x2: cx, y2: cy,
+                color: '#a78bfa', coreColor: '#f5f3ff', width: 2.6, life: 0, maxLife: 0.14, jagged: false, kind: 'zap',
+            });
+            this.slashes.push({ x: cx, y: cy, angle: u.angle + 0.5, radius: 20, color: '#c4b5fd', life: 0, maxLife: 0.16, heavy: false });
+            this.slashes.push({ x: cx, y: cy, angle: u.angle - 0.5, radius: 20, color: '#ede9fe', life: 0, maxLife: 0.16, heavy: false });
+            this.spawnBurst(cx, cy, 7, ['#f5f3ff', '#a78bfa', '#7c3aed'], 40, 120, 2, 4.2, 0.14, 0.26, 'spark', true);
+            if (this.isAudioLive())
+                this.audio?.playMelee();
+            return;
+        }
+        if (u.cardId === 'leviathan') {
+            this.applyDamage(u.team, target, u.damage);
+            const hy = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4);
+            this.spawnRing(target.x, hy, 10, 46, '#5eead4', 0.3, true);
+            this.spawnBurst(target.x, hy, 9, ['#99f6e4', '#14b8a6', pal.bright], 45, 130, 3, 6, 0.2, 0.4, 'shard', true);
+            if (target.kind === 'unit' && !target.unit.isBuilding) {
+                const force = 70;
+                target.unit.kbX += Math.cos(u.angle) * force;
+                target.unit.kbY += Math.sin(u.angle) * force;
+            }
+            this.addShake(2.4);
+            if (this.isAudioLive())
+                this.audio?.playGolemSlam();
+            return;
+        }
+        if (u.cardId === 'mortar') {
+            const sx = u.x;
+            const sy = u.y - 6;
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
+            const flightDist = Math.hypot(target.x - sx, ty - sy);
+            this.projectiles.push({
+                id: this.nextId++,
+                team: u.team,
+                kind: 'shell',
+                x: sx,
+                y: sy,
+                startX: sx,
+                startY: sy,
+                targetX: target.x,
+                targetY: ty,
+                targetKey: target.key,
+                speed: 0,
+                progress: 0,
+                duration: Math.max(0.55, flightDist / (CARDS.mortar.projectileSpeed ?? 300)),
+                arcHeight: Math.min(158, 44 + flightDist * 0.34),
+                damage: u.damage,
+                towerDamageMultiplier: 0.88,
+                splashRadius: CARDS.mortar.splashRadius ?? 60,
+                slowDuration: 0,
+                knockback: 0,
+                angle: -Math.PI / 2,
+                trail: [],
+            });
+            this.spawnMuzzleFlash(sx, sy, u.angle, 15, '#fb923c');
+            this.addShake(1.6);
+            if (this.isAudioLive())
+                this.audio?.playTowerShot(false);
+            return;
+        }
+        if (u.cardId === 'archer' || u.cardId === 'interceptor' || u.cardId === 'cryomage') {
+            const startAlt = u.moveLayer === 'air' ? getUnitAltitude(u.cardId) : 6;
+            const targetAlt = target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4;
+            const speed = CARDS[u.cardId].projectileSpeed ?? 440;
+            const sx = u.x + Math.cos(u.angle) * (u.radius * 0.9);
+            const sy = u.y - startAlt + Math.sin(u.angle) * (u.radius * 0.55);
+            const ty = target.y - targetAlt;
+            const ang = Math.atan2(ty - sy, target.x - sx);
+            const kind = u.cardId === 'archer' ? 'arrow' : u.cardId === 'cryomage' ? 'frost' : 'air';
+            this.projectiles.push({
+                id: this.nextId++,
+                team: u.team,
+                kind,
+                x: sx,
+                y: sy,
+                startX: sx,
+                startY: sy,
+                targetX: target.x,
+                targetY: ty,
+                targetKey: target.key,
+                speed,
+                progress: 0,
+                duration: 0,
+                arcHeight: 0,
+                damage: u.damage,
+                towerDamageMultiplier: 1,
+                splashRadius: u.cardId === 'cryomage' ? (CARDS.cryomage.splashRadius ?? 46) : 0,
+                slowDuration: u.cardId === 'cryomage' ? (CARDS.cryomage.slowDuration ?? 2.6) : 0,
+                knockback: 0,
+                angle: ang,
+                trail: [],
+            });
+            this.spawnMuzzleFlash(sx, sy, ang, u.cardId === 'cryomage' ? 11 : 9, u.cardId === 'cryomage' ? '#bae6fd' : pal.bright);
+            if (this.isAudioLive()) {
+                if (u.cardId === 'archer')
+                    this.audio?.playArrow();
+                else if (u.cardId === 'cryomage')
+                    this.audio?.playFrostBolt();
+                else
+                    this.audio?.playAirShot();
+            }
+        }
+    }
+
+  private resolveCollisions(): void {
+        const n = this.units.length;
+        for (let i = 0; i < n; i++) {
+            const a = this.units[i];
+            if (a.hp <= 0)
+                continue;
+            for (let j = i + 1; j < n; j++) {
+                const b = this.units[j];
+                if (b.hp <= 0 || a.moveLayer !== b.moveLayer)
+                    continue;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const minDist = a.radius + b.radius + 1.5;
+                const dSq = dx * dx + dy * dy;
+                if (dSq >= minDist * minDist)
+                    continue;
+                const d = Math.sqrt(dSq) || 0.01;
+                const overlap = minDist - d;
+                const nx = dx / d;
+                const ny = dy / d;
+                const weightOf = (x: Unit) => x.isBuilding ? 0 : x.cardId === 'golem' || x.cardId === 'dreadnought' ? 0.16 : x.cardId === 'swarm' ? 0.85 : 0.5;
+                const wA = weightOf(a);
+                const wB = weightOf(b);
+                const wSum = wA + wB || 1;
+                const push = overlap * 0.65;
+                a.x -= nx * push * (wA / wSum);
+                a.y -= ny * push * (wA / wSum);
+                b.x += nx * push * (wB / wSum);
+                b.y += ny * push * (wB / wSum);
+            }
+        }
+        for (const u of this.units) {
+            if (u.hp <= 0 || u.isBuilding)
+                continue;
+            if (u.moveLayer === 'ground') {
+                for (const t of this.towers) {
+                    if (t.destroyed)
+                        continue;
+                    const dx = u.x - t.x;
+                    const dy = u.y - t.y;
+                    const minDist = u.radius + t.radius + 2;
+                    const d = Math.hypot(dx, dy);
+                    if (d < minDist) {
+                        const ang = d > 0.01 ? Math.atan2(dy, dx) : Math.PI / 2;
+                        u.x = t.x + Math.cos(ang) * minDist;
+                        u.y = t.y + Math.sin(ang) * minDist;
+                    }
+                }
+                const onLeftBridge = Math.abs(u.x - BRIDGE_LEFT_X) <= BRIDGE_HALF_W - u.radius;
+                const onRightBridge = Math.abs(u.x - BRIDGE_RIGHT_X) <= BRIDGE_HALF_W - u.radius;
+                if (!onLeftBridge && !onRightBridge) {
+                    if (u.y > RIVER_TOP - u.radius && u.y < RIVER_BOTTOM + u.radius) {
+                        const dLeft = Math.abs(u.x - BRIDGE_LEFT_X);
+                        const dRight = Math.abs(u.x - BRIDGE_RIGHT_X);
+                        const nearBridgeX = dLeft < dRight ? BRIDGE_LEFT_X : BRIDGE_RIGHT_X;
+                        const depthInRiver = Math.min(u.y - (RIVER_TOP - u.radius), RIVER_BOTTOM + u.radius - u.y);
+                        if (depthInRiver > 10 && Math.abs(u.x - nearBridgeX) <= BRIDGE_HALF_W + 6) {
+                            const sign = u.x >= nearBridgeX ? 1 : -1;
+                            u.x = nearBridgeX + sign * (BRIDGE_HALF_W - u.radius);
+                        }
+                        else if (u.y < RIVER_Y) {
+                            u.y = RIVER_TOP - u.radius;
+                        }
+                        else {
+                            u.y = RIVER_BOTTOM + u.radius;
+                        }
+                    }
+                }
+            }
+            u.x = Math.max(PLAY_LEFT + u.radius, Math.min(PLAY_RIGHT - u.radius, u.x));
+            u.y = Math.max(PLAY_TOP + u.radius, Math.min(PLAY_BOTTOM - u.radius, u.y));
+        }
+    }
+
+  private updateTowers(dt: number): void {
+        for (const t of this.towers) {
+            if (t.destroyed) {
+                if (Math.random() < 0.045) {
+                    this.particles.push({
+                        x: t.x + (Math.random() - 0.5) * t.radius * 0.9,
+                        y: t.y + (Math.random() - 0.5) * t.radius * 0.5,
+                        vx: (Math.random() - 0.5) * 9,
+                        vy: -14 - Math.random() * 14,
+                        size: 5 + Math.random() * 5,
+                        endSize: 16,
+                        color: '#1e293b',
+                        alpha: 0.36,
+                        life: 0,
+                        maxLife: 1.4,
+                        shape: 'smoke',
+                        rotation: Math.random() * Math.PI,
+                        vRot: 0.4,
+                        drag: 0.99,
+                    });
+                }
+                continue;
+            }
+            t.displayHp += (t.hp - t.displayHp) * Math.min(1, dt * 8);
+            t.hitFlash = Math.max(0, t.hitFlash - dt * 6);
+            t.recoil = Math.max(0, t.recoil - dt * 5.5);
+            t.hasteTimer = Math.max(0, t.hasteTimer - dt);
+            t.slowTimer = Math.max(0, t.slowTimer - dt);
+            const wasFrozen = t.freezeTimer > 0;
+            t.freezeTimer = Math.max(0, t.freezeTimer - dt);
+            if (wasFrozen && t.freezeTimer === 0) {
+                this.spawnIceBreak(t.x, t.y - 10, t.radius);
+            }
+            // Emit damage sparks & smoke plumes on battered reactor towers
+            const hpRatio = t.hp / t.maxHp;
+            if (hpRatio < 0.6 && Math.random() < (hpRatio < 0.3 ? 0.22 : 0.08)) {
+                this.particles.push({
+                    x: t.x + (Math.random() - 0.5) * t.radius * 1.1,
+                    y: t.y - 12 + (Math.random() - 0.5) * 14,
+                    vx: (Math.random() - 0.5) * 12,
+                    vy: -18 - Math.random() * 18,
+                    size: 4 + Math.random() * 4,
+                    endSize: 13,
+                    color: '#0f172a',
+                    alpha: 0.42,
+                    life: 0,
+                    maxLife: 1.05,
+                    shape: 'smoke',
+                    rotation: Math.random() * Math.PI,
+                    vRot: 0.6,
+                    drag: 0.98,
+                });
+            }
+            if (hpRatio < 0.45 && Math.random() < (hpRatio < 0.25 ? 0.2 : 0.07)) {
+                const pal = TEAM_PALETTE[t.team];
+                this.spawnBurst(t.x + (Math.random() - 0.5) * t.radius, t.y - 10, 2, ['#fef08a', pal.bright], 25, 85, 2, 3.4, 0.18, 0.35, 'spark', true);
+            }
+            if (t.freezeTimer > 0)
+                continue;
+            const rate = (t.hasteTimer > 0 ? HASTE_ATTACK_MULT : 1) * (t.slowTimer > 0 ? SLOW_ATTACK_MULT : 1);
+            t.spinPhase += dt * (t.active ? 1.85 * rate : 0.65);
+            if (t.active && t.awakenProgress < 1) {
+                t.awakenProgress = Math.min(1, t.awakenProgress + dt * 2.1);
+            }
+            if (!t.active)
+                continue;
+            t.attackCooldown = Math.max(0, t.attackCooldown - dt * rate);
+            const enemy = getEnemyTeam(t.team);
+            let best = null;
+            let bestDist = Infinity;
+            for (const u of this.units) {
+                if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+                    continue;
+                if (u.stealthed) {
+                    const reveal = CARDS[u.cardId].stealthReveal ?? 104;
+                    if (Math.hypot(u.x - t.x, u.y - t.y) > reveal + t.radius)
+                        continue;
+                }
+                const d = Math.hypot(u.x - t.x, u.y - t.y) - t.radius - u.radius;
+                if (d <= t.range && d < bestDist) {
+                    bestDist = d;
+                    best = u;
+                }
+            }
+            if (best) {
+                t.aimAngle = Math.atan2(best.y - t.y, best.x - t.x);
+                if (t.attackCooldown <= 0) {
+                    const isCitadel = t.slot === 'citadel';
+                    const sy = t.y - (isCitadel ? 28 : 22);
+                    const ty = best.y - getUnitAltitude(best.cardId) - 2;
+                    const ang = Math.atan2(ty - sy, best.x - t.x);
+                    this.projectiles.push({
+                        id: this.nextId++,
+                        team: t.team,
+                        kind: isCitadel ? 'citadel' : 'tower',
+                        x: t.x,
+                        y: sy,
+                        startX: t.x,
+                        startY: sy,
+                        targetX: best.x,
+                        targetY: ty,
+                        targetKey: `u:${best.id}`,
+                        speed: isCitadel ? 530 : 485,
+                        progress: 0,
+                        duration: 0,
+                        arcHeight: 0,
+                        damage: t.damage,
+                        towerDamageMultiplier: 1,
+                        splashRadius: 0,
+                        slowDuration: 0,
+                        knockback: 0,
+                        angle: ang,
+                        trail: [],
+                    });
+                    this.spawnMuzzleFlash(t.x, sy, ang, isCitadel ? 15 : 11, TEAM_PALETTE[t.team].core);
+                    t.attackCooldown = t.attackInterval;
+                    t.recoil = 1;
+                    if (this.isAudioLive())
+                        this.audio?.playTowerShot(isCitadel);
+                }
+            }
+        }
+    }
+
+  private updateProjectiles(dt: number): void {
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+            const p = this.projectiles[i];
+            p.trail.push({ x: p.x, y: p.y });
+            const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' ? 10 : p.kind === 'frost' ? 9 : 7;
+            if (p.trail.length > maxTrail)
+                p.trail.shift();
+            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell') {
+                p.progress = Math.min(1, p.progress + dt / p.duration);
+                const ease = p.kind === 'bomb' || p.kind === 'shell' ? p.progress * p.progress : p.progress;
+                const linX = p.startX + (p.targetX - p.startX) * p.progress;
+                const linY = p.startY + (p.targetY - p.startY) * ease;
+                const lift = Math.sin(p.progress * Math.PI) * p.arcHeight;
+                const prevX = p.x;
+                const prevY = p.y;
+                p.x = linX;
+                p.y = linY - lift;
+                p.angle = Math.atan2(p.y - prevY, p.x - prevX);
+                if (Math.random() < 0.85) {
+                    this.particles.push({
+                        x: p.x + (Math.random() - 0.5) * 8,
+                        y: p.y + (Math.random() - 0.5) * 8,
+                        vx: (Math.random() - 0.5) * 28,
+                        vy: (Math.random() - 0.5) * 28,
+                        size: p.kind === 'orb' ? 5 + Math.random() * 4.5 : p.kind === 'shell' ? 2.4 + Math.random() * 2 : 3.5 + Math.random() * 3,
+                        endSize: 0.5,
+                        color: p.kind === 'shell'
+                            ? Math.random() > 0.45 ? '#fdba74' : '#fde68a'
+                            : p.kind === 'bomb'
+                                ? Math.random() > 0.4 ? '#fbbf24' : TEAM_PALETTE[p.team].bright
+                                : Math.random() > 0.4 ? '#fb923c' : '#fef08a',
+                        alpha: 0.92,
+                        life: 0,
+                        maxLife: 0.24 + Math.random() * 0.14,
+                        shape: 'diamond',
+                        rotation: Math.random() * Math.PI,
+                        vRot: 5,
+                        drag: 0.9,
+                        additive: true,
+                    });
+                }
+                if (p.progress >= 1) {
+                    this.detonateExplosive(p);
+                    this.projectiles.splice(i, 1);
+                }
+                continue;
+            }
+            const enemy = getEnemyTeam(p.team);
+            const ref = this.resolveTargetByKey(p.targetKey, enemy);
+            if (ref) {
+                p.targetX = ref.x;
+                p.targetY = ref.kind === 'unit' ? ref.y - getUnitAltitude(ref.unit.cardId) - 2 : ref.y - 4;
+            }
+            const dx = p.targetX - p.x;
+            const dy = p.targetY - p.y;
+            const dist = Math.hypot(dx, dy);
+            const step = p.speed * dt;
+            p.angle = Math.atan2(dy, dx);
+            if (dist <= step + 5) {
+                if (p.kind === 'frost') {
+                    this.detonateFrostBolt(p);
+                }
+                else {
+                    const pal = TEAM_PALETTE[p.team];
+                    if (ref)
+                        this.applyDamage(p.team, ref, p.damage);
+                    this.spawnBurst(p.targetX, p.targetY, p.kind === 'citadel' ? 8 : 5, [pal.core, pal.bright, '#ffffff'], 38, 115, 2.2, 4.5, 0.14, 0.26, 'spark', true);
+                }
+                this.projectiles.splice(i, 1);
+            }
+            else {
+                p.x += (dx / dist) * step;
+                p.y += (dy / dist) * step;
+            }
+        }
+    }
+
+  private detonateFrostBolt(p: Projectile): void {
+        const enemy = getEnemyTeam(p.team);
+        const r = p.splashRadius || 46;
+        const slow = p.slowDuration || 2.5;
+        for (const u of this.units) {
+            if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+                continue;
+            const uy = u.y - getUnitAltitude(u.cardId);
+            if (Math.hypot(u.x - p.targetX, uy - p.targetY) <= r + u.radius) {
+                u.slowTimer = Math.max(u.slowTimer, slow);
+                this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage);
+            }
+        }
+        for (const tw of this.towers) {
+            if (tw.team !== enemy || tw.destroyed)
+                continue;
+            if (Math.hypot(tw.x - p.targetX, tw.y - p.targetY) <= r + tw.radius) {
+                tw.slowTimer = Math.max(tw.slowTimer, slow * 0.85);
+                this.applyDamage(p.team, { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius }, p.damage);
+            }
+        }
+        this.spawnRing(p.targetX, p.targetY, 6, r, '#7dd3fc', 0.28, true);
+        this.spawnBurst(p.targetX, p.targetY, 10, ['#ffffff', '#bae6fd', '#38bdf8'], 32, 118, 2.8, 5.5, 0.22, 0.45, 'snowflake', true);
+        if (this.isAudioLive())
+            this.audio?.playFrostHit();
+    }
+
+  private detonateExplosive(p: Projectile): void {
+        const enemy = getEnemyTeam(p.team);
+        const pal = TEAM_PALETTE[p.team];
+        const r = p.splashRadius;
+        const isOrb = p.kind === 'orb';
+        for (const u of this.units) {
+            if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+                continue;
+            if (!isOrb && u.moveLayer === 'air')
+                continue;
+            const dx = u.x - p.targetX;
+            const dy = u.y - p.targetY;
+            const d = Math.hypot(dx, dy);
+            if (d <= r + u.radius) {
+                this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage, isOrb);
+                if (!u.isBuilding && u.cardId !== 'golem' && p.knockback > 0) {
+                    const ang = d > 0.1 ? Math.atan2(dy, dx) : p.team === 'blue' ? -Math.PI / 2 : Math.PI / 2;
+                    const force = p.knockback * (1 - Math.min(0.65, d / (r + 30)));
+                    u.kbX += Math.cos(ang) * force;
+                    u.kbY += Math.sin(ang) * force;
+                }
+            }
+        }
+        const towerDmg = Math.round(p.damage * p.towerDamageMultiplier);
+        for (const t of this.towers) {
+            if (t.team !== enemy || t.destroyed)
+                continue;
+            if (Math.hypot(t.x - p.targetX, t.y - p.targetY) <= r + t.radius) {
+                this.applyDamage(p.team, { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius }, towerDmg, isOrb);
+            }
+        }
+        this.decals.push({
+            x: p.targetX,
+            y: p.targetY,
+            radius: r * 0.88,
+            kind: 'scorch',
+            color: isOrb ? '#fb923c' : '#fbbf24',
+            life: 0,
+            maxLife: isOrb ? 4.8 : 3.4,
+            seed: Math.random() * 100,
+        });
+        this.spawnRing(p.targetX, p.targetY, 10, r * 1.18, '#fef08a', 0.34, true);
+        this.spawnRing(p.targetX, p.targetY, 14, r * 0.96, isOrb ? '#fb923c' : pal.bright, 0.44, true);
+        this.spawnBurst(p.targetX, p.targetY, isOrb ? 30 : 20, ['#fef08a', '#fb923c', '#f43f5e', pal.bright], 65, isOrb ? 260 : 195, 3.5, isOrb ? 9 : 7, 0.32, 0.66, 'shard', true);
+        this.spawnBurst(p.targetX, p.targetY, isOrb ? 12 : 8, ['#ffffff', '#fde047'], 18, 90, 7, 15, 0.16, 0.32, 'circle', true);
+        this.spawnBurst(p.targetX, p.targetY, 6, ['#1e293b', '#334155'], 12, 46, 8, 18, 0.45, 0.85, 'smoke', false);
+        this.addShake(isOrb ? 9.5 : 6.2);
+        if (this.isAudioLive()) {
+            if (isOrb)
+                this.audio?.playOrbExplode();
+            else
+                this.audio?.playBombExplode();
+        }
+    }
+
+  private detonateDeathBlast(u: Unit, damage: number, radius: number): void {
+        const enemy = getEnemyTeam(u.team);
+        const pal = TEAM_PALETTE[u.team];
+        const py = u.y - 4;
+        for (const c of this.units) {
+            if (c.team !== enemy || c.hp <= 0 || c === u)
+                continue;
+            const cy = c.y - getUnitAltitude(c.cardId);
+            const d = Math.hypot(c.x - u.x, cy - py);
+            if (d > radius + c.radius)
+                continue;
+            this.applyDamage(u.team, { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius }, damage, true);
+            if (!c.isBuilding) {
+                const ang = d > 0.1 ? Math.atan2(cy - py, c.x - u.x) : u.team === 'blue' ? -Math.PI / 2 : Math.PI / 2;
+                const force = 120 * (1 - Math.min(0.7, d / (radius + 30)));
+                c.kbX += Math.cos(ang) * force;
+                c.kbY += Math.sin(ang) * force;
+            }
+        }
+        for (const t of this.towers) {
+            if (t.team !== enemy || t.destroyed)
+                continue;
+            if (Math.hypot(t.x - u.x, t.y - py) > radius + t.radius)
+                continue;
+            this.applyDamage(u.team, { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius }, Math.round(damage * 0.6), true);
+        }
+        this.decals.push({
+            x: u.x,
+            y: u.y,
+            radius: radius * 0.8,
+            kind: 'scorch',
+            color: '#f59e0b',
+            life: 0,
+            maxLife: 3.2,
+            seed: Math.random() * 100,
+        });
+        this.spawnRing(u.x, py, 8, radius * 1.15, '#fef08a', 0.34, true);
+        this.spawnRing(u.x, py, 12, radius * 0.85, '#fb923c', 0.42, true);
+        this.spawnBurst(u.x, py, 26, ['#fef08a', '#fb923c', '#f43f5e', pal.bright], 60, 230, 3.4, 8, 0.3, 0.62, 'shard', true);
+        this.spawnBurst(u.x, py, 8, ['#0f172a', '#334155'], 14, 55, 8, 18, 0.45, 0.85, 'smoke', false);
+        this.addShake(7.2);
+        if (this.isAudioLive())
+            this.audio?.playBombExplode();
+    }
+
+  private applyDamage(attackerTeam: Team, target: TargetRef, amount: number, isSpell = false): void {
+        let dmg = Math.max(1, Math.round(amount));
+        if (target.kind === 'unit') {
+            const u = target.unit;
+            if (u.hp <= 0)
+                return;
+            const def = CARDS[u.cardId];
+            // Plate armor shrugs off lots of small hits, but never spell damage
+            if (!isSpell && def.armor)
+                dmg = Math.max(1, dmg - def.armor);
+            if (def.riverDamageReduction && u.y > RIVER_TOP && u.y < RIVER_BOTTOM) {
+                dmg = Math.max(1, Math.round(dmg * (1 - def.riverDamageReduction)));
+            }
+            u.hp = Math.max(0, u.hp - dmg);
+            u.hitFlash = 1;
+            const fy = u.y - getUnitAltitude(u.cardId) - u.radius - 10;
+            this.spawnFloatingText(u.x, fy, `-${dmg}`, isSpell ? '#fde047' : dmg >= 250 ? '#f0abfc' : attackerTeam === 'blue' ? '#bae6fd' : '#fecdd3', isSpell || dmg >= 150, isSpell ? 1.18 : dmg >= 250 ? 1.26 : dmg >= 150 ? 1.1 : 0.92);
+            if (u.hp <= 0) {
+                this.players[attackerTeam].stats.unitsDestroyed += 1;
+            }
+            return;
+        }
+        const t = target.tower;
+        if (t.destroyed)
+            return;
+        const dealt = Math.min(t.hp, dmg);
+        t.hp = Math.max(0, t.hp - dmg);
+        t.hitFlash = 1;
+        this.players[attackerTeam].stats.towerDamage += dealt;
+        this.spawnFloatingText(t.x, t.y - t.radius - 22, `-${dmg}`, isSpell ? '#fde047' : dmg >= 250 ? '#f0abfc' : '#ffffff', true, isSpell || dmg >= 250 ? 1.24 : 1.08);
+        if (t.slot === 'citadel' && !t.active && t.hp > 0) {
+            this.awakenCitadel(t.team);
+        }
+    }
+
+  private awakenCitadel(team: Team): void {
+        const c = this.towers.find((t) => t.team === team && t.slot === 'citadel');
+        if (!c || c.active || c.destroyed)
+            return;
+        c.active = true;
+        const pal = TEAM_PALETTE[team];
+        this.spawnRing(c.x, c.y, 18, 92, pal.bright, 0.5, true);
+        this.spawnBurst(c.x, c.y - 12, 18, [pal.core, pal.bright, '#fde047'], 50, 160, 3, 6.5, 0.3, 0.58, 'shard', true);
+        if (this.isAudioLive())
+            this.audio?.playCitadelAwaken();
+    }
+
+  private cleanupDead(): void {
+        const deathSpawns = [];
+        for (let i = this.units.length - 1; i >= 0; i--) {
+            const u = this.units[i];
+            if (u.hp > 0)
+                continue;
+            const pal = TEAM_PALETTE[u.team];
+            const py = u.y - getUnitAltitude(u.cardId);
+            const isHeavy = u.cardId === 'golem' || u.cardId === 'dreadnought' || u.cardId === 'leviathan' || u.cardId === 'bulwark';
+            const count = isHeavy ? 24 : u.isBuilding ? 18 : u.cardId === 'swarm' ? 6 : 12;
+            this.spawnRing(u.x, py, u.radius * 0.4, u.radius * 2.4, pal.bright, 0.32, true);
+            this.spawnBurst(u.x, py, count, [pal.core, pal.bright, pal.primary, CARDS[u.cardId].accent, '#cbd5e1'], 40, isHeavy ? 195 : 130, 2.5, isHeavy ? 8 : 5, 0.24, 0.56, 'shard', true);
+            if (isHeavy || u.isBuilding) {
+                this.spawnBurst(u.x, py, 6, ['#1e293b', '#0f172a'], 15, 52, 7, 16, 0.4, 0.82, 'smoke', false);
+                this.decals.push({
+                    x: u.x,
+                    y: u.y,
+                    radius: u.radius * 1.2,
+                    kind: 'rubble',
+                    color: pal.deep,
+                    life: 0,
+                    maxLife: 5.5,
+                    seed: Math.random() * 100,
+                });
+            }
+            const blast = CARDS[u.cardId].deathBlast;
+            if (blast) {
+                this.detonateDeathBlast(u, blast, CARDS[u.cardId].deathBlastRadius ?? 70);
+            }
+            if (u.cardId === 'reactor') {
+                deathSpawns.push({
+                    team: u.team,
+                    x: u.x,
+                    y: u.y,
+                    r: u.radius,
+                    count: CARDS.reactor.deathSpawnCount ?? 2,
+                    level: u.level,
+                });
+            }
+            if (this.isAudioLive()) {
+                if (isHeavy)
+                    this.audio?.playBombExplode();
+                else
+                    this.audio?.playUnitDeath();
+            }
+            this.units.splice(i, 1);
+        }
+        for (const ds of deathSpawns) {
+            const dir = ds.team === 'blue' ? -1 : 1;
+            for (let i = 0; i < ds.count; i++) {
+                const spread = (i - (ds.count - 1) / 2) * 22;
+                this.spawnSingleUnit(ds.team, 'swarm', ds.x + spread, ds.y + dir * 10, 0.25, ds.level);
+            }
+        }
+        for (const t of this.towers) {
+            if (t.destroyed || t.hp > 0)
+                continue;
+            t.destroyed = true;
+            const isCitadel = t.slot === 'citadel';
+            const pal = TEAM_PALETTE[t.team];
+            this.decals.push({
+                x: t.x,
+                y: t.y,
+                radius: isCitadel ? 46 : 35,
+                kind: 'towerRuin',
+                color: pal.deep,
+                life: 0,
+                maxLife: 999,
+                seed: t.x * 0.17 + t.y * 0.31,
+            });
+            this.spawnRing(t.x, t.y, 12, isCitadel ? 175 : 114, '#ffffff', isCitadel ? 0.68 : 0.44, true);
+            this.spawnRing(t.x, t.y, 18, isCitadel ? 142 : 90, pal.bright, isCitadel ? 0.82 : 0.56, true);
+            this.spawnBurst(t.x, t.y, isCitadel ? 62 : 36, ['#ffffff', '#fde047', pal.bright, pal.primary, '#94a3b8'], 65, isCitadel ? 320 : 235, 4, isCitadel ? 11.5 : 8.5, 0.45, isCitadel ? 1.18 : 0.82, 'shard', true);
+            this.spawnBurst(t.x, t.y, isCitadel ? 16 : 9, ['#0f172a', '#1e293b'], 22, 85, 10, 24, 0.6, 1.3, 'smoke', false);
+            this.addShake(isCitadel ? 17 : 11);
+            this.hitstopTimer = isCitadel ? 0.08 : 0.035;
+            if (this.isAudioLive())
+                this.audio?.playTowerDestroy(isCitadel);
+            if (!isCitadel) {
+                this.awakenCitadel(t.team);
+                const attacker = getEnemyTeam(t.team);
+                if (this.phase === 'playing') {
+                    this.showBanner('БАШНЯ УНИЧТОЖЕНА!', `Зона высадки ${attacker === 'blue' ? 'синих' : 'красных'} расширена`, TEAM_PALETTE[attacker].bright, 2.1);
+                    this.emitHud(true);
+                }
+            }
+            else if (this.phase === 'playing') {
+                const winner = getEnemyTeam(t.team);
+                const blueCrowns = winner === 'blue' ? 3 : this.countCrowns('blue');
+                const redCrowns = winner === 'red' ? 3 : this.countCrowns('red');
+                const reward = this.mode === 'bot'
+                    ? this.localRewards
+            ? settleRankedMatch(this.profile, winner, this.difficulty, blueCrowns, this.decks.blue)
+            : null
+                    : null;
+                this.pendingResult = {
+                    winner,
+                    reason: `Цитадель ${t.team === 'red' ? 'красных' : 'синих'} уничтожена`,
+                    blueCrowns,
+                    redCrowns,
+                    blueStats: { ...this.players.blue.stats },
+                    redStats: { ...this.players.red.stats },
+                    durationPlayed: Math.round(MATCH_DURATION - this.timeLeft),
+                    reward,
+                };
+                this.phase = 'finishing';
+                this.finishTimer = 1.15;
+                this.showBanner(winner === 'blue' ? 'ЦИТАДЕЛЬ ПОВЕРЖЕНА!' : 'РЕАКТОР РАЗРУШЕН!', undefined, TEAM_PALETTE[winner].bright, 1.4);
+                this.emitHud(true);
+            }
+            else if (this.phase === 'menu') {
+                this.attractResetTimer = Math.min(this.attractResetTimer, 1.8);
+            }
+        }
+    }
+
+  private countCrowns(team: Team): number {
+        const enemy = getEnemyTeam(team);
+        const enemyCitadel = this.towers.find((t) => t.team === enemy && t.slot === 'citadel');
+        if (enemyCitadel?.destroyed)
+            return 3;
+        return this.towers.filter((t) => t.team === enemy && t.destroyed).length;
+    }
+
+  private getWeakestSurvivingTower(team: Team): Tower | null {
+        let weakest = null;
+        for (const t of this.towers) {
+            if (t.team !== team || t.destroyed)
+                continue;
+            if (!weakest || t.hp / t.maxHp < weakest.hp / weakest.maxHp) {
+                weakest = t;
+            }
+        }
+        return weakest;
+    }
+
+  private finishByTimeout(): void {
+        const blueCrowns = this.countCrowns('blue');
+        const redCrowns = this.countCrowns('red');
+        let winner: Team | 'draw' = 'draw';
+        let reason = 'Полное равенство по башням';
+        if (blueCrowns > redCrowns) {
+            winner = 'blue';
+            reason = `Время истекло · счет по башням ${blueCrowns} : ${redCrowns}`;
+        }
+        else if (redCrowns > blueCrowns) {
+            winner = 'red';
+            reason = `Время истекло · счет по башням ${blueCrowns} : ${redCrowns}`;
+        }
+        else {
+            const bw = this.getWeakestSurvivingTower('blue');
+            const rw = this.getWeakestSurvivingTower('red');
+            const br = bw ? bw.hp / bw.maxHp : 0;
+            const rr = rw ? rw.hp / rw.maxHp : 0;
+            const bPct = Math.round(br * 100);
+            const rPct = Math.round(rr * 100);
+            if (Math.abs(br - rr) > 0.0005) {
+                winner = br > rr ? 'blue' : 'red';
+                reason = `Тай-брейк · слабейшая башня: ${bPct}% против ${rPct}%`;
+            }
+            else if (bw && rw && bw.hp !== rw.hp) {
+                winner = bw.hp > rw.hp ? 'blue' : 'red';
+                reason = `Тай-брейк · слабейшая башня: ${Math.ceil(bw.hp)} против ${Math.ceil(rw.hp)} HP`;
+            }
+        }
+        const reward = this.mode === 'bot'
+            ? this.localRewards
+            ? settleRankedMatch(this.profile, winner, this.difficulty, blueCrowns, this.decks.blue)
+            : null
+            : null;
+        this.result = {
+            winner,
+            reason,
+            blueCrowns,
+            redCrowns,
+            blueStats: { ...this.players.blue.stats },
+            redStats: { ...this.players.red.stats },
+            durationPlayed: MATCH_DURATION,
+            reward,
+        };
+        this.phase = 'gameover';
+        this.currentArena = getArenaForTrophies(this.profile.trophies);
+        if (this.mode === 'bot') {
+            if (reward?.arenaChanged === 'up')
+                this.audio?.playArenaUp();
+            else if (winner === 'blue')
+                this.audio?.playVictory();
+            else if (winner === 'red')
+                this.audio?.playDefeat();
+            else
+                this.audio?.playDoubleEnergy();
+        }
+        else {
+            this.audio?.playVictory();
+        }
+        this.emitHud(true);
+    }
+
+  private updateParticles(dt: number): void {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.life += dt;
+            if (p.life >= p.maxLife) {
+                this.particles.splice(i, 1);
+                continue;
+            }
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            const damp = Math.pow(p.drag, dt * 60);
+            p.vx *= damp;
+            p.vy *= damp;
+            p.rotation += p.vRot * dt;
+        }
+    }
+
+  private updateBeams(dt: number): void {
+        for (let i = this.beams.length - 1; i >= 0; i--) {
+            const b = this.beams[i];
+            b.life += dt;
+            if (b.life >= b.maxLife)
+                this.beams.splice(i, 1);
+        }
+    }
+
+  private updateMuzzleFlashes(dt: number): void {
+        for (let i = this.muzzleFlashes.length - 1; i >= 0; i--) {
+            const f = this.muzzleFlashes[i];
+            f.life += dt;
+            if (f.life >= f.maxLife)
+                this.muzzleFlashes.splice(i, 1);
+        }
+    }
+
+  private updateSlashes(dt: number): void {
+        for (let i = this.slashes.length - 1; i >= 0; i--) {
+            const s = this.slashes[i];
+            s.life += dt;
+            if (s.life >= s.maxLife)
+                this.slashes.splice(i, 1);
+        }
+    }
+
+  private updateDecals(dt: number): void {
+        for (let i = this.decals.length - 1; i >= 0; i--) {
+            const d = this.decals[i];
+            d.life += dt;
+            if (d.life >= d.maxLife)
+                this.decals.splice(i, 1);
+        }
+    }
+
+  private updateTexts(dt: number): void {
+        for (let i = this.texts.length - 1; i >= 0; i--) {
+            const t = this.texts[i];
+            t.life += dt;
+            if (t.life >= t.maxLife) {
+                this.texts.splice(i, 1);
+                continue;
+            }
+            t.y += t.vy * dt;
+            t.vy *= Math.pow(0.2, dt);
+        }
+    }
+
+  private updateShake(dt: number): void {
+        if (this.shakeMag > 0.1) {
+            this.shakeX = (Math.random() - 0.5) * 2 * this.shakeMag;
+            this.shakeY = (Math.random() - 0.5) * 2 * this.shakeMag;
+            this.shakeMag *= Math.pow(0.0025, dt);
+        }
+        else {
+            this.shakeMag = 0;
+            this.shakeX = 0;
+            this.shakeY = 0;
+        }
+    }
+
+  private buildPlayerSnap(team: Team): HudPlayerSnapshot {
+        const p = this.players[team];
+        const citadel = this.towers.find((t) => t.team === team && t.slot === 'citadel');
+        return {
+            energy: p.energy,
+            hand: [...p.hand],
+            slotVersions: [...p.slotVersions],
+            nextCard: p.queue[0],
+            selectedSlot: p.selectedSlot,
+            citadelHp: citadel ? Math.ceil(citadel.hp) : 0,
+            citadelMaxHp: citadel ? citadel.maxHp : TOWER_CONFIG.citadel.maxHp,
+            citadelActive: citadel ? citadel.active : false,
+            towerLevel: this.teamTowerLevels[team],
+            cardLevels: { ...this.teamCardLevels[team] },
+            crowns: this.countCrowns(team),
+        };
+    }
+
+  public getSnapshot(): HudSnapshot {
+        const arena = this.currentArena;
+        return {
+            phase: this.phase,
+            mode: this.mode,
+            difficulty: this.difficulty,
+            timeLeft: this.timeLeft,
+            doubleEnergy: this.doubleEnergy,
+            blue: this.buildPlayerSnap('blue'),
+            red: this.buildPlayerSnap('red'),
+            decks: {
+                blue: [...this.decks.blue],
+                red: [...this.decks.red],
+            },
+            profile: cloneProfile(this.profile),
+            arena,
+            nextArena: getNextArena(arena.index),
+            masterTier: getMasterTier(this.profile.trophies),
+            result: this.result,
+            muted: this.audio?.isMuted() ?? true,
+        };
+    }
+
+  public emitHud(resetAccum: boolean): void {
+        if (resetAccum)
+            this.hudEmitAccum = 0;
+        this.onHudUpdate(this.getSnapshot());
+    }
+}

@@ -1,0 +1,137 @@
+import type { CardId, Team } from './types';
+
+/**
+ * Wire protocol shared by the browser client and the match server.
+ * Keep this file free of platform APIs: it is imported by both sides.
+ */
+
+export type WireSide = Team;
+
+export interface UnitState {
+  id: number;
+  c: CardId;
+  tm: Team;
+  x: number;
+  y: number;
+  hp: number;
+  mx: number;
+  a: number;
+  d: number;
+  w: number;
+  f: number;
+  s: 0 | 1;
+  aa: number;
+  b: 0 | 1;
+  lv: number;
+}
+
+export interface TowerState {
+  id: string;
+  tm: Team;
+  sl: string;
+  hp: number;
+  mx: number;
+  ac: 0 | 1;
+  ds: 0 | 1;
+  lv: number;
+  a: number;
+}
+
+export interface ProjectileState {
+  id: number;
+  k: string;
+  tm: Team;
+  x: number;
+  y: number;
+  a: number;
+}
+
+export interface PlayerStateWire {
+  energy: number;
+  hand: CardId[];
+  next: CardId;
+  crowns: number;
+  citadelHp: number;
+  selectedSlot: number | null;
+}
+
+export interface MatchState {
+  t: 'match.state';
+  matchId: number;
+  tick: number;
+  timeLeft: number;
+  doubleEnergy: boolean;
+  phase: string;
+  blue: PlayerStateWire;
+  red: PlayerStateWire;
+  units: UnitState[];
+  towers: TowerState[];
+  projectiles: ProjectileState[];
+}
+
+export interface OpponentWire {
+  id: number;
+  nick: string;
+  tag: string;
+  avatar: string;
+  trophies: number;
+}
+
+export interface MatchStartWire {
+  t: 'match.start';
+  matchId: number;
+  mode: 'ranked' | 'friendly' | 'bot';
+  ranked: boolean;
+  side: Team;
+  opponent: OpponentWire | null;
+  difficulty?: 'normal' | 'tactician';
+}
+
+export interface MatchEndWire {
+  t: 'match.end';
+  matchId: number;
+  winner: Team | 'draw';
+  blueCrowns: number;
+  redCrowns: number;
+  duration: number;
+  ranked: boolean;
+  byForfeit: boolean;
+  trophyDelta: number;
+  cards?: Array<{ cardId: string; amount: number; canUpgradeNow: boolean }>;
+  blueStats?: { cardsPlayed: number; energySpent: number; towerDamage: number; unitsDestroyed: number };
+  redStats?: { cardsPlayed: number; energySpent: number; towerDamage: number; unitsDestroyed: number };
+  profile: {
+    trophies: number;
+    best_trophies: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    streak: number;
+    level: number;
+  };
+}
+
+export interface OpponentDisconnectedWire {
+  t: 'match.opponent_disconnected';
+  matchId: number;
+  secondsLeft: number;
+}
+
+export interface OpponentReconnectedWire {
+  t: 'match.opponent_reconnected';
+  matchId: number;
+}
+
+export interface MatchResumeWire {
+  t: 'match.resume';
+  matchId: number;
+  mode: 'ranked' | 'friendly';
+  ranked: boolean;
+  side: Team;
+  opponent: OpponentWire | null;
+}
+
+export type ClientInput =
+  | { t: 'match.input'; action: 'play'; slot: number; x: number; y: number }
+  | { t: 'match.input'; action: 'select'; slot: number | null }
+  | { t: 'match.input'; action: 'forfeit' };

@@ -1,0 +1,224 @@
+import { ARENA_W, CARDS, TOWER_CONFIG, TOWER_POSITIONS } from '../game/constants';
+import type { GameEngine } from '../game/engine';
+import type { MatchEndWire, MatchState, PlayerStateWire } from '../game/net-protocol';
+import type {
+  CardId,
+  HudSnapshot,
+  MatchResult,
+  PlayerStats,
+  Projectile,
+  ProjectileKind,
+  ScreenPhase,
+  Team,
+  Tower,
+  TowerSlot,
+  Unit,
+} from '../game/types';
+
+const EMPTY_STATS: PlayerStats = { cardsPlayed: 0, energySpent: 0, towerDamage: 0, unitsDestroyed: 0 };
+
+/** Snapshot units are far lighter than engine units; rebuild what the renderer needs. */
+function toUnit(state: MatchState['units'][number]): Unit {
+  const def = CARDS[state.c];
+  return {
+    id: state.id,
+    team: state.tm,
+    cardId: state.c,
+    level: state.lv,
+    isBuilding: state.b === 1,
+    x: state.x,
+    y: state.y,
+    vx: 0,
+    vy: 0,
+    kbX: 0,
+    kbY: 0,
+    radius: def.radius ?? 14,
+    moveLayer: def.moveLayer ?? 'ground',
+    targets: def.targets ?? 'ground',
+    hp: state.hp,
+    displayHp: state.hp,
+    maxHp: state.mx,
+    damage: def.damage ?? 0,
+    range: def.range ?? 24,
+    sightRange: def.sightRange ?? 140,
+    attackInterval: def.attackInterval ?? 1,
+    attackCooldown: 0,
+    speed: def.speed ?? 0,
+    angle: state.a,
+    deployTimer: state.d,
+    deployDuration: def.deployTime ?? 0.55,
+    lifeTimer: 0,
+    maxLife: def.duration ?? 0,
+    hitFlash: 0,
+    attackAnim: state.aa,
+    walkPhase: state.w,
+    stepTimer: 0,
+    hasteTimer: 0,
+    slowTimer: 0,
+    freezeTimer: state.f,
+    spawnTimer: 0,
+    spawnInterval: def.spawnInterval ?? 0,
+    spawnPulse: 0,
+    chargeRatio: 0,
+    aimX: state.x,
+    aimY: state.y,
+    hasAimLock: false,
+    lockedTargetKey: null,
+    preferredLane: state.x < ARENA_W / 2 ? 'left' : 'right',
+    stealthed: state.s === 1,
+    stealthCooldown: 0,
+    healCooldown: 0,
+  };
+}
+
+function toTower(state: MatchState['towers'][number]): Tower {
+  const slot = state.sl as TowerSlot;
+  const position = TOWER_POSITIONS[state.tm][slot] ?? TOWER_POSITIONS[state.tm].left;
+  const config = slot === 'citadel' ? TOWER_CONFIG.citadel : TOWER_CONFIG.lane;
+  return {
+    id: state.id,
+    team: state.tm,
+    slot,
+    level: state.lv,
+    x: position.x,
+    y: position.y,
+    radius: config.radius,
+    hp: state.hp,
+    displayHp: state.hp,
+    maxHp: state.mx,
+    damage: config.damage,
+    range: config.range,
+    attackInterval: config.attackInterval,
+    attackCooldown: 0,
+    active: state.ac === 1,
+    awakenProgress: state.ac === 1 ? 1 : 0,
+    destroyed: state.ds === 1,
+    aimAngle: state.a,
+    recoil: 0,
+    hitFlash: 0,
+    hasteTimer: 0,
+    slowTimer: 0,
+    freezeTimer: 0,
+    spinPhase: 0,
+  };
+}
+
+function toProjectile(state: MatchState['projectiles'][number]): Projectile {
+  return {
+    id: state.id,
+    team: state.tm,
+    kind: state.k as ProjectileKind,
+    x: state.x,
+    y: state.y,
+    startX: state.x,
+    startY: state.y,
+    targetX: state.x,
+    targetY: state.y,
+    targetKey: null,
+    speed: 0,
+    progress: 0,
+    duration: 0,
+    arcHeight: 0,
+    damage: 0,
+    towerDamageMultiplier: 1,
+    splashRadius: 0,
+    slowDuration: 0,
+    knockback: 0,
+    angle: state.a,
+    trail: [],
+  };
+}
+
+function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerStateWire): void {
+  enginePlayer.energy = state.energy;
+  enginePlayer.hand = [...state.hand] as [CardId, CardId, CardId, CardId];
+  enginePlayer.queue = [state.next, state.next, state.next, state.next];
+  enginePlayer.lastEnergyInt = Math.floor(state.energy);
+}
+
+/**
+ * Makes the local engine a read-only mirror of the authoritative server state,
+ * so the existing renderer, previews and HUD keep working unchanged.
+ */
+export function syncEngineFromState(engine: GameEngine, state: MatchState, localSide: Team): void {
+  engine.units = state.units.map(toUnit);
+  engine.towers = state.towers.map(toTower);
+  engine.projectiles = state.projectiles.map(toProjectile);
+  engine.phase = state.phase as ScreenPhase;
+  engine.doubleEnergy = state.doubleEnergy;
+  engine.timeLeft = state.timeLeft;
+  // The local player always sits in the blue seat so the existing HUD/tray stay usable;
+  // the canvas is rotated for the red side instead.
+  writePlayer(engine.players.blue, localSide === 'blue' ? state.blue : state.red);
+  writePlayer(engine.players.red, localSide === 'blue' ? state.red : state.blue);
+}
+
+function playerSnapshot(
+  state: PlayerStateWire,
+  towers: MatchState['towers'],
+  side: Team,
+  previous: HudSnapshot['blue'] | null,
+  profile: HudSnapshot['profile']
+): HudSnapshot['blue'] {
+  const citadel = towers.find((tower) => tower.tm === side && tower.sl === 'citadel');
+  const versions = previous
+    ? previous.hand.map((card, index) => (card === state.hand[index] ? previous.slotVersions[index] : previous.slotVersions[index] + 1))
+    : [1, 1, 1, 1];
+  const cardLevels = { ...profile.cards };
+  const levels: Record<CardId, number> = {} as Record<CardId, number>;
+  for (const [id, progress] of Object.entries(cardLevels)) levels[id as CardId] = progress.level;
+  return {
+    energy: state.energy,
+    hand: [...state.hand] as [CardId, CardId, CardId, CardId],
+    slotVersions: versions as [number, number, number, number],
+    nextCard: state.next,
+    selectedSlot: state.selectedSlot,
+    citadelHp: citadel ? citadel.hp : 0,
+    citadelMaxHp: citadel ? citadel.mx : TOWER_CONFIG.citadel.maxHp,
+    citadelActive: citadel ? citadel.ac === 1 : false,
+    towerLevel: 1,
+    cardLevels: levels,
+    crowns: state.crowns,
+  };
+}
+
+export function hudFromState(
+  state: MatchState,
+  side: Team,
+  base: HudSnapshot,
+  previous: HudSnapshot | null = null,
+  localSelected: number | null = null
+): HudSnapshot {
+  const my = side === 'blue' ? state.blue : state.red;
+  const foe = side === 'blue' ? state.red : state.blue;
+  return {
+    ...base,
+    mode: 'online',
+    phase: state.phase as ScreenPhase,
+    timeLeft: state.timeLeft,
+    doubleEnergy: state.doubleEnergy,
+    result: null,
+    blue: {
+      ...playerSnapshot(my, state.towers, side, previous?.blue ?? null, base.profile),
+      selectedSlot: localSelected,
+    },
+    red: playerSnapshot(foe, state.towers, side === 'blue' ? 'red' : 'blue', previous?.red ?? null, base.profile),
+  };
+}
+
+export function resultFromEnd(end: MatchEndWire, side: Team): MatchResult {
+  return {
+    winner: end.winner,
+    reason: end.byForfeit
+      ? end.winner === side
+        ? 'Соперник покинул бой'
+        : 'Вы покинули бой'
+      : 'Цитадель уничтожена',
+    blueCrowns: end.blueCrowns,
+    redCrowns: end.redCrowns,
+    blueStats: end.blueStats ?? EMPTY_STATS,
+    redStats: end.redStats ?? EMPTY_STATS,
+    durationPlayed: end.duration,
+    reward: null,
+  };
+}

@@ -1,0 +1,288 @@
+import React from 'react';
+import { CARDS, MAX_ENERGY } from '../game/constants';
+import type { HudPlayerSnapshot, Team } from '../game/types';
+import { CardArt } from './CardArt';
+
+interface PlayerTrayProps {
+  team: Team;
+  player: HudPlayerSnapshot;
+  doubleEnergy: boolean;
+  compact?: boolean;
+  rotated?: boolean;
+  showLevels?: boolean;
+  keyHints?: [string, string, string, string];
+  draggingSlot: number | null;
+  deniedSlot: number | null;
+  onCardPointerDown: (team: Team, slot: number, e: React.PointerEvent<HTMLButtonElement>) => void;
+}
+
+const ROLE_TAG: Record<string, string> = {
+  orb: 'АОЕ',
+  frost: 'ЗАМ.',
+  haste: 'БАФ',
+  pylon: 'ТУР.',
+  reactor: 'СПАВН',
+  valkyrie: '360°',
+  cryomage: 'ЛЁД',
+  sniper: 'ЛУЧ',
+  dreadnought: 'ОСАДА',
+  interceptor: 'ВОЗД.',
+  golem: 'ТАНК',
+  swarm: '×4',
+};
+
+export const PlayerTray: React.FC<PlayerTrayProps> = ({
+  team,
+  player,
+  doubleEnergy,
+  compact = false,
+  rotated = false,
+  showLevels = false,
+  keyHints,
+  draggingSlot,
+  deniedSlot,
+  onCardPointerDown,
+}) => {
+  const isBlue = team === 'blue';
+  const wholeEnergy = Math.floor(player.energy);
+  const fillPct = Math.min(100, (player.energy / MAX_ENERGY) * 100);
+
+  const shellTone = isBlue
+    ? 'border-cyan-400/25 bg-[#081224]/92 shadow-[0_-6px_28px_rgba(6,182,212,0.14)]'
+    : 'border-rose-400/25 bg-[#1a0c18]/92 shadow-[0_6px_28px_rgba(244,63,94,0.14)]';
+
+  const barGradient = doubleEnergy
+    ? 'from-fuchsia-500 via-purple-400 to-amber-300'
+    : isBlue
+      ? 'from-sky-600 via-cyan-400 to-sky-200'
+      : 'from-rose-700 via-rose-500 to-amber-300';
+
+  const badgeGradient = doubleEnergy
+    ? 'from-fuchsia-500 to-amber-400 text-slate-950'
+    : isBlue
+      ? 'from-cyan-400 to-sky-500 text-slate-950'
+      : 'from-rose-400 to-orange-400 text-slate-950';
+
+  return (
+    <div
+      className={`w-full max-w-[540px] mx-auto border backdrop-blur-md touch-none ${shellTone} ${
+        compact ? 'px-2 py-1.5 rounded-xl' : 'px-2.5 sm:px-3 py-2 rounded-t-2xl sm:rounded-2xl'
+      } ${rotated ? 'rotate-180' : ''}`}
+      data-team-tray={team}
+    >
+      {/* Next card slot + 4 active playable cards */}
+      <div className={`flex items-stretch ${compact ? 'gap-1.5' : 'gap-2'}`}>
+        {/* Next card queue indicator */}
+        <div
+          className={`flex flex-col items-center justify-center shrink-0 rounded-lg border border-slate-700/70 bg-slate-950/75 ${
+            compact ? 'w-11 px-1 py-0.5' : 'w-[54px] sm:w-[60px] px-1 py-1'
+          }`}
+          title={`Следующая карта: ${CARDS[player.nextCard].name}`}
+        >
+          <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400 leading-none mb-0.5">
+            След.
+          </span>
+          <CardArt
+            cardId={player.nextCard}
+            team={team}
+            className={compact ? 'w-7 h-7 opacity-90' : 'w-9 h-9 opacity-90'}
+          />
+          <span className="text-[9px] font-extrabold text-slate-300 tabular-nums leading-none mt-0.5">
+            {CARDS[player.nextCard].cost}
+          </span>
+        </div>
+
+        {/* 4 active cards */}
+        <div className={`grid grid-cols-4 flex-1 ${compact ? 'gap-1.5' : 'gap-1.5 sm:gap-2'}`}>
+          {player.hand.map((cardId, slot) => {
+            const def = CARDS[cardId];
+            const ratio = Math.min(1, player.energy / def.cost);
+            const affordable = player.energy >= def.cost;
+            const selected = player.selectedSlot === slot;
+            const dragging = draggingSlot === slot;
+            const denied = deniedSlot === slot;
+            const tag = ROLE_TAG[cardId];
+
+            const activeBorder = isBlue
+              ? selected
+                ? 'border-cyan-300 ring-2 ring-cyan-300/70 shadow-[0_0_18px_rgba(34,211,238,0.55)]'
+                : affordable
+                  ? 'border-cyan-500/45 hover:border-cyan-300/80'
+                  : 'border-slate-700/70'
+              : selected
+                ? 'border-rose-300 ring-2 ring-rose-300/70 shadow-[0_0_18px_rgba(251,113,133,0.55)]'
+                : affordable
+                  ? 'border-rose-500/45 hover:border-rose-300/80'
+                  : 'border-slate-700/70';
+
+            return (
+              <button
+                key={`${slot}-${player.slotVersions[slot]}`}
+                type="button"
+                onPointerDown={(e) => onCardPointerDown(team, slot, e)}
+                className={`relative group flex flex-col items-center justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-slate-800/90 via-slate-900/95 to-slate-950 transition-transform duration-150 cursor-grab active:cursor-grabbing touch-none focus:outline-none animate-card-enter ${activeBorder} ${
+                  compact ? 'h-[60px] sm:h-[68px] py-1 px-0.5' : 'h-[78px] sm:h-[88px] py-1.5 px-1'
+                } ${
+                  dragging
+                    ? 'scale-90 opacity-45'
+                    : selected
+                      ? '-translate-y-1.5 scale-[1.03]'
+                      : affordable
+                        ? 'hover:-translate-y-0.5'
+                        : 'opacity-85'
+                } ${denied ? 'animate-card-deny border-red-400' : ''}`}
+              >
+                {/* Energy recharge dark curtain dropping as energy nears card cost */}
+                {!affordable && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-0 bg-slate-950/72 border-b border-white/15 transition-[height] duration-75 z-10"
+                    style={{ height: `${Math.round((1 - ratio) * 100)}%` }}
+                  />
+                )}
+
+                {/* Subtle card-specific accent aura inside ready frames */}
+                {affordable && (
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-24"
+                    style={{
+                      background: `radial-gradient(circle at 50% 42%, ${def.accent}, transparent 72%)`,
+                    }}
+                  />
+                )}
+
+                {/* Energy cost beveled crystal chip */}
+                <span
+                  className={`absolute top-1 left-1 z-20 flex items-center justify-center rounded-md font-black tabular-nums shadow-[0_2px_6px_rgba(0,0,0,0.55)] ${
+                    compact ? 'min-w-[17px] h-[17px] text-[10px] px-1' : 'min-w-[21px] h-[21px] text-[11px] px-1'
+                  } ${
+                    affordable
+                      ? def.rarity === 'epic'
+                        ? 'bg-gradient-to-br from-fuchsia-300 to-purple-500 text-slate-950'
+                        : isBlue
+                          ? 'bg-gradient-to-br from-cyan-200 to-sky-400 text-slate-950'
+                          : 'bg-gradient-to-br from-rose-200 to-rose-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-400 border border-slate-600/80'
+                  }`}
+                >
+                  {def.cost}
+                </span>
+
+                {/* Upgraded card level badge */}
+                {showLevels && (player.cardLevels[cardId] ?? 1) > 1 && (
+                  <span
+                    className={`absolute left-1 z-20 rounded px-1 font-black tabular-nums leading-[12px] border shadow-sm ${
+                      compact ? 'top-[20px] text-[7px]' : 'top-[24px] text-[8px]'
+                    } ${
+                      (player.cardLevels[cardId] ?? 1) >= 10
+                        ? 'bg-amber-400 border-amber-100 text-slate-950'
+                        : (player.cardLevels[cardId] ?? 1) >= 5
+                          ? 'bg-purple-950/90 border-fuchsia-400/80 text-fuchsia-200'
+                          : 'bg-slate-950/90 border-amber-300/75 text-amber-200'
+                    }`}
+                  >
+                    Ур.{player.cardLevels[cardId]}
+                  </span>
+                )}
+
+                {/* Desktop hotkeys shown discreetly on mouse/keyboard layouts */}
+                {keyHints && (
+                  <span className="hidden md:inline-flex absolute top-1 right-1 z-20 items-center justify-center rounded bg-slate-950/80 border border-slate-600/60 px-1 text-[8px] font-bold text-slate-400 leading-[13px]">
+                    {keyHints[slot]}
+                  </span>
+                )}
+
+                {/* Role indicator tag */}
+                {tag && !keyHints && (
+                  <span className="absolute top-1 right-1 z-20 rounded bg-slate-950/75 px-1 text-[7px] font-extrabold tracking-wide text-slate-300 leading-[13px]">
+                    {tag}
+                  </span>
+                )}
+
+                {/* Procedural vector archetype icon */}
+                <div className={`relative z-0 flex items-center justify-center flex-1 ${compact ? 'mt-0.5' : 'mt-1'}`}>
+                  <CardArt
+                    cardId={cardId}
+                    team={team}
+                    className={`${
+                      compact ? 'w-8 h-8 sm:w-9 sm:h-9' : 'w-11 h-11 sm:w-12 sm:h-12'
+                    } drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] transition-transform duration-150 ${
+                      affordable ? 'group-hover:scale-105' : 'saturate-50'
+                    }`}
+                  />
+                </div>
+
+                {/* Short card title */}
+                <span
+                  className={`relative z-20 w-full truncate text-center font-bold leading-tight tracking-tight ${
+                    compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]'
+                  } ${affordable ? 'text-slate-100' : 'text-slate-400'}`}
+                >
+                  {def.name}
+                </span>
+
+                {/* Subtle bottom accent rim bar when ready */}
+                {affordable && (
+                  <span
+                    className="pointer-events-none absolute inset-x-2 bottom-0 h-[2.5px] rounded-full opacity-90"
+                    style={{ backgroundColor: def.accent, boxShadow: `0 0 8px ${def.accent}` }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Continuous segmented 0-10 Energy Gauge */}
+      <div className={`flex items-center gap-2 ${compact ? 'mt-1.5' : 'mt-2'}`}>
+        <div
+          className={`flex items-center justify-center shrink-0 rounded-lg bg-gradient-to-br font-black tabular-nums shadow ${badgeGradient} ${
+            compact ? 'w-7 h-5 text-xs' : 'w-9 h-6 text-sm'
+          } ${doubleEnergy ? 'animate-surge' : ''}`}
+        >
+          {wholeEnergy}
+        </div>
+
+        <div
+          className={`relative flex-1 overflow-hidden rounded-full border bg-slate-950/90 ${
+            doubleEnergy ? 'border-fuchsia-400/70' : 'border-slate-700/80'
+          } ${compact ? 'h-3.5' : 'h-4.5'}`}
+        >
+          {/* Main luminous plasma fill */}
+          <div
+            className={`absolute inset-y-0 left-0 bg-gradient-to-r ${barGradient} transition-[width] duration-75`}
+            style={{ width: `${fillPct}%` }}
+          >
+            <div className="absolute inset-0 energy-sheen" />
+          </div>
+
+          {/* 10 crisp discrete unit divider ticks */}
+          <div className="pointer-events-none absolute inset-0 grid grid-cols-10">
+            {Array.from({ length: 10 }).map((_, idx) => (
+              <div
+                key={idx}
+                className={`h-full ${idx < 9 ? 'border-r border-slate-950/65' : ''}`}
+              />
+            ))}
+          </div>
+
+          {/* Fractional edge glint */}
+          {fillPct > 2 && fillPct < 100 && (
+            <div
+              className="pointer-events-none absolute top-0 bottom-0 w-1 bg-white/85 blur-[1px]"
+              style={{ left: `calc(${fillPct}% - 2px)` }}
+            />
+          )}
+        </div>
+
+        <div
+          className={`shrink-0 font-extrabold tabular-nums tracking-tight ${
+            compact ? 'text-[10px] min-w-[26px]' : 'text-xs min-w-[32px]'
+          } text-right ${doubleEnergy ? 'text-fuchsia-300' : 'text-slate-400'}`}
+        >
+          {doubleEnergy ? '×2⚡' : `${MAX_ENERGY}⚡`}
+        </div>
+      </div>
+    </div>
+  );
+};

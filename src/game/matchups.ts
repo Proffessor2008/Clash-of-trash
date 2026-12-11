@@ -1,0 +1,117 @@
+import type { CardId } from './types';
+
+export interface CardMatchup {
+  /** Краткая боевая роль в одну строку. */
+  role: string;
+  /** Против кого карта играет сильнее всего. */
+  strong: CardId[];
+  /** Кто её ломает. */
+  weak: CardId[];
+}
+
+/**
+ * Контры на уровне команды, а не только дуэли.
+ * Сверено с docs/BALANCE.md и прогонами tools/sim/duel.ts.
+ */
+export const MATCHUPS: Record<CardId, CardMatchup> = {
+  fighter: {
+    role: 'Линейный боец ближнего боя',
+    strong: ['archer', 'swarm', 'imp'],
+    weak: ['valkyrie', 'sniper', 'mortar'],
+  },
+  archer: {
+    role: 'Стрелок, работает по земле и воздуху',
+    strong: ['dreadnought', 'imp', 'swarm'],
+    weak: ['bulwark', 'stalker', 'mortar'],
+  },
+  bulwark: {
+    role: 'Танк-якорь, гасит мелкие удары бронёй',
+    strong: ['swarm', 'archer', 'fighter'],
+    weak: ['valkyrie', 'orb', 'leviathan'],
+  },
+  swarm: {
+    role: 'Рой: дешёвый ДПС и размен',
+    strong: ['mortar', 'sniper', 'golem', 'pylon'],
+    weak: ['valkyrie', 'cryomage', 'orb'],
+  },
+  medic: {
+    role: 'Поддержка: лечит линию',
+    strong: ['fighter', 'bulwark', 'golem'],
+    weak: ['sniper', 'stalker', 'orb'],
+  },
+  valkyrie: {
+    role: 'Анти-рой с круговым уроном',
+    strong: ['swarm', 'stalker', 'bulwark'],
+    weak: ['sniper', 'mortar', 'interceptor'],
+  },
+  stalker: {
+    role: 'Убийца: обходит танк и режет тыл',
+    strong: ['archer', 'cryomage', 'sniper', 'mortar', 'medic'],
+    weak: ['swarm', 'valkyrie', 'pylon', 'orb'],
+  },
+  cryomage: {
+    role: 'Контроль: сплэш и замедление',
+    strong: ['fighter', 'leviathan', 'valkyrie'],
+    weak: ['stalker', 'sniper', 'mortar'],
+  },
+  mortar: {
+    role: 'Осадная артиллерия с мёртвой зоной',
+    strong: ['pylon', 'reactor', 'cryomage'],
+    weak: ['swarm', 'interceptor', 'stalker', 'dreadnought'],
+  },
+  interceptor: {
+    role: 'Воздушный рейдер',
+    strong: ['leviathan', 'fighter', 'golem'],
+    weak: ['archer', 'pylon', 'sniper'],
+  },
+  sniper: {
+    role: 'Анти-танк: один точный выстрел',
+    strong: ['golem', 'dreadnought', 'reactor'],
+    weak: ['stalker', 'swarm', 'imp'],
+  },
+  pylon: {
+    role: 'Оборонительная турель по земле и воздуху',
+    strong: ['interceptor', 'stalker', 'swarm'],
+    weak: ['mortar', 'orb'],
+  },
+  golem: {
+    role: 'Осадный танк: игнорирует бойцов',
+    strong: ['pylon', 'reactor'],
+    weak: ['swarm', 'sniper', 'stalker'],
+  },
+  leviathan: {
+    role: 'Амфибийный бруизер, идёт вброд',
+    strong: ['fighter', 'bulwark', 'valkyrie', 'golem'],
+    weak: ['interceptor', 'sniper', 'mortar', 'frost'],
+  },
+  dreadnought: {
+    role: 'Воздушная осада по зданиям',
+    strong: ['pylon', 'reactor'],
+    weak: ['archer', 'interceptor', 'sniper'],
+  },
+  reactor: {
+    role: 'Экономика: фабрика дронов',
+    strong: [],
+    weak: ['orb', 'mortar'],
+  },
+  imp: {
+    role: 'Смертник: взрыв по площади',
+    strong: ['pylon', 'reactor', 'swarm', 'medic'],
+    weak: ['frost', 'archer', 'mortar'],
+  },
+  haste: {
+    role: 'Бафф темпа для танков',
+    strong: ['golem', 'dreadnought', 'leviathan'],
+    weak: ['orb', 'frost'],
+  },
+  frost: {
+    role: 'Контроль: заморозка и срыв натиска',
+    strong: ['golem', 'dreadnought', 'leviathan', 'valkyrie'],
+    weak: ['swarm', 'imp'],
+  },
+  orb: {
+    role: 'АОЕ-метеор: снимает кластеры',
+    strong: ['swarm', 'bulwark', 'medic', 'stalker'],
+    weak: ['interceptor', 'dreadnought'],
+  },
+};
