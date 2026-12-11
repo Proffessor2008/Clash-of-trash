@@ -109,19 +109,69 @@ export function requiresSsl(databaseUrl: string, env: NodeJS.ProcessEnv = proces
 }
 
 export class PostgresStore implements DataStore {
-  private readonly pool: Pool;
+  private pool: Pool;
   private readonly url: string;
+  private readonly poolMax: number;
+  private readonly injected: boolean;
+  private readonly preferSsl: boolean;
+  private sslEnabled: boolean;
 
   constructor(databaseUrl: string, existingPool?: Pool) {
     this.url = databaseUrl;
-    const poolMax = Number(process.env.PG_POOL_MAX);
-    this.pool = existingPool ?? new Pool({
-      connectionString: databaseUrl,
-      ...(requiresSsl(databaseUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
-      max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 10,
+    this.injected = Boolean(existingPool);
+    const parsedMax = Number(process.env.PG_POOL_MAX);
+    this.poolMax = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 10;
+    this.preferSsl = (process.env.PGSSL ?? '').toLowerCase() === 'prefer';
+    this.sslEnabled = requiresSsl(databaseUrl);
+    this.pool = existingPool ?? this.makePool(this.sslEnabled);
+  }
+
+  private makePool(ssl: boolean): Pool {
+    return new Pool({
+      connectionString: this.url,
+      ...(ssl ? { ssl: { rejectUnauthorized: false } } : {}),
+      max: this.poolMax,
       connectionTimeoutMillis: 15_000,
       idleTimeoutMillis: 30_000,
     });
+  }
+
+  /** PGSSL=prefer: if TLS stalls, rebuild the runtime pool without it. */
+  private async ensureRuntimePool(): Promise<void> {
+    try {
+      await this.pool.query('SELECT 1');
+    } catch (error) {
+      if (!this.preferSsl || !this.sslEnabled || this.injected) throw error;
+      console.warn('[arena] TLS до PostgreSQL не поднялся, повтор без TLS');
+      await this.pool.end().catch(() => undefined);
+      this.sslEnabled = false;
+      this.pool = this.makePool(false);
+      await this.pool.query('SELECT 1');
+    }
+  }
+
+  private async runSchemaOn(url: string, max: number): Promise<void> {
+    const attempt = async (ssl: boolean): Promise<void> => {
+      const pool = new Pool({
+        connectionString: url,
+        ...(ssl ? { ssl: { rejectUnauthorized: false } } : {}),
+        max,
+        connectionTimeoutMillis: 15_000,
+      });
+      try {
+        await this.runSchema(pool);
+      } finally {
+        await pool.end().catch(() => undefined);
+      }
+    };
+    const ssl = requiresSsl(url);
+    try {
+      await attempt(ssl);
+    } catch (error) {
+      if (!this.preferSsl || !ssl) throw error;
+      console.warn('[arena] TLS до PostgreSQL не поднялся, повтор без TLS');
+      await attempt(false);
+    }
   }
 
   /**
@@ -129,18 +179,9 @@ export class PostgresStore implements DataStore {
    * meant for DDL, so DIRECT_URL (session pooler, 5432) is used when provided.
    */
   public async init(directUrl?: string): Promise<void> {
+    await this.ensureRuntimePool();
     if (directUrl && directUrl !== this.url) {
-      const direct = new Pool({
-        connectionString: directUrl,
-        ...(requiresSsl(directUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
-        max: 2,
-        connectionTimeoutMillis: 15_000,
-      });
-      try {
-        await this.runSchema(direct);
-      } finally {
-        await direct.end();
-      }
+      await this.runSchemaOn(directUrl, 2);
       return;
     }
     await this.runSchema(this.pool);

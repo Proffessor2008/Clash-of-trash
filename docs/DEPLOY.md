@@ -118,7 +118,7 @@ npm run server:start        # http://127.0.0.1:8787 — отдаёт и клие
 | `HOST` | `0.0.0.0` | интерфейс прослушивания |
 | `DATABASE_URL` | — | PostgreSQL вместо SQLite (Supabase transaction pooler, 6543) |
 | `DIRECT_URL` | — | session pooler (5432) только для создания схемы |
-| `PGSSL` | авто | `require` / `disable`; для Supabase TLS включается сам |
+| `PGSSL` | авто | `require` / `disable` / `prefer` (TLS с откатом на открытое соединение) |
 | `PG_POOL_MAX` | `4` | размер пула; у Supabase session-пулер даёт всего 15 клиентов |
 | `DB_PATH` | `server/data/arena.db` | файл SQLite; **должен лежать на постоянном диске** |
 | `AUTH_SECRET` | `dev-secret-change-me` | подпись токенов — **обязательно смените** |
@@ -258,7 +258,8 @@ DIRECT_URL=postgresql://postgres.<ref>:<PASSWORD>@aws-0-eu-west-1.pooler.supabas
 поэтому с pgbouncer совместимо; регистрация выполняется в транзакции на одном соединении.
 
 TLS включается автоматически для хостов `*.supabase.com/co/net` и при `sslmode=require`.
-Принудительно: `PGSSL=require` или `PGSSL=disable`.
+Принудительно: `PGSSL=require`, `PGSSL=disable` или `PGSSL=prefer` — последний сначала
+пробует TLS, а если рукопожатие зависает/обрывается, повторяет подключение без шифрования.
 
 ### Лимиты и адреса Supabase
 
@@ -380,9 +381,17 @@ curl https://<домен>/api/health
 
 **Health check**: `/api/health` должен вернуть `ok:true`, `persistence:"postgres"` и `db:"ok"`.
 Если `db:"unavailable"` — сервер поднялся, но база недоступна; смотрите лог старта.
+Код ответа при недоступной базе всё равно `200`: иначе health-check хостинга перезапускает живой
+сервис при кратком сбое БД.
 
 Убедитесь, что прокси пропускает **WebSocket upgrade** на `/ws`; если Layero даёт отдельный
 домен для API — соберите статику с `VITE_API_BASE`/`VITE_WS_URL` (см. вариант 4).
+
+### Render (альтернатива Layero)
+
+Если Layero не подходит по сети или тарифу — в репозитории есть `render.yaml`:
+**New → Blueprint** в Render, вставить `DATABASE_URL`/`DIRECT_URL` (pooler Supabase) и
+нажать Apply. Подробно: [RENDER.md](RENDER.md).
 
 ### Layero: только статика (офлайн)
 

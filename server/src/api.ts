@@ -332,7 +332,15 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
         now: config.now(),
       });
     } catch {
-      json(res, 503, { ok: false, cards: 20, db: 'unavailable', now: config.now() });
+      // The process is healthy even if the database is briefly unreachable:
+      // returning 503 here would make hosting health checks restart a live service.
+      json(res, 200, {
+        ok: true,
+        cards: 20,
+        persistence: config.databaseUrl ? 'postgres' : 'sqlite',
+        db: 'unavailable',
+        now: config.now(),
+      });
     }
   });
 }

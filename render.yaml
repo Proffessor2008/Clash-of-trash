@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: clash-of-trash
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build && npm ci --prefix server --include=dev --ignore-scripts && npm run server:build
+    startCommand: node server/dist/server/src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: STATIC_DIR
+        value: dist
+      - key: PG_POOL_MAX
+        value: "4"
+      - key: PGSSL
+        value: prefer
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
