@@ -1,0 +1,201 @@
+import type {
+  DeckRecord,
+  FriendEntry,
+  InviteRecord,
+  MatchRecord,
+  ProfileRecord,
+  Repo,
+  UserRecord,
+  UserWithSecret,
+} from './db';
+import type { CardId } from '../../src/game/types';
+import type { ServerConfig } from './config';
+
+/** Everything the API needs from persistence. Both SQLite and PostgreSQL implement it. */
+export interface DataStore {
+  createUser(email: string, passHash: string, nick: string, now: number): Promise<UserRecord>;
+  findUserByEmail(email: string): Promise<UserWithSecret | null>;
+  findUserById(id: number): Promise<UserRecord | null>;
+  updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void>;
+  updateNick(userId: number, nick: string): Promise<void>;
+
+  getProfile(userId: number): Promise<ProfileRecord>;
+  recordRankedResult(userId: number, outcome: 'win' | 'loss' | 'draw', trophyDelta: number): Promise<ProfileRecord>;
+  getCardProgress(userId: number): Promise<Record<string, { level: number; copies: number }>>;
+  getClaimedMilestones(userId: number): Promise<number[]>;
+  saveClaimedMilestones(userId: number, milestones: number[]): Promise<void>;
+  saveProfileState(
+    userId: number,
+    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+  ): Promise<void>;
+  saveCardProgress(userId: number, cards: Record<string, { level: number; copies: number }>): Promise<void>;
+
+  listDecks(userId: number): Promise<DeckRecord[]>;
+  saveDeck(userId: number, slot: number, name: string, cards: CardId[]): Promise<DeckRecord>;
+  setMainDeck(userId: number, slot: number): Promise<DeckRecord | null>;
+  getMainDeck(userId: number): Promise<DeckRecord | null>;
+
+  listFriends(userId: number): Promise<FriendEntry[]>;
+  findFriendship(a: number, b: number): Promise<{ id: number; status: string; requesterId: number } | null>;
+  requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }>;
+  respondFriendship(id: number, userId: number, accept: boolean, now: number): Promise<boolean>;
+  deleteFriendship(id: number, userId: number): Promise<boolean>;
+  areFriends(a: number, b: number): Promise<boolean>;
+
+  createMatch(input: {
+    mode: MatchRecord['mode'];
+    ranked: boolean;
+    blueId: number | null;
+    redId: number | null;
+    blueBotLevel?: number | null;
+    redBotLevel?: number | null;
+    arenaId?: string | null;
+    now: number;
+  }): Promise<number>;
+  finishMatch(
+    id: number,
+    input: { winner: string; blueCrowns: number; redCrowns: number; duration: number; now: number }
+  ): Promise<void>;
+  listHistory(userId: number, limit?: number): Promise<Array<Record<string, unknown>>>;
+
+  createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord>;
+  getInvite(id: number): Promise<InviteRecord | null>;
+  respondInvite(id: number, userId: number, accept: boolean, now: number): Promise<InviteRecord | null>;
+  expireInvites(now: number): Promise<number>;
+  pendingInvitesFor(userId: number, now: number): Promise<InviteRecord[]>;
+
+  close(): Promise<void>;
+}
+
+/**
+ * Picks the persistence backend:
+ *  - DATABASE_URL=postgres://... -> PostgreSQL (managed hosting, ephemeral disks);
+ *  - otherwise -> SQLite file (local development, single VPS with a volume).
+ */
+export async function createStore(
+  config: ServerConfig
+): Promise<{ store: DataStore; close: () => Promise<void> }> {
+  if (config.databaseUrl) {
+    const { PostgresStore } = await import('./postgres');
+    const store = new PostgresStore(config.databaseUrl);
+    await store.init(config.directUrl);
+    console.log('[arena] persistence: PostgreSQL');
+    return { store, close: () => store.close() };
+  }
+  const { Repo } = await import('./db');
+  const store = new SqliteStore(new Repo(config.dbPath));
+  console.log('[arena] persistence: SQLite', config.dbPath);
+  return { store, close: () => store.close() };
+}
+
+/** Thin async wrapper over the synchronous node:sqlite repository. */
+export class SqliteStore implements DataStore {
+  constructor(private readonly repo: Repo) {}
+
+  public async createUser(...args: Parameters<Repo['createUser']>): Promise<UserRecord> {
+    return this.repo.createUser(...args);
+  }
+  public async findUserByEmail(email: string): Promise<UserWithSecret | null> {
+    return this.repo.findUserByEmail(email);
+  }
+  public async findUserById(id: number): Promise<UserRecord | null> {
+    return this.repo.findUserById(id);
+  }
+  public async updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void> {
+    return this.repo.updateCosmetics(userId, avatar, banner);
+  }
+  public async updateNick(userId: number, nick: string): Promise<void> {
+    return this.repo.updateNick(userId, nick);
+  }
+  public async getProfile(userId: number): Promise<ProfileRecord> {
+    return this.repo.getProfile(userId);
+  }
+  public async recordRankedResult(
+    userId: number,
+    outcome: 'win' | 'loss' | 'draw',
+    trophyDelta: number
+  ): Promise<ProfileRecord> {
+    return this.repo.recordRankedResult(userId, outcome, trophyDelta);
+  }
+  public async getCardProgress(userId: number): Promise<Record<string, { level: number; copies: number }>> {
+    return this.repo.getCardProgress(userId);
+  }
+  public async getClaimedMilestones(userId: number): Promise<number[]> {
+    return this.repo.getClaimedMilestones(userId);
+  }
+  public async saveClaimedMilestones(userId: number, milestones: number[]): Promise<void> {
+    return this.repo.saveClaimedMilestones(userId, milestones);
+  }
+  public async saveProfileState(
+    userId: number,
+    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+  ): Promise<void> {
+    return this.repo.saveProfileState(userId, state);
+  }
+  public async saveCardProgress(
+    userId: number,
+    cards: Record<string, { level: number; copies: number }>
+  ): Promise<void> {
+    return this.repo.saveCardProgress(userId, cards);
+  }
+  public async listDecks(userId: number): Promise<DeckRecord[]> {
+    return this.repo.listDecks(userId);
+  }
+  public async saveDeck(userId: number, slot: number, name: string, cards: CardId[]): Promise<DeckRecord> {
+    return this.repo.saveDeck(userId, slot, name, cards);
+  }
+  public async setMainDeck(userId: number, slot: number): Promise<DeckRecord | null> {
+    return this.repo.setMainDeck(userId, slot);
+  }
+  public async getMainDeck(userId: number): Promise<DeckRecord | null> {
+    return this.repo.getMainDeck(userId);
+  }
+  public async listFriends(userId: number): Promise<FriendEntry[]> {
+    return this.repo.listFriends(userId);
+  }
+  public async findFriendship(
+    a: number,
+    b: number
+  ): Promise<{ id: number; status: string; requesterId: number } | null> {
+    return this.repo.findFriendship(a, b);
+  }
+  public async requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }> {
+    return this.repo.requestFriendship(from, to, now);
+  }
+  public async respondFriendship(id: number, userId: number, accept: boolean, now: number): Promise<boolean> {
+    return this.repo.respondFriendship(id, userId, accept, now);
+  }
+  public async deleteFriendship(id: number, userId: number): Promise<boolean> {
+    return this.repo.deleteFriendship(id, userId);
+  }
+  public async areFriends(a: number, b: number): Promise<boolean> {
+    return this.repo.areFriends(a, b);
+  }
+  public async createMatch(input: Parameters<Repo['createMatch']>[0]): Promise<number> {
+    return this.repo.createMatch(input);
+  }
+  public async finishMatch(id: number, input: Parameters<Repo['finishMatch']>[1]): Promise<void> {
+    this.repo.finishMatch(id, input);
+  }
+  public async listHistory(userId: number, limit?: number): Promise<Array<Record<string, unknown>>> {
+    return this.repo.listHistory(userId, limit);
+  }
+  public async createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord> {
+    return this.repo.createInvite(fromId, toId, ttlMs, now);
+  }
+  public async getInvite(id: number): Promise<InviteRecord | null> {
+    return this.repo.getInvite(id);
+  }
+  public async respondInvite(id: number, userId: number, accept: boolean, now: number): Promise<InviteRecord | null> {
+    return this.repo.respondInvite(id, userId, accept, now);
+  }
+  public async expireInvites(now: number): Promise<number> {
+    return this.repo.expireInvites(now);
+  }
+  public async pendingInvitesFor(userId: number, now: number): Promise<InviteRecord[]> {
+    return this.repo.pendingInvitesFor(userId, now);
+  }
+  public async close(): Promise<void> {
+    this.repo.close();
+  }
+}

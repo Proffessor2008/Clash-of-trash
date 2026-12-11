@@ -1,0 +1,543 @@
+import type { IncomingMessage, Server } from 'node:http';
+import { WebSocket, WebSocketServer } from 'ws';
+import { verifyToken } from './auth';
+import type { ServerConfig } from './config';
+import type { DataStore as Repo } from './store';
+import type { MatchStart } from './matchmaking';
+import { Matchmaker } from './matchmaking';
+import type { PresenceStatus, PublicUser, RealtimeNotifier } from './api';
+import { Battle, type BattleResult } from './battle';
+import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
+import { getDeckTowerLevel, getProfileCardLevels, settleRankedMatch } from '../../src/game/progression';
+import { loadProfileState, persistProfileState } from './rewards';
+import type { CardId, ProfileState } from '../../src/game/types';
+
+interface Client {
+  userId: number;
+  socket: WebSocket;
+  alive: boolean;
+}
+
+type Side = 'blue' | 'red';
+
+export class Hub implements RealtimeNotifier {
+  private readonly wss = new WebSocketServer({ noServer: true });
+  private readonly clients = new Map<number, Set<Client>>();
+  private readonly sockets = new Map<WebSocket, Client>();
+  private readonly battles = new Map<number, Battle>();
+  private readonly battleByUser = new Map<number, number>();
+  private readonly inBattle = new Set<number>();
+  private readonly disconnectTimers = new Map<number, NodeJS.Timeout>();
+  private readonly matchmaker: Matchmaker;
+  private queueTimer: NodeJS.Timeout | null = null;
+  private presenceTimer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly repo: Repo,
+    private readonly config: ServerConfig
+  ) {
+    this.matchmaker = new Matchmaker(repo, config, (match) => {
+      void this.onMatchStart(match);
+    });
+    this.queueTimer = setInterval(() => this.tickQueue(), config.queueTickMs);
+    this.presenceTimer = setInterval(() => this.checkAlive(), 30_000);
+  }
+
+  public attach(server: Server): void {
+    server.on('upgrade', (req, socket, head) => {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      if (url.pathname !== '/ws') {
+        socket.destroy();
+        return;
+      }
+      const userId = this.authenticate(req, url);
+      if (userId === null) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      this.wss.handleUpgrade(req, socket, head, (ws) => {
+        this.wss.emit('connection', ws, req, userId);
+      });
+    });
+
+    this.wss.on('connection', (ws: WebSocket, _req: IncomingMessage, userId: number) => {
+      void this.register(ws, userId);
+    });
+  }
+
+  public close(): void {
+    if (this.queueTimer) clearInterval(this.queueTimer);
+    if (this.presenceTimer) clearInterval(this.presenceTimer);
+    for (const battle of this.battles.values()) battle.stop();
+    for (const timer of this.disconnectTimers.values()) clearTimeout(timer);
+    this.disconnectTimers.clear();
+    this.battles.clear();
+    this.battleByUser.clear();
+    this.inBattle.clear();
+    for (const socket of this.sockets.keys()) {
+      socket.removeAllListeners();
+      socket.terminate();
+    }
+    this.sockets.clear();
+    this.clients.clear();
+    this.wss.close();
+  }
+
+  // ---------------------------------------------------------- notifier
+
+  public isOnline(userId: number): boolean {
+    return (this.clients.get(userId)?.size ?? 0) > 0;
+  }
+
+  public statusOf(userId: number): PresenceStatus {
+    if (this.inBattle.has(userId)) return 'in_battle';
+    return this.isOnline(userId) ? 'online' : 'offline';
+  }
+
+  public notifyUser(userId: number, message: unknown): void {
+    const set = this.clients.get(userId);
+    if (!set) return;
+    const payload = JSON.stringify(message);
+    for (const client of set) {
+      if (client.socket.readyState === WebSocket.OPEN) client.socket.send(payload);
+    }
+  }
+
+  // ------------------------------------------------------- connections
+
+  private authenticate(req: IncomingMessage, url: URL): number | null {
+    const header = req.headers.authorization;
+    const bearer = header?.startsWith('Bearer ') ? header.slice(7).trim() : null;
+    const token = bearer ?? url.searchParams.get('token');
+    if (!token) return null;
+    return verifyToken(token, this.config.authSecret, this.config.now());
+  }
+
+  private async register(socket: WebSocket, userId: number): Promise<void> {
+    const client: Client = { userId, socket, alive: true };
+    const set = this.clients.get(userId) ?? new Set<Client>();
+    set.add(client);
+    this.clients.set(userId, set);
+    this.sockets.set(socket, client);
+
+    socket.on('pong', () => {
+      client.alive = true;
+    });
+    socket.on('message', (data) => {
+      this.onMessage(client, data.toString());
+    });
+    socket.on('close', () => {
+      void this.unregister(client);
+    });
+    socket.on('error', () => {
+      void this.unregister(client);
+    });
+
+    const user = await this.publicUser(userId);
+    this.send(client, {
+      t: 'hello',
+      user,
+      invites: await this.repo.pendingInvitesFor(userId, this.config.now()),
+    });
+
+    const activeMatchId = this.battleByUser.get(userId);
+    if (activeMatchId !== undefined) {
+      this.cancelDisconnect(userId);
+      const battle = this.battles.get(activeMatchId);
+      if (battle) {
+        const me = battle.participants().find((player) => player.userId === userId);
+        const opponent = battle.participants().find((player) => player.userId !== userId);
+        this.send(client, {
+          t: 'match.resume',
+          matchId: activeMatchId,
+          mode: battle.mode,
+          ranked: battle.ranked,
+          side: me?.team ?? 'blue',
+          opponent: opponent ? await this.publicUser(opponent.userId) : null,
+        });
+        if (opponent) this.notifyUser(opponent.userId, { t: 'match.opponent_reconnected', matchId: activeMatchId });
+      }
+    }
+    void this.broadcastPresence(userId);
+  }
+
+  private async unregister(client: Client): Promise<void> {
+    const set = this.clients.get(client.userId);
+    if (set) {
+      set.delete(client);
+      if (set.size === 0) this.clients.delete(client.userId);
+    }
+    this.sockets.delete(client.socket);
+    this.matchmaker.leave(client.userId);
+
+    if ((this.clients.get(client.userId)?.size ?? 0) === 0 && this.battleByUser.has(client.userId)) {
+      const matchId = this.battleByUser.get(client.userId)!;
+      if (this.battles.has(matchId)) this.startDisconnect(client.userId, matchId);
+      else this.leaveBattle(client.userId);
+    }
+    void this.broadcastPresence(client.userId);
+  }
+
+  private checkAlive(): void {
+    for (const client of this.sockets.values()) {
+      if (!client.alive) {
+        client.socket.terminate();
+        continue;
+      }
+      client.alive = false;
+      client.socket.ping();
+    }
+  }
+
+  // ---------------------------------------------------------- messaging
+
+  private onMessage(client: Client, raw: string): void {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      this.send(client, { t: 'error', code: 'invalid_json', message: 'Некорректное сообщение' });
+      return;
+    }
+    const type = String(msg.t ?? '');
+    try {
+      switch (type) {
+        case 'queue.join':
+          void this.joinQueue(client);
+          break;
+        case 'queue.leave':
+          this.matchmaker.leave(client.userId);
+          this.send(client, { t: 'queue.status', searching: false, secondsLeft: 0 });
+          break;
+        case 'battle.invite':
+          void this.invite(client, Number(msg.toUserId));
+          break;
+        case 'battle.accept':
+          void this.answerInvite(client, Number(msg.inviteId), true);
+          break;
+        case 'battle.decline':
+          void this.answerInvite(client, Number(msg.inviteId), false);
+          break;
+        case 'match.input':
+          this.handleBattleInput(client, msg);
+          break;
+        case 'match.finished':
+          this.releaseBotMatch(client);
+          break;
+        default:
+          this.send(client, { t: 'error', code: 'unknown_type', message: 'Неизвестное сообщение' });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Ошибка';
+      this.send(client, { t: 'error', code: 'server_error', message });
+    }
+  }
+
+  private async joinQueue(client: Client): Promise<void> {
+    if (this.inBattle.has(client.userId)) {
+      this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
+      return;
+    }
+    const profile = await this.repo.getProfile(client.userId);
+    this.matchmaker.join(client.userId, profile.trophies);
+    this.send(client, {
+      t: 'queue.status',
+      searching: true,
+      secondsLeft: Math.ceil(this.config.matchWindowMs / 1000),
+    });
+  }
+
+  private tickQueue(): void {
+    void this.matchmaker.tick();
+    const now = this.config.now();
+    for (const entry of this.matchmaker.waiting()) {
+      const leftMs = Math.max(0, this.config.matchWindowMs - (now - entry.joinedAt));
+      this.notifyUser(entry.userId, {
+        t: 'queue.status',
+        searching: true,
+        secondsLeft: Math.ceil(leftMs / 1000),
+      });
+    }
+  }
+
+  private async invite(client: Client, toUserId: number): Promise<void> {
+    if (!Number.isInteger(toUserId) || toUserId === client.userId) {
+      this.send(client, { t: 'error', code: 'invalid_user', message: 'Некорректный игрок' });
+      return;
+    }
+    if (!(await this.repo.areFriends(client.userId, toUserId))) {
+      this.send(client, { t: 'error', code: 'not_friends', message: 'Приглашать можно только друзей' });
+      return;
+    }
+    if (!this.isOnline(toUserId) || this.statusOf(toUserId) === 'in_battle') {
+      this.send(client, { t: 'error', code: 'offline', message: 'Игрок не в сети или уже в бою' });
+      return;
+    }
+    if (this.statusOf(client.userId) === 'in_battle') {
+      this.send(client, { t: 'error', code: 'in_battle', message: 'Сначала закончите текущий бой' });
+      return;
+    }
+
+    const invite = await this.repo.createInvite(client.userId, toUserId, this.config.inviteTtlMs, this.config.now());
+    const from = await this.publicUser(client.userId);
+    this.notifyUser(toUserId, {
+      t: 'battle.invite',
+      inviteId: invite.id,
+      from,
+      expiresAt: invite.expiresAt,
+    });
+    this.send(client, { t: 'battle.invite.sent', inviteId: invite.id, toUserId });
+  }
+
+  private async answerInvite(client: Client, inviteId: number, accept: boolean): Promise<void> {
+    const invite = await this.repo.respondInvite(inviteId, client.userId, accept, this.config.now());
+    if (!invite) {
+      this.send(client, { t: 'error', code: 'invite_expired', message: 'Приглашение недействительно' });
+      return;
+    }
+
+    if (!accept) {
+      this.notifyUser(invite.fromId, { t: 'battle.declined', byUserId: client.userId });
+      return;
+    }
+
+    if (this.statusOf(invite.fromId) === 'in_battle' || this.statusOf(client.userId) === 'in_battle') {
+      this.send(client, { t: 'error', code: 'in_battle', message: 'Кто-то уже в бою' });
+      return;
+    }
+
+    const matchId = await this.repo.createMatch({
+      mode: 'friendly',
+      ranked: false,
+      blueId: invite.fromId,
+      redId: invite.toId,
+      now: this.config.now(),
+    });
+    await this.beginBattle(matchId, 'friendly', false, [
+      { userId: invite.fromId, side: 'blue' },
+      { userId: invite.toId, side: 'red' },
+    ]);
+  }
+
+  private async onMatchStart(match: MatchStart): Promise<void> {
+    if (match.mode === 'bot') {
+      const player = match.players[0];
+      this.inBattle.add(player.userId);
+      this.battleByUser.set(player.userId, match.matchId);
+      this.notifyUser(player.userId, {
+        t: 'match.start',
+        matchId: match.matchId,
+        mode: 'bot',
+        ranked: true,
+        side: 'blue',
+        opponent: null,
+        difficulty: match.difficulty,
+      });
+      void this.broadcastPresence(player.userId);
+      return;
+    }
+    await this.beginBattle(match.matchId, 'ranked', true, match.players);
+  }
+
+  private async beginBattle(
+    matchId: number,
+    mode: 'ranked' | 'friendly',
+    ranked: boolean,
+    entries: Array<{ userId: number; side: Side }>
+  ): Promise<void> {
+    const players = await Promise.all(
+      entries.map(async (entry) => {
+        const deck = (await this.repo.getMainDeck(entry.userId))?.cards ?? DEFAULT_BLUE_DECK;
+        const profile = await this.profileState(entry.userId);
+        return {
+          userId: entry.userId,
+          team: entry.side,
+          deck,
+          levels: getProfileCardLevels(profile),
+          towerLevel: getDeckTowerLevel(deck, profile),
+        };
+      })
+    );
+
+    const battle = new Battle({
+      matchId,
+      mode,
+      ranked,
+      players,
+      now: this.config.now,
+      onState: (userId, state) => this.notifyUser(userId, state),
+      onEnd: (result) => {
+        void this.endBattle(result);
+      },
+    });
+    this.battles.set(matchId, battle);
+
+    for (const entry of entries) {
+      this.inBattle.add(entry.userId);
+      this.battleByUser.set(entry.userId, matchId);
+      const opponent = entries.find((other) => other.userId !== entry.userId);
+      this.notifyUser(entry.userId, {
+        t: 'match.start',
+        matchId,
+        mode,
+        ranked,
+        side: entry.side,
+        opponent: opponent ? await this.publicUser(opponent.userId) : null,
+      });
+      void this.broadcastPresence(entry.userId);
+    }
+  }
+
+  private async endBattle(result: BattleResult): Promise<void> {
+    const battle = this.battles.get(result.matchId);
+    this.battles.delete(result.matchId);
+    const participants = battle?.participants() ?? [];
+    battle?.stop();
+
+    await this.repo.finishMatch(result.matchId, {
+      winner: result.winner,
+      blueCrowns: result.blueCrowns,
+      redCrowns: result.redCrowns,
+      duration: result.duration,
+      now: this.config.now(),
+    });
+
+    for (const participant of participants) {
+      this.cancelDisconnect(participant.userId);
+      const profileState = await loadProfileState(this.repo, participant.userId);
+      const deck = (await this.repo.getMainDeck(participant.userId))?.cards ?? [];
+      const perspective =
+        result.winner === 'draw' ? 'draw' : result.winner === participant.team ? 'blue' : 'red';
+      const crowns = participant.team === 'blue' ? result.blueCrowns : result.redCrowns;
+      const reward = result.ranked ? settleRankedMatch(profileState, perspective, 'normal', crowns, deck) : null;
+      if (reward) await persistProfileState(this.repo, participant.userId, profileState);
+      const trophyDelta = reward?.trophyDelta ?? 0;
+      this.inBattle.delete(participant.userId);
+      this.battleByUser.delete(participant.userId);
+      this.notifyUser(participant.userId, {
+        t: 'match.end',
+        matchId: result.matchId,
+        winner: result.winner,
+        blueCrowns: result.blueCrowns,
+        redCrowns: result.redCrowns,
+        duration: result.duration,
+        ranked: result.ranked,
+        byForfeit: result.byForfeit,
+        trophyDelta,
+        cards: reward?.cards ?? [],
+        blueStats: result.blueStats,
+        redStats: result.redStats,
+        profile: await this.repo.getProfile(participant.userId),
+      });
+      void this.broadcastPresence(participant.userId);
+    }
+  }
+
+  private startDisconnect(userId: number, matchId: number): void {
+    if (this.disconnectTimers.has(userId)) return;
+    const battle = this.battles.get(matchId);
+    if (!battle) return;
+    const opponent = battle.participants().find((player) => player.userId !== userId);
+    if (opponent) {
+      this.notifyUser(opponent.userId, {
+        t: 'match.opponent_disconnected',
+        matchId,
+        secondsLeft: Math.ceil(this.config.reconnectGraceMs / 1000),
+      });
+    }
+    const timer = setTimeout(() => {
+      this.disconnectTimers.delete(userId);
+      this.leaveBattle(userId);
+    }, this.config.reconnectGraceMs);
+    this.disconnectTimers.set(userId, timer);
+  }
+
+  private cancelDisconnect(userId: number): void {
+    const timer = this.disconnectTimers.get(userId);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.disconnectTimers.delete(userId);
+  }
+
+  private leaveBattle(userId: number): void {
+    const matchId = this.battleByUser.get(userId);
+    this.battleByUser.delete(userId);
+    this.inBattle.delete(userId);
+    if (matchId !== undefined) {
+      const battle = this.battles.get(matchId);
+      if (battle) battle.forfeit(userId);
+    }
+  }
+
+  private handleBattleInput(client: Client, msg: Record<string, unknown>): void {
+    const matchId = this.battleByUser.get(client.userId);
+    if (matchId === undefined) return;
+    const battle = this.battles.get(matchId);
+    if (!battle) return;
+    const action = String(msg.action ?? '');
+    if (action === 'play') {
+      battle.applyPlay(client.userId, Number(msg.slot), Number(msg.x), Number(msg.y));
+    } else if (action === 'select') {
+      battle.applySelect(client.userId, msg.slot === null ? null : Number(msg.slot));
+    } else if (action === 'forfeit') {
+      battle.forfeit(client.userId);
+    }
+  }
+
+  private releaseBotMatch(client: Client): void {
+    const matchId = this.battleByUser.get(client.userId);
+    if (matchId === undefined) return;
+    if (!this.battles.has(matchId)) {
+      this.battleByUser.delete(client.userId);
+      this.inBattle.delete(client.userId);
+      this.broadcastPresence(client.userId);
+    }
+  }
+
+  private async profileState(userId: number): Promise<ProfileState> {
+    const profile = await this.repo.getProfile(userId);
+    const progress = await this.repo.getCardProgress(userId);
+    const cards = {} as ProfileState['cards'];
+    for (const id of CARD_ORDER) {
+      cards[id as CardId] = progress[id] ?? { level: 1, copies: 0 };
+    }
+    return {
+      trophies: profile.trophies,
+      bestTrophies: profile.best_trophies,
+      wins: profile.wins,
+      losses: profile.losses,
+      draws: profile.draws,
+      streak: profile.streak,
+      cards,
+      claimedMilestones: [],
+    };
+  }
+
+  private async broadcastPresence(userId: number): Promise<void> {
+    const status = this.statusOf(userId);
+    for (const friend of await this.repo.listFriends(userId)) {
+      if (friend.status !== 'friend') continue;
+      this.notifyUser(friend.userId, { t: 'presence.update', userId, status });
+    }
+  }
+
+  private async publicUser(userId: number): Promise<PublicUser | null> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) return null;
+    const profile = await this.repo.getProfile(userId);
+    return {
+      id: user.id,
+      nick: user.nick,
+      tag: user.tag,
+      avatar: user.avatar,
+      banner: user.banner,
+      trophies: profile.trophies,
+      level: profile.level,
+    };
+  }
+
+  private send(client: Client, message: unknown): void {
+    if (client.socket.readyState === WebSocket.OPEN) client.socket.send(JSON.stringify(message));
+  }
+}

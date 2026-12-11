@@ -1,0 +1,334 @@
+import { hashPassword, issueToken, verifyPassword } from './auth';
+import type { FriendEntry, DeckRecord } from './db';
+import type { DataStore as Repo } from './store';
+import type { ServerConfig } from './config';
+import { HttpError, json, type Router } from './http';
+import { settleBotMatch } from './rewards';
+import {
+  normalizeCosmetics,
+  normalizeDeck,
+  normalizeDeckName,
+  normalizeEmail,
+  normalizeNick,
+  normalizePassword,
+} from './validation';
+
+
+export type PresenceStatus = 'online' | 'in_battle' | 'offline';
+
+export interface RealtimeNotifier {
+  isOnline(userId: number): boolean;
+  statusOf(userId: number): PresenceStatus;
+  notifyUser(userId: number, message: unknown): void;
+}
+
+export interface PublicUser {
+  id: number;
+  nick: string;
+  tag: string;
+  avatar: string;
+  banner: string;
+  trophies: number;
+  level: number;
+}
+
+async function publicUser(repo: Repo, userId: number): Promise<PublicUser | null> {
+  const user = await repo.findUserById(userId);
+  if (!user) return null;
+  const profile = await repo.getProfile(userId);
+  return {
+    id: user.id,
+    nick: user.nick,
+    tag: user.tag,
+    avatar: user.avatar,
+    banner: user.banner,
+    trophies: profile.trophies,
+    level: profile.level,
+  };
+}
+
+async function sessionPayload(repo: Repo, config: ServerConfig, userId: number) {
+  const user = await publicUser(repo, userId);
+  if (!user) throw new HttpError(404, 'user_not_found', 'Игрок не найден');
+  return {
+    token: issueToken(userId, config.authSecret, config.tokenTtlMs, config.now()),
+    user,
+    profile: await repo.getProfile(userId),
+    decks: await repo.listDecks(userId),
+    cards: await repo.getCardProgress(userId),
+  };
+}
+
+export function registerApi(router: Router, repo: Repo, config: ServerConfig, notifier: RealtimeNotifier): void {
+  // ------------------------------------------------------------- auth
+
+  router.add('POST', '/api/auth/register', async ({ res, body }) => {
+    const input = (body ?? {}) as Record<string, unknown>;
+    const email = normalizeEmail(input.email);
+    const nick = normalizeNick(input.nick);
+    const password = normalizePassword(input.password);
+    if (!email) throw new HttpError(400, 'invalid_email', 'Некорректный e-mail');
+    if (!nick) throw new HttpError(400, 'invalid_nick', 'Ник: 3–16 символов, буквы/цифры/_-');
+    if (!password) throw new HttpError(400, 'weak_password', 'Пароль от 6 символов');
+    if (await repo.findUserByEmail(email)) throw new HttpError(409, 'email_taken', 'Этот e-mail уже занят');
+
+    const user = await repo.createUser(email, hashPassword(password), nick, config.now());
+    json(res, 201, await sessionPayload(repo, config, user.id));
+  });
+
+  router.add('POST', '/api/auth/login', async ({ res, body }) => {
+    const input = (body ?? {}) as Record<string, unknown>;
+    const email = normalizeEmail(input.email);
+    const password = typeof input.password === 'string' ? input.password : '';
+    if (!email || !password) throw new HttpError(400, 'invalid_credentials', 'Укажите e-mail и пароль');
+
+    const user = await repo.findUserByEmail(email);
+    if (!user || !verifyPassword(password, user.pass_hash)) {
+      throw new HttpError(401, 'invalid_credentials', 'Неверный e-mail или пароль');
+    }
+    json(res, 200, await sessionPayload(repo, config, user.id));
+  });
+
+  // ------------------------------------------------------------- me
+
+  router.add(
+    'GET',
+    '/api/me',
+    async ({ res, userId }) => {
+      json(res, 200, await sessionPayload(repo, config, userId!));
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'PATCH',
+    '/api/me',
+    async ({ res, body, userId }) => {
+      const input = (body ?? {}) as Record<string, unknown>;
+      if (input.nick !== undefined) {
+        const nick = normalizeNick(input.nick);
+        if (!nick) throw new HttpError(400, 'invalid_nick', 'Ник: 3–16 символов');
+        await repo.updateNick(userId!, nick);
+      }
+      const avatar = normalizeCosmetics(input.avatar, 128);
+      const banner = normalizeCosmetics(input.banner, 64);
+      if (avatar !== null || banner !== null) await repo.updateCosmetics(userId!, avatar, banner);
+      json(res, 200, await sessionPayload(repo, config, userId!));
+    },
+    { auth: true }
+  );
+
+  // ------------------------------------------------------------- decks
+
+  router.add(
+    'PUT',
+    '/api/decks/:slot',
+    async ({ res, body, params, userId }) => {
+      const slot = Number(params.slot);
+      if (!Number.isInteger(slot) || slot < 0 || slot > 2) {
+        throw new HttpError(400, 'invalid_slot', 'Слот колоды: 0–2');
+      }
+      const input = (body ?? {}) as Record<string, unknown>;
+      const cards = normalizeDeck(input.cards);
+      if (!cards) throw new HttpError(400, 'invalid_deck', 'Колода: ровно 8 уникальных карт');
+      const deck = await repo.saveDeck(userId!, slot, normalizeDeckName(input.name), cards);
+      json(res, 200, { deck });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/decks/:slot/main',
+    async ({ res, params, userId }) => {
+      const slot = Number(params.slot);
+      const deck = await repo.setMainDeck(userId!, slot);
+      if (!deck) throw new HttpError(404, 'deck_not_found', 'Колода не найдена');
+      json(res, 200, { mainDeck: deck, decks: await repo.listDecks(userId!) });
+    },
+    { auth: true }
+  );
+
+  // ----------------------------------------------------------- friends
+
+  const serializeFriend = (entry: FriendEntry) => ({
+    ...entry,
+    online: notifier.isOnline(entry.userId),
+    presence: notifier.statusOf(entry.userId),
+  });
+
+  router.add(
+    'GET',
+    '/api/friends',
+    async ({ res, userId }) => {
+      const all = await repo.listFriends(userId!);
+      json(res, 200, {
+        friends: all.filter((entry) => entry.status === 'friend').map(serializeFriend),
+        incoming: all.filter((entry) => entry.status === 'incoming').map(serializeFriend),
+        outgoing: all.filter((entry) => entry.status === 'outgoing').map(serializeFriend),
+      });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/friends/request',
+    async ({ res, body, userId }) => {
+      const input = (body ?? {}) as Record<string, unknown>;
+      const targetId = Number(input.userId);
+      if (!Number.isInteger(targetId)) throw new HttpError(400, 'invalid_user', 'Укажите игрока');
+      if (targetId === userId) throw new HttpError(400, 'self_request', 'Нельзя добавить себя');
+      if (!(await repo.findUserById(targetId))) throw new HttpError(404, 'user_not_found', 'Игрок не найден');
+
+      const result = await repo.requestFriendship(userId!, targetId, config.now());
+      const me = await publicUser(repo, userId!);
+      if (result.autoAccepted) {
+        notifier.notifyUser(targetId, { t: 'friends.accepted', user: me });
+        notifier.notifyUser(userId!, { t: 'friends.accepted', user: await publicUser(repo, targetId) });
+      } else if (!(await repo.areFriends(userId!, targetId))) {
+        notifier.notifyUser(targetId, { t: 'friends.request', user: me, friendshipId: result.id });
+      }
+      json(res, 200, { friendshipId: result.id, autoAccepted: result.autoAccepted });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/friends/:id/accept',
+    async ({ res, params, userId }) => {
+      const ok = await repo.respondFriendship(Number(params.id), userId!, true, config.now());
+      if (!ok) throw new HttpError(404, 'request_not_found', 'Заявка не найдена');
+      const friends = await repo.listFriends(userId!);
+      const accepted = friends.find((entry) => entry.friendshipId === Number(params.id));
+      if (accepted) {
+        notifier.notifyUser(accepted.userId, { t: 'friends.accepted', user: await publicUser(repo, userId!) });
+      }
+      json(res, 200, { ok: true });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/friends/:id/decline',
+    async ({ res, params, userId }) => {
+      const ok = await repo.respondFriendship(Number(params.id), userId!, false, config.now());
+      if (!ok) throw new HttpError(404, 'request_not_found', 'Заявка не найдена');
+      json(res, 200, { ok: true });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'DELETE',
+    '/api/friends/requests/:id',
+    async ({ res, params, userId }) => {
+      const ok = await repo.deleteFriendship(Number(params.id), userId!);
+      if (!ok) throw new HttpError(404, 'request_not_found', 'Заявка не найдена');
+      json(res, 200, { ok: true });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'DELETE',
+    '/api/friends/:id',
+    async ({ res, params, userId }) => {
+      const ok = await repo.deleteFriendship(Number(params.id), userId!);
+      if (!ok) throw new HttpError(404, 'friend_not_found', 'Друг не найден');
+      json(res, 200, { ok: true });
+    },
+    { auth: true }
+  );
+
+  // ------------------------------------------------------------ public
+
+  router.add('GET', '/api/users/:id', async ({ res, params, userId }) => {
+    const id = Number(params.id);
+    const user = await publicUser(repo, id);
+    if (!user) throw new HttpError(404, 'user_not_found', 'Игрок не найден');
+    const mainDeck: DeckRecord | null = await repo.getMainDeck(id);
+    const friendship = userId ? await repo.findFriendship(userId, id) : null;
+    json(res, 200, {
+      user,
+      mainDeck,
+      presence: notifier.statusOf(id),
+      friendship: friendship ? { id: friendship.id, status: friendship.status } : null,
+    });
+  });
+
+  router.add(
+    'GET',
+    '/api/history',
+    async ({ res, userId }) => {
+      const rows = await repo.listHistory(userId!, 30);
+      const matches = await Promise.all(
+        rows.map(async (row) => {
+          const opponentId = row.opponentId as number | null;
+          return { ...row, opponent: opponentId ? await publicUser(repo, opponentId) : null };
+        })
+      );
+      json(res, 200, { matches });
+    },
+    { auth: true }
+  );
+
+  // ------------------------------------------------------- bot results
+
+  router.add(
+    'POST',
+    '/api/match/bot-result',
+    async ({ res, body, userId }) => {
+      const input = (body ?? {}) as Record<string, unknown>;
+      const winner = input.winner === 'blue' || input.winner === 'red' || input.winner === 'draw' ? input.winner : null;
+      if (!winner) throw new HttpError(400, 'invalid_result', 'Некорректный результат');
+
+      const difficulty = input.difficulty === 'tactician' ? 'tactician' : 'normal';
+      const blueCrowns = Math.max(0, Math.min(3, Number(input.blueCrowns) || 0));
+      const redCrowns = Math.max(0, Math.min(3, Number(input.redCrowns) || 0));
+      const duration = Math.max(0, Math.min(600, Number(input.duration) || 0));
+
+      const deck = (await repo.getMainDeck(userId!))?.cards ?? [];
+      const { reward } = await settleBotMatch(repo, userId!, {
+        winner,
+        difficulty,
+        blueCrowns,
+        activeDeck: deck,
+      });
+
+      const matchId = await repo.createMatch({
+        mode: 'bot',
+        ranked: true,
+        blueId: userId!,
+        redId: null,
+        redBotLevel: null,
+        now: config.now(),
+      });
+      await repo.finishMatch(matchId, { winner, blueCrowns, redCrowns, duration, now: config.now() });
+
+      json(res, 200, {
+        matchId,
+        trophyDelta: reward.trophyDelta,
+        streakBonus: reward.streakBonus,
+        arenaChanged: reward.arenaChanged,
+        cards: reward.cards,
+        profile: await repo.getProfile(userId!),
+        cardProgress: await repo.getCardProgress(userId!),
+      });
+    },
+    { auth: true }
+  );
+
+  router.add('GET', '/api/health', ({ res }) => {
+    json(res, 200, {
+      ok: true,
+      cards: 20,
+      persistence: config.databaseUrl ? 'postgres' : 'sqlite',
+      now: config.now(),
+    });
+  });
+}
+
+

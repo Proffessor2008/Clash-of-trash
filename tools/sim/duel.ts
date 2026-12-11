@@ -1,0 +1,96 @@
+import { GameEngine } from '../../src/game/engine';
+import { CARDS } from '../../src/game/constants';
+import type { CardId } from '../../src/game/types';
+
+const store = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+  setItem: (k: string, v: string) => { store.set(k, v); },
+  removeItem: (k: string) => { store.delete(k); },
+  clear: () => store.clear(),
+  key: (i: number) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+} as Storage;
+
+function spawn(engine: GameEngine, team: 'blue' | 'red', cardId: CardId, x: number, y: number): void {
+  const count = CARDS[cardId].count ?? 1;
+  const offsets = [
+    [0, 0],
+    [-17, -11],
+    [17, -11],
+    [-17, 12],
+    [17, 12],
+  ];
+  for (let i = 0; i < count; i++) {
+    const [dx, dy] = offsets[i] ?? [0, 0];
+    (engine as unknown as {
+      spawnSingleUnit: (t: string, c: CardId, x: number, y: number, d: number) => void;
+    }).spawnSingleUnit(team, cardId, x + dx, y + dy, 0);
+  }
+}
+
+/** Isolated 1-card duel on an empty arena (no towers, no energy, no AI). */
+export function duel(a: CardId, b: CardId, seconds = 26): 'a' | 'b' | 'draw' {
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.startMatch('local2p', 'normal');
+  engine.towers = [];
+  spawn(engine, 'blue', a, 270, 560);
+  spawn(engine, 'red', b, 270, 668);
+
+  const dt = 1 / 60;
+  const steps = Math.round(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    engine.players.blue.energy = 0;
+    engine.players.red.energy = 0;
+    engine.step(dt);
+    const blueAlive = engine.units.some((u) => u.team === 'blue' && u.hp > 0);
+    const redAlive = engine.units.some((u) => u.team === 'red' && u.hp > 0);
+    if (!blueAlive && !redAlive) return 'draw';
+    if (!blueAlive) return 'b';
+    if (!redAlive) return 'a';
+  }
+  return 'draw';
+}
+
+interface Case {
+  a: CardId;
+  b: CardId;
+  expect: 'a' | 'b' | 'draw';
+  note: string;
+}
+
+// Expectations below are the *design contract* after the first measured pass:
+// where a pure duel disagrees with team-level counterplay, the note says so explicitly.
+const cases: Case[] = [
+  { a: 'fighter', b: 'archer', expect: 'a', note: 'melee closes on the archer' },
+  { a: 'archer', b: 'interceptor', expect: 'b', note: 'interceptor is a 4-cost bruiser; archer wins only with a tower/escort' },
+  { a: 'bulwark', b: 'swarm', expect: 'a', note: 'armor 18 shrugs off 4x54 drone chip' },
+  { a: 'bulwark', b: 'sniper', expect: 'a', note: 'pure duel: bulwark out-HPs the rail; sniper needs a screen' },
+  { a: 'bulwark', b: 'valkyrie', expect: 'b', note: 'armor 18 barely dents 124-damage whirlwind hits' },
+  { a: 'bulwark', b: 'leviathan', expect: 'b', note: '5-cost bruiser beats the 4-cost wall' },
+  { a: 'stalker', b: 'archer', expect: 'a', note: 'assassin deletes the backline' },
+  { a: 'stalker', b: 'valkyrie', expect: 'b', note: 'whirlwind catches the assassin' },
+  { a: 'stalker', b: 'pylon', expect: 'b', note: 'turret sees the assassin inside 104' },
+  { a: 'mortar', b: 'swarm', expect: 'b', note: 'dead zone: swarm hugs the gun' },
+  { a: 'mortar', b: 'archer', expect: 'b', note: 'artillery must be screened; a rusher wins the duel' },
+  { a: 'mortar', b: 'sniper', expect: 'b', note: 'railgun out-ranges and out-damages the shell' },
+  { a: 'leviathan', b: 'fighter', expect: 'a', note: 'bruiser out-trades a swordsman' },
+  { a: 'leviathan', b: 'interceptor', expect: 'b', note: 'air is the beast weakness' },
+  { a: 'imp', b: 'archer', expect: 'b', note: 'bomber trades ~2/3 of archer HP, does not kill it' },
+  { a: 'imp', b: 'pylon', expect: 'b', note: 'turret shoots the bomber before contact' },
+  { a: 'medic', b: 'fighter', expect: 'b', note: 'support alone loses' },
+  { a: 'cryomage', b: 'stalker', expect: 'b', note: 'assassin kills the caster' },
+];
+
+let pass = 0;
+for (const c of cases) {
+  const result = duel(c.a, c.b);
+  const ok = result === c.expect;
+  if (ok) pass++;
+  console.log(
+    (ok ? 'PASS' : 'FAIL') +
+      '  ' + c.a.padEnd(11) + ' vs ' + c.b.padEnd(11) +
+      ' -> ' + result + ' (expect ' + c.expect + ')  ' + c.note
+  );
+}
+console.log('\n' + pass + '/' + cases.length + ' matchup contracts hold');

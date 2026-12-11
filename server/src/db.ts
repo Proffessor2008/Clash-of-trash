@@ -1,0 +1,615 @@
+import { DatabaseSync } from 'node:sqlite';
+import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
+import type { CardId } from '../../src/game/types';
+import { generateTag } from './auth';
+
+export interface UserRecord {
+  id: number;
+  email: string;
+  nick: string;
+  tag: string;
+  avatar: string;
+  banner: string;
+  created_at: number;
+}
+
+export interface UserWithSecret extends UserRecord {
+  pass_hash: string;
+}
+
+export interface ProfileRecord {
+  user_id: number;
+  trophies: number;
+  best_trophies: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  streak: number;
+  level: number;
+}
+
+export interface DeckRecord {
+  slot: number;
+  name: string;
+  cards: CardId[];
+  isMain: boolean;
+}
+
+export interface FriendEntry {
+  friendshipId: number;
+  userId: number;
+  nick: string;
+  tag: string;
+  avatar: string;
+  trophies: number;
+  status: 'friend' | 'incoming' | 'outgoing';
+}
+
+export interface MatchRecord {
+  id: number;
+  mode: 'ranked' | 'friendly' | 'bot';
+  ranked: boolean;
+  blueId: number | null;
+  redId: number | null;
+  winner: string | null;
+  blueCrowns: number;
+  redCrowns: number;
+  duration: number;
+  arenaId: string | null;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+export interface InviteRecord {
+  id: number;
+  fromId: number;
+  toId: number;
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  matchId: number | null;
+  expiresAt: number;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  pass_hash TEXT NOT NULL,
+  nick TEXT NOT NULL,
+  tag TEXT NOT NULL UNIQUE,
+  avatar TEXT NOT NULL DEFAULT '{}',
+  banner TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profiles (
+  user_id INTEGER PRIMARY KEY,
+  trophies INTEGER NOT NULL DEFAULT 0,
+  best_trophies INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  draws INTEGER NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  level INTEGER NOT NULL DEFAULT 1,
+  claimed_milestones TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS card_progress (
+  user_id INTEGER NOT NULL,
+  card_id TEXT NOT NULL,
+  level INTEGER NOT NULL DEFAULT 1,
+  copies INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, card_id)
+);
+CREATE TABLE IF NOT EXISTS decks (
+  user_id INTEGER NOT NULL,
+  slot INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  cards TEXT NOT NULL,
+  is_main INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, slot)
+);
+CREATE TABLE IF NOT EXISTS friendships (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  requester_id INTEGER NOT NULL,
+  addressee_id INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (requester_id, addressee_id)
+);
+CREATE TABLE IF NOT EXISTS matches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mode TEXT NOT NULL,
+  ranked INTEGER NOT NULL,
+  blue_id INTEGER,
+  red_id INTEGER,
+  blue_bot_level INTEGER,
+  red_bot_level INTEGER,
+  winner TEXT,
+  blue_crowns INTEGER NOT NULL DEFAULT 0,
+  red_crowns INTEGER NOT NULL DEFAULT 0,
+  duration INTEGER NOT NULL DEFAULT 0,
+  arena_id TEXT,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS invites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_id INTEGER NOT NULL,
+  to_id INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  match_id INTEGER,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status);
+CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status);
+`;
+
+type Row = Record<string, unknown>;
+
+export class Repo {
+  public readonly db: DatabaseSync;
+
+  constructor(path: string) {
+    this.db = new DatabaseSync(path);
+    this.db.exec('PRAGMA journal_mode = WAL;');
+    this.db.exec('PRAGMA foreign_keys = ON;');
+    this.db.exec(SCHEMA);
+    // Lightweight migration for databases created before milestones were tracked
+    try {
+      this.db.exec("ALTER TABLE profiles ADD COLUMN claimed_milestones TEXT NOT NULL DEFAULT '[]'");
+    } catch {
+      // column already exists
+    }
+  }
+
+  public close(): void {
+    this.db.close();
+  }
+
+  // ---------------------------------------------------------------- users
+
+  public createUser(email: string, passHash: string, nick: string, now: number): UserRecord {
+    const insert = this.db.prepare(
+      'INSERT INTO users (email, pass_hash, nick, tag, avatar, banner, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    let tag = '';
+    for (let attempt = 0; attempt < 8; attempt++) {
+      tag = generateTag();
+      try {
+        const result = insert.run(email, passHash, nick, tag, '{}', '', now);
+        const id = Number(result.lastInsertRowid);
+        this.ensureStarterData(id);
+        return { id, email, nick, tag, avatar: '{}', banner: '', created_at: now };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '';
+        if (!message.includes('UNIQUE') || message.includes('users.email')) throw error;
+      }
+    }
+    throw new Error('could not allocate a unique tag');
+  }
+
+  public findUserByEmail(email: string): UserWithSecret | null {
+    const row = this.db
+      .prepare('SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at FROM users WHERE email = ?')
+      .get(email) as Row | undefined;
+    return row ? this.toUserWithSecret(row) : null;
+  }
+
+  public findUserById(id: number): UserRecord | null {
+    const row = this.db
+      .prepare('SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE id = ?')
+      .get(id) as Row | undefined;
+    return row ? this.toUser(row) : null;
+  }
+
+  private toUser(row: Row): UserRecord {
+    return {
+      id: Number(row.id),
+      email: String(row.email),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar),
+      banner: String(row.banner),
+      created_at: Number(row.created_at),
+    };
+  }
+
+  private toUserWithSecret(row: Row): UserWithSecret {
+    return { ...this.toUser(row), pass_hash: String(row.pass_hash) };
+  }
+
+  public updateCosmetics(userId: number, avatar: string | null, banner: string | null): void {
+    if (avatar !== null) this.db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatar, userId);
+    if (banner !== null) this.db.prepare('UPDATE users SET banner = ? WHERE id = ?').run(banner, userId);
+  }
+
+  public updateNick(userId: number, nick: string): void {
+    this.db.prepare('UPDATE users SET nick = ? WHERE id = ?').run(nick, userId);
+  }
+
+  private ensureStarterData(userId: number): void {
+    this.db
+      .prepare('INSERT INTO profiles (user_id, trophies, best_trophies) VALUES (?, 0, 0)')
+      .run(userId);
+    const insertCard = this.db.prepare(
+      'INSERT OR IGNORE INTO card_progress (user_id, card_id, level, copies) VALUES (?, ?, 1, 0)'
+    );
+    for (const cardId of CARD_ORDER) insertCard.run(userId, cardId);
+    this.db
+      .prepare('INSERT INTO decks (user_id, slot, name, cards, is_main) VALUES (?, 0, ?, ?, 1)')
+      .run(userId, 'Основная', JSON.stringify(DEFAULT_BLUE_DECK));
+  }
+
+  // -------------------------------------------------------------- profile
+
+  public getProfile(userId: number): ProfileRecord {
+    const row = this.db.prepare('SELECT * FROM profiles WHERE user_id = ?').get(userId) as Row | undefined;
+    if (!row) {
+      this.db.prepare('INSERT INTO profiles (user_id) VALUES (?)').run(userId);
+      return {
+        user_id: userId,
+        trophies: 0,
+        best_trophies: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        streak: 0,
+        level: 1,
+      };
+    }
+    return {
+      user_id: Number(row.user_id),
+      trophies: Number(row.trophies),
+      best_trophies: Number(row.best_trophies),
+      wins: Number(row.wins),
+      losses: Number(row.losses),
+      draws: Number(row.draws),
+      streak: Number(row.streak),
+      level: Number(row.level),
+    };
+  }
+
+  public recordRankedResult(
+    userId: number,
+    outcome: 'win' | 'loss' | 'draw',
+    trophyDelta: number
+  ): ProfileRecord {
+    const profile = this.getProfile(userId);
+    const trophies = Math.max(0, profile.trophies + trophyDelta);
+    const wins = profile.wins + (outcome === 'win' ? 1 : 0);
+    const losses = profile.losses + (outcome === 'loss' ? 1 : 0);
+    const draws = profile.draws + (outcome === 'draw' ? 1 : 0);
+    const streak = outcome === 'win' ? profile.streak + 1 : 0;
+    this.db
+      .prepare(
+        `UPDATE profiles SET trophies = ?, best_trophies = MAX(best_trophies, ?), wins = ?, losses = ?, draws = ?, streak = ?
+         WHERE user_id = ?`
+      )
+      .run(trophies, trophies, wins, losses, draws, streak, userId);
+    return { ...profile, trophies, best_trophies: Math.max(profile.best_trophies, trophies), wins, losses, draws, streak };
+  }
+
+  public getClaimedMilestones(userId: number): number[] {
+    const row = this.db.prepare('SELECT claimed_milestones FROM profiles WHERE user_id = ?').get(userId) as
+      | Row
+      | undefined;
+    if (!row) return [];
+    try {
+      const parsed = JSON.parse(String(row.claimed_milestones ?? '[]')) as unknown;
+      return Array.isArray(parsed) ? parsed.filter((value): value is number => typeof value === 'number') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public saveClaimedMilestones(userId: number, milestones: number[]): void {
+    this.db
+      .prepare('UPDATE profiles SET claimed_milestones = ? WHERE user_id = ?')
+      .run(JSON.stringify(milestones), userId);
+  }
+
+  public saveProfileState(
+    userId: number,
+    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE profiles SET trophies = ?, best_trophies = ?, wins = ?, losses = ?, draws = ?, streak = ?
+         WHERE user_id = ?`
+      )
+      .run(state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId);
+  }
+
+  public saveCardProgress(userId: number, cards: Record<string, { level: number; copies: number }>): void {
+    const update = this.db.prepare('UPDATE card_progress SET level = ?, copies = ? WHERE user_id = ? AND card_id = ?');
+    const insert = this.db.prepare(
+      'INSERT INTO card_progress (user_id, card_id, level, copies) VALUES (?, ?, ?, ?)'
+    );
+    for (const [cardId, progress] of Object.entries(cards)) {
+      const changed = update.run(progress.level, progress.copies, userId, cardId);
+      if (Number(changed.changes) === 0) insert.run(userId, cardId, progress.level, progress.copies);
+    }
+  }
+
+  public getCardProgress(userId: number): Record<string, { level: number; copies: number }> {
+    const rows = this.db
+      .prepare('SELECT card_id, level, copies FROM card_progress WHERE user_id = ?')
+      .all(userId) as Row[];
+    const map: Record<string, { level: number; copies: number }> = {};
+    for (const row of rows) {
+      map[String(row.card_id)] = { level: Number(row.level), copies: Number(row.copies) };
+    }
+    return map;
+  }
+
+  // ---------------------------------------------------------------- decks
+
+  public listDecks(userId: number): DeckRecord[] {
+    const rows = this.db
+      .prepare('SELECT slot, name, cards, is_main FROM decks WHERE user_id = ? ORDER BY slot')
+      .all(userId) as Row[];
+    return rows.map((row) => ({
+      slot: Number(row.slot),
+      name: String(row.name),
+      cards: JSON.parse(String(row.cards)) as CardId[],
+      isMain: Number(row.is_main) === 1,
+    }));
+  }
+
+  public saveDeck(userId: number, slot: number, name: string, cards: CardId[]): DeckRecord {
+    this.db
+      .prepare(
+        `INSERT INTO decks (user_id, slot, name, cards, is_main) VALUES (?, ?, ?, ?, 0)
+         ON CONFLICT (user_id, slot) DO UPDATE SET name = excluded.name, cards = excluded.cards`
+      )
+      .run(userId, slot, name, JSON.stringify(cards));
+    return this.listDecks(userId).find((deck) => deck.slot === slot)!;
+  }
+
+  public setMainDeck(userId: number, slot: number): DeckRecord | null {
+    const exists = this.listDecks(userId).some((deck) => deck.slot === slot);
+    if (!exists) return null;
+    this.db.prepare('UPDATE decks SET is_main = 0 WHERE user_id = ?').run(userId);
+    this.db.prepare('UPDATE decks SET is_main = 1 WHERE user_id = ? AND slot = ?').run(userId, slot);
+    return this.listDecks(userId).find((deck) => deck.isMain) ?? null;
+  }
+
+  public getMainDeck(userId: number): DeckRecord | null {
+    return this.listDecks(userId).find((deck) => deck.isMain) ?? this.listDecks(userId)[0] ?? null;
+  }
+
+  // -------------------------------------------------------------- friends
+
+  public listFriends(userId: number): FriendEntry[] {
+    const accepted = this.db
+      .prepare(
+        `SELECT f.id AS friendship_id, u.id AS user_id, u.nick, u.tag, u.avatar, p.trophies
+         FROM friendships f
+         JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+         LEFT JOIN profiles p ON p.user_id = u.id
+         WHERE (f.requester_id = ? OR f.addressee_id = ?) AND f.status = 'accepted'
+         ORDER BY u.nick COLLATE NOCASE`
+      )
+      .all(userId, userId, userId) as Row[];
+
+    const incoming = this.db
+      .prepare(
+        `SELECT f.id AS friendship_id, u.id AS user_id, u.nick, u.tag, u.avatar, p.trophies
+         FROM friendships f
+         JOIN users u ON u.id = f.requester_id
+         LEFT JOIN profiles p ON p.user_id = u.id
+         WHERE f.addressee_id = ? AND f.status = 'pending'
+         ORDER BY f.created_at DESC`
+      )
+      .all(userId) as Row[];
+
+    const outgoing = this.db
+      .prepare(
+        `SELECT f.id AS friendship_id, u.id AS user_id, u.nick, u.tag, u.avatar, p.trophies
+         FROM friendships f
+         JOIN users u ON u.id = f.addressee_id
+         LEFT JOIN profiles p ON p.user_id = u.id
+         WHERE f.requester_id = ? AND f.status = 'pending'
+         ORDER BY f.created_at DESC`
+      )
+      .all(userId) as Row[];
+
+    const map = (rows: Row[], status: FriendEntry['status']): FriendEntry[] =>
+      rows.map((row) => ({
+        friendshipId: Number(row.friendship_id),
+        userId: Number(row.user_id),
+        nick: String(row.nick),
+        tag: String(row.tag),
+        avatar: String(row.avatar),
+        trophies: Number(row.trophies ?? 0),
+        status,
+      }));
+
+    return [...map(incoming, 'incoming'), ...map(outgoing, 'outgoing'), ...map(accepted, 'friend')];
+  }
+
+  public findFriendship(a: number, b: number): { id: number; status: string; requesterId: number } | null {
+    const row = this.db
+      .prepare(
+        'SELECT id, status, requester_id FROM friendships WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)'
+      )
+      .get(a, b, b, a) as Row | undefined;
+    return row ? { id: Number(row.id), status: String(row.status), requesterId: Number(row.requester_id) } : null;
+  }
+
+  public requestFriendship(from: number, to: number, now: number): { id: number; autoAccepted: boolean } {
+    const existing = this.findFriendship(from, to);
+    if (existing) {
+      if (existing.status === 'pending' && existing.requesterId === to) {
+        this.db
+          .prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?")
+          .run(now, existing.id);
+        return { id: existing.id, autoAccepted: true };
+      }
+      if (existing.status === 'declined') {
+        this.db
+          .prepare("UPDATE friendships SET status = 'pending', requester_id = ?, addressee_id = ?, updated_at = ? WHERE id = ?")
+          .run(from, to, now, existing.id);
+        return { id: existing.id, autoAccepted: false };
+      }
+      return { id: existing.id, autoAccepted: existing.status === 'accepted' };
+    }
+    const result = this.db
+      .prepare(
+        "INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)"
+      )
+      .run(from, to, now, now);
+    return { id: Number(result.lastInsertRowid), autoAccepted: false };
+  }
+
+  public respondFriendship(id: number, userId: number, accept: boolean, now: number): boolean {
+    const row = this.db
+      .prepare('SELECT id FROM friendships WHERE id = ? AND addressee_id = ? AND status = ?')
+      .get(id, userId, 'pending') as Row | undefined;
+    if (!row) return false;
+    this.db
+      .prepare('UPDATE friendships SET status = ?, updated_at = ? WHERE id = ?')
+      .run(accept ? 'accepted' : 'declined', now, id);
+    return true;
+  }
+
+  public deleteFriendship(id: number, userId: number): boolean {
+    const row = this.db
+      .prepare('SELECT id FROM friendships WHERE id = ? AND (requester_id = ? OR addressee_id = ?)')
+      .get(id, userId, userId) as Row | undefined;
+    if (!row) return false;
+    this.db.prepare('DELETE FROM friendships WHERE id = ?').run(id);
+    return true;
+  }
+
+  public areFriends(a: number, b: number): boolean {
+    const found = this.findFriendship(a, b);
+    return Boolean(found && found.status === 'accepted');
+  }
+
+  // -------------------------------------------------------------- matches
+
+  public createMatch(input: {
+    mode: MatchRecord['mode'];
+    ranked: boolean;
+    blueId: number | null;
+    redId: number | null;
+    blueBotLevel?: number | null;
+    redBotLevel?: number | null;
+    arenaId?: string | null;
+    now: number;
+  }): number {
+    const result = this.db
+      .prepare(
+        `INSERT INTO matches (mode, ranked, blue_id, red_id, blue_bot_level, red_bot_level, arena_id, started_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.mode,
+        input.ranked ? 1 : 0,
+        input.blueId,
+        input.redId,
+        input.blueBotLevel ?? null,
+        input.redBotLevel ?? null,
+        input.arenaId ?? null,
+        input.now
+      );
+    return Number(result.lastInsertRowid);
+  }
+
+  public finishMatch(
+    id: number,
+    input: { winner: string; blueCrowns: number; redCrowns: number; duration: number; now: number }
+  ): void {
+    this.db
+      .prepare('UPDATE matches SET winner = ?, blue_crowns = ?, red_crowns = ?, duration = ?, ended_at = ? WHERE id = ?')
+      .run(input.winner, input.blueCrowns, input.redCrowns, input.duration, input.now, id);
+  }
+
+  public listHistory(userId: number, limit = 30): Array<Record<string, unknown>> {
+    const rows = this.db
+      .prepare(
+        `SELECT m.*,
+                CASE WHEN m.blue_id = ? THEN m.red_id ELSE m.blue_id END AS opponent_id,
+                CASE WHEN m.blue_id = ? THEN 'blue' ELSE 'red' END AS my_side
+         FROM matches m
+         WHERE m.blue_id = ? OR m.red_id = ?
+         ORDER BY m.started_at DESC
+         LIMIT ?`
+      )
+      .all(userId, userId, userId, userId, limit) as Row[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      mode: String(row.mode),
+      ranked: Number(row.ranked) === 1,
+      opponentId: row.opponent_id === null ? null : Number(row.opponent_id),
+      mySide: String(row.my_side),
+      winner: row.winner === null ? null : String(row.winner),
+      blueCrowns: Number(row.blue_crowns),
+      redCrowns: Number(row.red_crowns),
+      duration: Number(row.duration),
+      arenaId: row.arena_id === null ? null : String(row.arena_id),
+      startedAt: Number(row.started_at),
+      endedAt: row.ended_at === null ? null : Number(row.ended_at),
+    }));
+  }
+
+  // -------------------------------------------------------------- invites
+
+  public createInvite(fromId: number, toId: number, ttlMs: number, now: number): InviteRecord {
+    const expiresAt = now + ttlMs;
+    const result = this.db
+      .prepare("INSERT INTO invites (from_id, to_id, status, expires_at, created_at) VALUES (?, ?, 'pending', ?, ?)")
+      .run(fromId, toId, expiresAt, now);
+    return { id: Number(result.lastInsertRowid), fromId, toId, status: 'pending', matchId: null, expiresAt };
+  }
+
+  public getInvite(id: number): InviteRecord | null {
+    const row = this.db.prepare('SELECT * FROM invites WHERE id = ?').get(id) as Row | undefined;
+    if (!row) return null;
+    return {
+      id: Number(row.id),
+      fromId: Number(row.from_id),
+      toId: Number(row.to_id),
+      status: String(row.status) as InviteRecord['status'],
+      matchId: row.match_id === null ? null : Number(row.match_id),
+      expiresAt: Number(row.expires_at),
+    };
+  }
+
+  public respondInvite(id: number, userId: number, accept: boolean, now: number): InviteRecord | null {
+    const invite = this.getInvite(id);
+    if (!invite || invite.toId !== userId || invite.status !== 'pending') return null;
+    if (invite.expiresAt <= now) {
+      this.db.prepare("UPDATE invites SET status = 'expired' WHERE id = ?").run(id);
+      return null;
+    }
+    this.db
+      .prepare('UPDATE invites SET status = ? WHERE id = ?')
+      .run(accept ? 'accepted' : 'declined', id);
+    return { ...invite, status: accept ? 'accepted' : 'declined' };
+  }
+
+  public expireInvites(now: number): number {
+    const result = this.db
+      .prepare("UPDATE invites SET status = 'expired' WHERE status = 'pending' AND expires_at <= ?")
+      .run(now);
+    return Number(result.changes);
+  }
+
+  public pendingInvitesFor(userId: number, now: number): InviteRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM invites WHERE to_id = ? AND status = 'pending' AND expires_at > ?")
+      .all(userId, now) as Row[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      fromId: Number(row.from_id),
+      toId: Number(row.to_id),
+      status: 'pending' as const,
+      matchId: row.match_id === null ? null : Number(row.match_id),
+      expiresAt: Number(row.expires_at),
+    }));
+  }
+}

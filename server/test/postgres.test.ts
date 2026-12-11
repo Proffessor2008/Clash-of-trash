@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { newDb } from 'pg-mem';
+import type { Pool } from 'pg';
+import { loadConfig } from '../src/config';
+import { createApp, type AppHandle } from '../src/app';
+import { PostgresStore, requiresSsl } from '../src/postgres';
+import { CARD_ORDER } from '../../src/game/constants';
+import type { CardId } from '../../src/game/types';
+
+const mem = newDb();
+const adapter = mem.adapters.createPg();
+const pool = new adapter.Pool({}) as unknown as Pool;
+
+const config = loadConfig({
+  port: 0,
+  host: '127.0.0.1',
+  dbPath: ':memory:',
+  authSecret: 'pg-test',
+  matchWindowMs: 500,
+  queueTickMs: 40,
+  inviteTtlMs: 5000,
+  reconnectGraceMs: 400,
+});
+
+let app: AppHandle;
+let base = '';
+let seq = 0;
+
+test.before(async () => {
+  const store = new PostgresStore('postgres://memory/arena', pool);
+  await store.init();
+  app = await createApp(config, store);
+  const port = await app.listen();
+  base = `http://127.0.0.1:${port}`;
+});
+
+test.after(async () => {
+  await app.close();
+});
+
+async function api(method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (token) headers.authorization = `Bearer ${token}`;
+  const response = await fetch(base + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+
+async function register(nick?: string): Promise<{ token: string; user: any; profile: any; decks: any[]; cards: any }> {
+  seq += 1;
+  const result = await api('POST', '/api/auth/register', {
+    email: `pg${seq}@arena.test`,
+    nick: nick ?? `ПГ${seq}`,
+    password: 'secret123',
+  });
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  return result.body;
+}
+
+test('PostgreSQL: TLS включается для Supabase и sslmode=require', () => {
+  assert.equal(
+    requiresSsl('postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true', {}),
+    true
+  );
+  assert.equal(requiresSsl('postgresql://u:p@db.abcdefgh.supabase.co:5432/postgres', {}), true);
+  assert.equal(requiresSsl('postgresql://u:p@example.com:5432/arena?sslmode=require', {}), true);
+  assert.equal(requiresSsl('postgresql://u:p@localhost:5432/arena', {}), false);
+  assert.equal(requiresSsl('postgresql://u:p@x.supabase.com:5432/postgres', { PGSSL: 'disable' }), false);
+  assert.equal(requiresSsl('postgresql://u:p@localhost/arena', { PGSSL: 'require' }), true);
+});
+
+test('PostgreSQL: регистрация создаёт профиль, колоду и карты', async () => {
+  const player = await register();
+  assert.ok(player.user.id > 0);
+  assert.equal(player.decks.length, 1);
+  assert.equal(player.decks[0].isMain, true);
+  assert.equal(Object.keys(player.cards).length, CARD_ORDER.length);
+  assert.equal(player.cards[CARD_ORDER[0]].level, 1);
+
+  const me = await api('GET', '/api/me', undefined, player.token);
+  assert.equal(me.status, 200);
+  assert.equal(me.body.user.id, player.user.id);
+
+  const again = await api('POST', '/api/auth/register', {
+    email: `pg${seq}@arena.test`,
+    nick: 'Дубль',
+    password: 'secret123',
+  });
+  assert.equal(again.status, 409);
+});
+
+test('PostgreSQL: колоды, мейн-слот и публичный профиль', async () => {
+  const player = await register();
+  const cards = CARD_ORDER.slice(0, 8) as CardId[];
+  const saved = await api('PUT', '/api/decks/1', { name: 'Тест', cards }, player.token);
+  assert.equal(saved.status, 200);
+
+  const main = await api('POST', '/api/decks/1/main', {}, player.token);
+  assert.equal(main.status, 200);
+  assert.equal(main.body.mainDeck.slot, 1);
+
+  const publicProfile = await api('GET', `/api/users/${player.user.id}`);
+  assert.equal(publicProfile.status, 200);
+  assert.equal(publicProfile.body.mainDeck.slot, 1);
+  assert.deepEqual(publicProfile.body.mainDeck.cards, cards);
+});
+
+test('PostgreSQL: друзья и история', async () => {
+  const a = await register();
+  const b = await register();
+
+  const request = await api('POST', '/api/friends/request', { userId: b.user.id }, a.token);
+  assert.equal(request.status, 200);
+  assert.equal(request.body.autoAccepted, false);
+
+  const incoming = await api('GET', '/api/friends', undefined, b.token);
+  assert.equal(incoming.body.incoming.length, 1);
+
+  const accept = await api('POST', `/api/friends/${incoming.body.incoming[0].friendshipId}/accept`, {}, b.token);
+  assert.equal(accept.status, 200);
+
+  const friends = await api('GET', '/api/friends', undefined, a.token);
+  assert.equal(friends.body.friends.length, 1);
+  assert.equal(friends.body.friends[0].userId, b.user.id);
+
+  const history = await api('GET', '/api/history', undefined, a.token);
+  assert.equal(history.status, 200);
+  assert.equal(history.body.matches.length, 0);
+});
+
+test('PostgreSQL: награды за бой с ботом сохраняются', async () => {
+  const player = await register();
+  const result = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 90 },
+    player.token
+  );
+  assert.equal(result.status, 200);
+  assert.ok(result.body.trophyDelta > 0);
+  assert.equal(result.body.cards.length, 3);
+
+  const me = await api('GET', '/api/me', undefined, player.token);
+  assert.ok(me.body.profile.trophies > 0);
+  const copies = Object.values(me.body.cards as Record<string, { copies: number }>).reduce(
+    (sum, card) => sum + card.copies,
+    0
+  );
+  assert.ok(copies >= 3);
+
+  const history = await api('GET', '/api/history', undefined, player.token);
+  assert.equal(history.body.matches.length, 1);
+  assert.equal(history.body.matches[0].mySide, 'blue');
+  assert.equal(history.body.matches[0].mode, 'bot');
+});

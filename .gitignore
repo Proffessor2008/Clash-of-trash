@@ -1,0 +1,17 @@
+node_modules/
+.npm-cache/
+.sim-build/
+dist/
+build.log
+*.local
+.DS_Store
+server/node_modules/
+server/dist/
+server/data/
+.tmp/
+.shots/
+
+
+.env
+.env.*
+!.env.example

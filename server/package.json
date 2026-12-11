@@ -1,0 +1,25 @@
+{
+  "name": "reactor-arena-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server/src/index.js",
+    "test": "node dist/server/test/integration.test.js && node dist/server/test/postgres.test.js",
+    "test:sqlite": "node dist/server/test/integration.test.js",
+    "test:pg": "node dist/server/test/postgres.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "ws": "8.18.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "pg-mem": "^3.0.4"
+  }
+}

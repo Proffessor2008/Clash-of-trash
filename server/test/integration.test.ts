@@ -1,0 +1,513 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WebSocket } from 'ws';
+import { loadConfig } from '../src/config';
+import { createApp, type AppHandle } from '../src/app';
+import type { CardId } from '../../src/game/types';
+import { CARDS as CARD_DEFS } from '../../src/game/constants';
+
+const CARDS: CardId[] = [
+  'bulwark', 'archer', 'medic', 'stalker', 'mortar', 'fighter', 'frost', 'orb',
+];
+
+const config = loadConfig({
+  port: 0,
+  host: '127.0.0.1',
+  dbPath: ':memory:',
+  authSecret: 'test-secret',
+  matchWindowMs: 900,
+  queueTickMs: 40,
+  inviteTtlMs: 8000,
+  reconnectGraceMs: 700,
+  rng: () => 0.1,
+});
+
+let app: AppHandle;
+let base = '';
+let wsBase = '';
+let seq = 0;
+
+test.before(async () => {
+  app = await createApp(config);
+  const port = await app.listen();
+  base = `http://127.0.0.1:${port}`;
+  wsBase = `ws://127.0.0.1:${port}/ws`;
+});
+
+test.after(async () => {
+  await app.close();
+});
+
+interface ApiResult {
+  status: number;
+  body: any;
+}
+
+async function api(method: string, path: string, body?: unknown, token?: string): Promise<ApiResult> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (token) headers.authorization = `Bearer ${token}`;
+  const res = await fetch(base + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+async function register(nick?: string): Promise<{ token: string; user: any; profile: any; decks: any[] }> {
+  seq += 1;
+  const email = `player${seq}@arena.test`;
+  const result = await api('POST', '/api/auth/register', {
+    email,
+    nick: nick ?? `Боец${seq}`,
+    password: 'secret123',
+  });
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  return result.body;
+}
+
+class TestClient {
+  public readonly ws: WebSocket;
+  public readonly messages: any[] = [];
+  private readonly waiters: Array<{ type: string; resolve: (msg: any) => void; timer: NodeJS.Timeout }> = [];
+
+  private constructor(ws: WebSocket) {
+    this.ws = ws;
+    ws.on('message', (data) => {
+      const msg = JSON.parse(data.toString());
+      const index = this.waiters.findIndex((waiter) => waiter.type === msg.t);
+      if (index >= 0) {
+        const [waiter] = this.waiters.splice(index, 1);
+        clearTimeout(waiter.timer);
+        waiter.resolve(msg);
+        return;
+      }
+      this.messages.push(msg);
+      if (this.messages.length > 240) this.messages.splice(0, this.messages.length - 240);
+    });
+  }
+
+  public static open(token: string): Promise<TestClient> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${wsBase}?token=${encodeURIComponent(token)}`);
+      ws.once('open', () => resolve(new TestClient(ws)));
+      ws.once('error', reject);
+    });
+  }
+
+  public send(message: unknown): void {
+    this.ws.send(JSON.stringify(message));
+  }
+
+  public next(type: string, timeoutMs = 4000): Promise<any> {
+    const existing = this.messages.find((msg) => msg.t === type);
+    if (existing) {
+      this.messages.splice(this.messages.indexOf(existing), 1);
+      return Promise.resolve(existing);
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const index = this.waiters.findIndex((waiter) => waiter.timer === timer);
+        if (index >= 0) this.waiters.splice(index, 1);
+        reject(new Error(`timeout waiting for ${type}; got ${this.messages.map((m) => m.t).join(',')}`));
+      }, timeoutMs);
+      this.waiters.push({ type, resolve, timer });
+    });
+  }
+
+  public async nextWhere(type: string, predicate: (msg: any) => boolean, timeoutMs = 6000): Promise<any> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const index = this.messages.findIndex((msg) => msg.t === type && predicate(msg));
+      if (index >= 0) return this.messages.splice(index, 1)[0];
+      await sleep(20);
+    }
+    throw new Error(`timeout waiting for ${type}; got ${this.messages.slice(-8).map((m) => m.t).join(',')}`);
+  }
+
+  public close(): void {
+    this.ws.close();
+  }
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('регистрация, вход и профиль', async () => {
+  const session = await register('Тестер');
+  assert.ok(session.token);
+  assert.equal(session.user.nick, 'Тестер');
+  assert.match(session.user.tag, /^[A-Z0-9]{6}$/);
+  assert.equal(session.decks.length, 1);
+
+  const me = await api('GET', '/api/me', undefined, session.token);
+  assert.equal(me.status, 200);
+  assert.equal(me.body.user.id, session.user.id);
+
+  const health = await api('GET', '/api/health');
+  assert.equal(health.body.persistence, 'sqlite');
+
+  const login = await api('POST', '/api/auth/login', {
+    email: `player${seq}@arena.test`,
+    password: 'secret123',
+  });
+  assert.equal(login.status, 200);
+
+  const badLogin = await api('POST', '/api/auth/login', {
+    email: `player${seq}@arena.test`,
+    password: 'wrong-pass',
+  });
+  assert.equal(badLogin.status, 401);
+
+  const patched = await api('PATCH', '/api/me', { nick: 'НовыйНик', avatar: '{"c":"cyan"}' }, session.token);
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.user.nick, 'НовыйНик');
+
+  const unauthorized = await api('GET', '/api/me');
+  assert.equal(unauthorized.status, 401);
+});
+
+test('колоды: сохранение, валидация и мейн-слот', async () => {
+  const session = await register();
+  const saved = await api('PUT', '/api/decks/1', { name: 'Пуш', cards: CARDS }, session.token);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.deck.cards, CARDS);
+
+  const invalid = await api('PUT', '/api/decks/2', { cards: CARDS.slice(0, 7) }, session.token);
+  assert.equal(invalid.status, 400);
+
+  const main = await api('POST', '/api/decks/1/main', {}, session.token);
+  assert.equal(main.status, 200);
+  assert.equal(main.body.mainDeck.slot, 1);
+
+  const profile = await api('GET', '/api/users/' + session.user.id);
+  assert.equal(profile.status, 200);
+  assert.equal(profile.body.mainDeck.slot, 1);
+});
+
+test('друзья: заявка, принятие и список', async () => {
+  const a = await register();
+  const b = await register();
+
+  const request = await api('POST', '/api/friends/request', { userId: b.user.id }, a.token);
+  assert.equal(request.status, 200);
+  assert.equal(request.body.autoAccepted, false);
+
+  const incoming = await api('GET', '/api/friends', undefined, b.token);
+  assert.equal(incoming.body.incoming.length, 1);
+  assert.equal(incoming.body.incoming[0].userId, a.user.id);
+
+  const accept = await api('POST', `/api/friends/${incoming.body.incoming[0].friendshipId}/accept`, {}, b.token);
+  assert.equal(accept.status, 200);
+
+  const listA = await api('GET', '/api/friends', undefined, a.token);
+  assert.equal(listA.body.friends.length, 1);
+  assert.equal(listA.body.friends[0].userId, b.user.id);
+  assert.equal(listA.body.friends[0].presence, 'offline');
+});
+
+test('очередь: два игрока получают реальный бой', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  assert.equal(startA.mode, 'ranked');
+  assert.equal(startA.ranked, true);
+  assert.equal(startB.ranked, true);
+  assert.equal(startA.matchId, startB.matchId);
+  assert.notEqual(startA.side, startB.side);
+  assert.equal(startA.opponent.id, b.user.id);
+  assert.equal(startB.opponent.id, a.user.id);
+
+  ca.close();
+  cb.close();
+});
+
+test('очередь: одинокий игрок получает бота со случайной сложностью', async () => {
+  const solo = await register();
+  const client = await TestClient.open(solo.token);
+  await client.next('hello');
+  client.send({ t: 'queue.join' });
+
+  const start = await client.next('match.start', 5000);
+  assert.equal(start.mode, 'bot');
+  assert.equal(start.ranked, true);
+  assert.equal(start.opponent, null);
+  assert.ok(['normal', 'tactician'].includes(start.difficulty));
+
+  client.close();
+});
+
+test('дружеский бой: приглашение, принятие и отсутствие рейтинга', async () => {
+  const a = await register();
+  const b = await register();
+  await api('POST', '/api/friends/request', { userId: b.user.id }, a.token);
+  const incoming = await api('GET', '/api/friends', undefined, b.token);
+  await api('POST', `/api/friends/${incoming.body.incoming[0].friendshipId}/accept`, {}, b.token);
+
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+  await sleep(100);
+
+  ca.send({ t: 'battle.invite', toUserId: b.user.id });
+  const invite = await cb.next('battle.invite');
+  assert.equal(invite.from.id, a.user.id);
+
+  cb.send({ t: 'battle.accept', inviteId: invite.inviteId });
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  assert.equal(startA.mode, 'friendly');
+  assert.equal(startA.ranked, false);
+  assert.equal(startB.ranked, false);
+  assert.equal(startA.matchId, startB.matchId);
+
+  ca.close();
+  cb.close();
+});
+
+test('присутствие: друг видит вход и выход из сети', async () => {
+  const a = await register();
+  const b = await register();
+  await api('POST', '/api/friends/request', { userId: b.user.id }, a.token);
+  const incoming = await api('GET', '/api/friends', undefined, b.token);
+  await api('POST', `/api/friends/${incoming.body.incoming[0].friendshipId}/accept`, {}, b.token);
+
+  const ca = await TestClient.open(a.token);
+  await ca.next('hello');
+  const cb = await TestClient.open(b.token);
+  await cb.next('hello');
+
+  const online = await ca.next('presence.update');
+  assert.equal(online.userId, b.user.id);
+  assert.ok(['online', 'in_battle'].includes(online.status));
+
+  cb.close();
+  const offline = await ca.next('presence.update');
+  assert.equal(offline.userId, b.user.id);
+  assert.equal(offline.status, 'offline');
+
+  ca.close();
+});
+
+test('PvP: сервер считает бой и рассылает состояние', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+
+  const [startA] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  const state = await ca.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+  assert.equal(state.towers.length, 6);
+  assert.equal(state.phase, 'playing');
+  assert.ok(state.timeLeft > 0 && state.timeLeft <= 180);
+  assert.ok(state.units.length >= 0);
+  assert.ok(typeof state.blue.energy === 'number');
+  assert.equal(state.blue.hand.length, 4);
+
+  const side = startA.side;
+  const mine = side === 'blue' ? state.blue : state.red;
+  const hand = mine.hand as CardId[];
+  const affordable: Array<{ card: CardId; index: number }> = hand
+    .map((card, index) => ({ card, index }))
+    .filter((entry) => CARD_DEFS[entry.card].cost <= mine.energy);
+  assert.ok(affordable.length > 0, 'должна быть доступная карта');
+  const chosen: { card: CardId; index: number } =
+    affordable.find((entry) => CARD_DEFS[entry.card].role !== 'spell') ?? affordable[0];
+
+  ca.send({
+    t: 'match.input',
+    action: 'play',
+    slot: chosen.index,
+    x: 270,
+    y: side === 'blue' ? 520 : 300,
+  });
+
+  const after = await ca.nextWhere('match.state', (msg) => {
+    const own = side === 'blue' ? msg.blue : msg.red;
+    return own.energy < mine.energy - 0.5;
+  });
+  const own = side === 'blue' ? after.blue : after.red;
+  assert.ok(own.energy < mine.energy, 'энергия должна списаться на сервере');
+  if (CARD_DEFS[chosen.card].role !== 'spell') {
+    assert.ok(
+      after.units.some((unit: { tm: string }) => unit.tm === side),
+      'сыгранная карта должна появиться на поле'
+    );
+  }
+
+  ca.close();
+  cb.close();
+});
+
+test('PvP: дисконнект засчитывает поражение', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  await cb.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+  ca.close();
+
+  const end = await cb.next('match.end', 8000);
+  assert.equal(end.matchId, startA.matchId);
+  assert.equal(end.byForfeit, true);
+  assert.equal(end.winner, startB.side);
+  assert.equal(end.ranked, true);
+  assert.ok(end.trophyDelta > 0, 'победа в PvP должна давать кубки');
+  assert.equal((end.cards ?? []).length, 3, 'победа в PvP должна давать три карты');
+  assert.ok(end.profile.trophies > 0);
+
+  cb.close();
+});
+
+test('дружеский бой: сервер симулирует, но рейтинг не меняется', async () => {
+  const a = await register();
+  const b = await register();
+  await api('POST', '/api/friends/request', { userId: b.user.id }, a.token);
+  const incoming = await api('GET', '/api/friends', undefined, b.token);
+  await api('POST', `/api/friends/${incoming.body.incoming[0].friendshipId}/accept`, {}, b.token);
+
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+  await sleep(80);
+
+  ca.send({ t: 'battle.invite', toUserId: b.user.id });
+  const invite = await cb.next('battle.invite');
+  cb.send({ t: 'battle.accept', inviteId: invite.inviteId });
+
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  assert.equal(startA.ranked, false);
+  assert.equal(startB.ranked, false);
+  await ca.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+  ca.close();
+
+  const end = await cb.next('match.end', 8000);
+  assert.equal(end.ranked, false);
+  assert.equal(end.trophyDelta, 0);
+  assert.equal((end.cards ?? []).length, 0);
+  assert.equal(end.byForfeit, true);
+
+  cb.close();
+});
+
+test('награды за бой с ботом считает сервер', async () => {
+  const player = await register();
+  const before = await api('GET', '/api/me', undefined, player.token);
+  assert.equal(before.body.profile.trophies, 0);
+
+  const win = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 140 },
+    player.token
+  );
+  assert.equal(win.status, 200);
+  assert.ok(win.body.trophyDelta > 0, 'победа должна давать кубки');
+  assert.equal(win.body.cards.length, 3, 'за победу три карты');
+
+  const after = await api('GET', '/api/me', undefined, player.token);
+  assert.ok(after.body.profile.trophies > 0);
+  assert.equal(after.body.profile.wins, 1);
+  const totalCopies = Object.values(after.body.cards as Record<string, { copies: number }>).reduce(
+    (sum, card) => sum + card.copies,
+    0
+  );
+  assert.ok(totalCopies >= 3, 'дубликаты карт должны сохраниться на сервере');
+
+  const loss = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'red', difficulty: 'normal', blueCrowns: 0, redCrowns: 1, duration: 60 },
+    player.token
+  );
+  assert.equal(loss.status, 200);
+  assert.ok(loss.body.profile.trophies >= 0, 'кубки не уходят в минус');
+  assert.equal(loss.body.profile.losses, 1);
+
+  const history = await api('GET', '/api/history', undefined, player.token);
+  assert.equal(history.status, 200);
+  assert.ok(history.body.matches.length >= 2);
+  const botMatch = history.body.matches.find((match: { mode: string }) => match.mode === 'bot');
+  assert.equal(botMatch.mySide, 'blue');
+  assert.equal(botMatch.winner, 'red');
+});
+
+test('PvP: реконнект сохраняет место в бою', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+  const [startA] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  await cb.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+  ca.close();
+
+  const away = await cb.next('match.opponent_disconnected', 4000);
+  assert.equal(away.matchId, startA.matchId);
+  assert.ok(away.secondsLeft > 0);
+
+  const ca2 = await TestClient.open(a.token);
+  const resume = await ca2.next('match.resume', 4000);
+  assert.equal(resume.matchId, startA.matchId);
+  assert.equal(resume.side, startA.side);
+
+  const back = await cb.next('match.opponent_reconnected', 4000);
+  assert.equal(back.matchId, startA.matchId);
+
+  const state = await ca2.nextWhere('match.state', (msg) => msg.matchId === startA.matchId, 4000);
+  assert.ok(Array.isArray(state.towers) && state.towers.length === 6);
+
+  ca2.close();
+  cb.close();
+});
+
+test('PvP: истечение grace-периода засчитывает поражение', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  await cb.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+  ca.close();
+  await cb.next('match.opponent_disconnected', 4000);
+
+  const end = await cb.next('match.end', 5000);
+  assert.equal(end.byForfeit, true);
+  assert.equal(end.winner, startB.side);
+
+  cb.close();
+});

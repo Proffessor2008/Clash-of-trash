@@ -1,0 +1,635 @@
+import { Pool, type PoolClient } from 'pg';
+import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
+import type { CardId } from '../../src/game/types';
+import { generateTag } from './auth';
+import type {
+  DeckRecord,
+  FriendEntry,
+  InviteRecord,
+  MatchRecord,
+  ProfileRecord,
+  UserRecord,
+  UserWithSecret,
+} from './db';
+import type { DataStore } from './store';
+
+type Row = Record<string, unknown>;
+
+const STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    pass_hash TEXT NOT NULL,
+    nick TEXT NOT NULL,
+    tag TEXT NOT NULL UNIQUE,
+    avatar TEXT NOT NULL DEFAULT '{}',
+    banner TEXT NOT NULL DEFAULT '',
+    created_at BIGINT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    trophies INTEGER NOT NULL DEFAULT 0,
+    best_trophies INTEGER NOT NULL DEFAULT 0,
+    wins INTEGER NOT NULL DEFAULT 0,
+    losses INTEGER NOT NULL DEFAULT 0,
+    draws INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    level INTEGER NOT NULL DEFAULT 1,
+    claimed_milestones TEXT NOT NULL DEFAULT '[]'
+  )`,
+  `CREATE TABLE IF NOT EXISTS card_progress (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    card_id TEXT NOT NULL,
+    level INTEGER NOT NULL DEFAULT 1,
+    copies INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, card_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS decks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    slot INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    cards TEXT NOT NULL,
+    is_main INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, slot)
+  )`,
+  `CREATE TABLE IF NOT EXISTS friendships (
+    id SERIAL PRIMARY KEY,
+    requester_id INTEGER NOT NULL,
+    addressee_id INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    UNIQUE (requester_id, addressee_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS matches (
+    id SERIAL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    ranked INTEGER NOT NULL,
+    blue_id INTEGER,
+    red_id INTEGER,
+    blue_bot_level INTEGER,
+    red_bot_level INTEGER,
+    winner TEXT,
+    blue_crowns INTEGER NOT NULL DEFAULT 0,
+    red_crowns INTEGER NOT NULL DEFAULT 0,
+    duration INTEGER NOT NULL DEFAULT 0,
+    arena_id TEXT,
+    started_at BIGINT NOT NULL,
+    ended_at BIGINT
+  )`,
+  `CREATE TABLE IF NOT EXISTS invites (
+    id SERIAL PRIMARY KEY,
+    from_id INTEGER NOT NULL,
+    to_id INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    match_id INTEGER,
+    expires_at BIGINT NOT NULL,
+    created_at BIGINT NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at)',
+  'CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at)',
+  'CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status)',
+  'CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status)',
+];
+
+/**
+ * PostgreSQL implementation. Uses $n placeholders, SERIAL ids and explicit
+ * transactions for multi-statement operations (registration, starter data).
+ */
+/**
+ * Supabase (and most managed providers) require TLS. PGSSL=disable/require overrides,
+ * otherwise TLS is enabled for `sslmode=require` and for Supabase hosts.
+ */
+export function requiresSsl(databaseUrl: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const mode = (env.PGSSL ?? '').toLowerCase();
+  if (mode === 'disable') return false;
+  if (mode === 'require') return true;
+  if (/sslmode=require/i.test(databaseUrl)) return true;
+  return /supabase\.(com|co|net)/i.test(databaseUrl);
+}
+
+export class PostgresStore implements DataStore {
+  private readonly pool: Pool;
+  private readonly url: string;
+
+  constructor(databaseUrl: string, existingPool?: Pool) {
+    this.url = databaseUrl;
+    this.pool = existingPool ?? new Pool({
+      connectionString: databaseUrl,
+      ...(requiresSsl(databaseUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
+      max: Number(process.env.PG_POOL_MAX ?? 10),
+    });
+  }
+
+  /**
+   * Creates the schema. With a Supabase pooler the transaction pooler (6543) is not
+   * meant for DDL, so DIRECT_URL (session pooler, 5432) is used when provided.
+   */
+  public async init(directUrl?: string): Promise<void> {
+    if (directUrl && directUrl !== this.url) {
+      const direct = new Pool({
+        connectionString: directUrl,
+        ...(requiresSsl(directUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
+        max: 2,
+      });
+      try {
+        for (const statement of STATEMENTS) await direct.query(statement);
+      } finally {
+        await direct.end();
+      }
+      return;
+    }
+    for (const statement of STATEMENTS) {
+      await this.pool.query(statement);
+    }
+  }
+
+  public async close(): Promise<void> {
+    await this.pool.end();
+  }
+
+  // ---------------------------------------------------------------- users
+
+  public async createUser(email: string, passHash: string, nick: string, now: number): Promise<UserRecord> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      let id = 0;
+      let tag = '';
+      let inserted = false;
+      for (let attempt = 0; attempt < 8 && !inserted; attempt++) {
+        tag = generateTag();
+        try {
+          const result = await client.query(
+            'INSERT INTO users (email, pass_hash, nick, tag, avatar, banner, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+            [email, passHash, nick, tag, '{}', '', now]
+          );
+          id = Number((result.rows[0] as Row).id);
+          inserted = true;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          const code = (error as { code?: string }).code;
+          if (code === '23505' && message.includes('tag')) continue;
+          throw error;
+        }
+      }
+      if (!inserted) throw new Error('could not allocate a unique tag');
+
+      await this.starterData(client, id);
+      await client.query('COMMIT');
+      return { id, email, nick, tag, avatar: '{}', banner: '', created_at: now };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  public async findUserByEmail(email: string): Promise<UserWithSecret | null> {
+    const result = await this.pool.query(
+      'SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at FROM users WHERE email = $1',
+      [email]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return row ? { ...this.toUser(row), pass_hash: String(row.pass_hash) } : null;
+  }
+
+  public async findUserById(id: number): Promise<UserRecord | null> {
+    const result = await this.pool.query(
+      'SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE id = $1',
+      [id]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return row ? this.toUser(row) : null;
+  }
+
+  private toUser(row: Row): UserRecord {
+    return {
+      id: Number(row.id),
+      email: String(row.email),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar),
+      banner: String(row.banner),
+      created_at: Number(row.created_at),
+    };
+  }
+
+  public async updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void> {
+    if (avatar !== null) await this.pool.query('UPDATE users SET avatar = $1 WHERE id = $2', [avatar, userId]);
+    if (banner !== null) await this.pool.query('UPDATE users SET banner = $1 WHERE id = $2', [banner, userId]);
+  }
+
+  public async updateNick(userId: number, nick: string): Promise<void> {
+    await this.pool.query('UPDATE users SET nick = $1 WHERE id = $2', [nick, userId]);
+  }
+
+  private async starterData(client: PoolClient, userId: number): Promise<void> {
+    await client.query('INSERT INTO profiles (user_id, trophies, best_trophies) VALUES ($1, 0, 0)', [userId]);
+    for (const cardId of CARD_ORDER) {
+      await client.query(
+        'INSERT INTO card_progress (user_id, card_id, level, copies) VALUES ($1, $2, 1, 0) ON CONFLICT DO NOTHING',
+        [userId, cardId]
+      );
+    }
+    await client.query(
+      'INSERT INTO decks (user_id, slot, name, cards, is_main) VALUES ($1, 0, $2, $3, 1)',
+      [userId, 'Основная', JSON.stringify(DEFAULT_BLUE_DECK)]
+    );
+  }
+
+  // -------------------------------------------------------------- profile
+
+  public async getProfile(userId: number): Promise<ProfileRecord> {
+    const result = await this.pool.query('SELECT * FROM profiles WHERE user_id = $1', [userId]);
+    let row = result.rows[0] as Row | undefined;
+    if (!row) {
+      await this.pool.query('INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+      const again = await this.pool.query('SELECT * FROM profiles WHERE user_id = $1', [userId]);
+      row = again.rows[0] as Row | undefined;
+    }
+    return {
+      user_id: userId,
+      trophies: Number(row?.trophies ?? 0),
+      best_trophies: Number(row?.best_trophies ?? 0),
+      wins: Number(row?.wins ?? 0),
+      losses: Number(row?.losses ?? 0),
+      draws: Number(row?.draws ?? 0),
+      streak: Number(row?.streak ?? 0),
+      level: Number(row?.level ?? 1),
+    };
+  }
+
+  public async recordRankedResult(
+    userId: number,
+    outcome: 'win' | 'loss' | 'draw',
+    trophyDelta: number
+  ): Promise<ProfileRecord> {
+    const profile = await this.getProfile(userId);
+    const trophies = Math.max(0, profile.trophies + trophyDelta);
+    const wins = profile.wins + (outcome === 'win' ? 1 : 0);
+    const losses = profile.losses + (outcome === 'loss' ? 1 : 0);
+    const draws = profile.draws + (outcome === 'draw' ? 1 : 0);
+    const streak = outcome === 'win' ? profile.streak + 1 : 0;
+    await this.pool.query(
+      `UPDATE profiles SET trophies = $1,
+              best_trophies = CASE WHEN best_trophies > $1 THEN best_trophies ELSE $1 END,
+              wins = $2, losses = $3, draws = $4, streak = $5
+        WHERE user_id = $6`,
+      [trophies, wins, losses, draws, streak, userId]
+    );
+    return {
+      ...profile,
+      trophies,
+      best_trophies: Math.max(profile.best_trophies, trophies),
+      wins,
+      losses,
+      draws,
+      streak,
+    };
+  }
+
+  public async getCardProgress(userId: number): Promise<Record<string, { level: number; copies: number }>> {
+    const result = await this.pool.query('SELECT card_id, level, copies FROM card_progress WHERE user_id = $1', [
+      userId,
+    ]);
+    const map: Record<string, { level: number; copies: number }> = {};
+    for (const row of result.rows as Row[]) {
+      map[String(row.card_id)] = { level: Number(row.level), copies: Number(row.copies) };
+    }
+    return map;
+  }
+
+  public async getClaimedMilestones(userId: number): Promise<number[]> {
+    const result = await this.pool.query('SELECT claimed_milestones FROM profiles WHERE user_id = $1', [userId]);
+    const row = result.rows[0] as Row | undefined;
+    if (!row) return [];
+    try {
+      const parsed = JSON.parse(String(row.claimed_milestones ?? '[]')) as unknown;
+      return Array.isArray(parsed) ? parsed.filter((value): value is number => typeof value === 'number') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public async saveClaimedMilestones(userId: number, milestones: number[]): Promise<void> {
+    await this.pool.query('UPDATE profiles SET claimed_milestones = $1 WHERE user_id = $2', [
+      JSON.stringify(milestones),
+      userId,
+    ]);
+  }
+
+  public async saveProfileState(
+    userId: number,
+    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+  ): Promise<void> {
+    await this.pool.query(
+      `UPDATE profiles SET trophies = $1, best_trophies = $2, wins = $3, losses = $4, draws = $5, streak = $6
+        WHERE user_id = $7`,
+      [state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId]
+    );
+  }
+
+  public async saveCardProgress(
+    userId: number,
+    cards: Record<string, { level: number; copies: number }>
+  ): Promise<void> {
+    for (const [cardId, progress] of Object.entries(cards)) {
+      const result = await this.pool.query(
+        'UPDATE card_progress SET level = $1, copies = $2 WHERE user_id = $3 AND card_id = $4',
+        [progress.level, progress.copies, userId, cardId]
+      );
+      if ((result.rowCount ?? 0) === 0) {
+        await this.pool.query(
+          'INSERT INTO card_progress (user_id, card_id, level, copies) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+          [userId, cardId, progress.level, progress.copies]
+        );
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- decks
+
+  public async listDecks(userId: number): Promise<DeckRecord[]> {
+    const result = await this.pool.query(
+      'SELECT slot, name, cards, is_main FROM decks WHERE user_id = $1 ORDER BY slot',
+      [userId]
+    );
+    return (result.rows as Row[]).map((row) => ({
+      slot: Number(row.slot),
+      name: String(row.name),
+      cards: JSON.parse(String(row.cards)) as CardId[],
+      isMain: Number(row.is_main) === 1,
+    }));
+  }
+
+  public async saveDeck(userId: number, slot: number, name: string, cards: CardId[]): Promise<DeckRecord> {
+    await this.pool.query(
+      `INSERT INTO decks (user_id, slot, name, cards, is_main) VALUES ($1, $2, $3, $4, 0)
+       ON CONFLICT (user_id, slot) DO UPDATE SET name = EXCLUDED.name, cards = EXCLUDED.cards`,
+      [userId, slot, name, JSON.stringify(cards)]
+    );
+    const decks = await this.listDecks(userId);
+    return decks.find((deck) => deck.slot === slot)!;
+  }
+
+  public async setMainDeck(userId: number, slot: number): Promise<DeckRecord | null> {
+    const decks = await this.listDecks(userId);
+    if (!decks.some((deck) => deck.slot === slot)) return null;
+    await this.pool.query('UPDATE decks SET is_main = 0 WHERE user_id = $1', [userId]);
+    await this.pool.query('UPDATE decks SET is_main = 1 WHERE user_id = $1 AND slot = $2', [userId, slot]);
+    const updated = await this.listDecks(userId);
+    return updated.find((deck) => deck.isMain) ?? null;
+  }
+
+  public async getMainDeck(userId: number): Promise<DeckRecord | null> {
+    const decks = await this.listDecks(userId);
+    return decks.find((deck) => deck.isMain) ?? decks[0] ?? null;
+  }
+
+  // -------------------------------------------------------------- friends
+
+  public async listFriends(userId: number): Promise<FriendEntry[]> {
+    const accepted = await this.pool.query(
+      `SELECT f.id AS friendship_id, u.id AS user_id, u.nick, u.tag, u.avatar, p.trophies
+         FROM friendships f
+         JOIN users u ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
+         LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE (f.requester_id = $1 OR f.addressee_id = $1) AND f.status = 'accepted'
+        ORDER BY LOWER(u.nick)`,
+      [userId]
+    );
+    const incoming = await this.pool.query(
+      `SELECT f.id AS friendship_id, u.id AS user_id, u.nick, u.tag, u.avatar, p.trophies
+         FROM friendships f
+         JOIN users u ON u.id = f.requester_id
+         LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE f.addressee_id = $1 AND f.status = 'pending'
+        ORDER BY f.created_at DESC`,
+      [userId]
+    );
+    const outgoing = await this.pool.query(
+      `SELECT f.id AS friendship_id, u.id AS user_id, u.nick, u.tag, u.avatar, p.trophies
+         FROM friendships f
+         JOIN users u ON u.id = f.addressee_id
+         LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE f.requester_id = $1 AND f.status = 'pending'
+        ORDER BY f.created_at DESC`,
+      [userId]
+    );
+
+    const map = (rows: Row[], status: FriendEntry['status']): FriendEntry[] =>
+      rows.map((row) => ({
+        friendshipId: Number(row.friendship_id),
+        userId: Number(row.user_id),
+        nick: String(row.nick),
+        tag: String(row.tag),
+        avatar: String(row.avatar),
+        trophies: Number(row.trophies ?? 0),
+        status,
+      }));
+
+    return [
+      ...map(incoming.rows as Row[], 'incoming'),
+      ...map(outgoing.rows as Row[], 'outgoing'),
+      ...map(accepted.rows as Row[], 'friend'),
+    ];
+  }
+
+  public async findFriendship(
+    a: number,
+    b: number
+  ): Promise<{ id: number; status: string; requesterId: number } | null> {
+    const result = await this.pool.query(
+      'SELECT id, status, requester_id FROM friendships WHERE (requester_id = $1 AND addressee_id = $2) OR (requester_id = $3 AND addressee_id = $4)',
+      [a, b, b, a]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return row ? { id: Number(row.id), status: String(row.status), requesterId: Number(row.requester_id) } : null;
+  }
+
+  public async requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }> {
+    const existing = await this.findFriendship(from, to);
+    if (existing) {
+      if (existing.status === 'pending' && existing.requesterId === to) {
+        await this.pool.query("UPDATE friendships SET status = 'accepted', updated_at = $1 WHERE id = $2", [
+          now,
+          existing.id,
+        ]);
+        return { id: existing.id, autoAccepted: true };
+      }
+      if (existing.status === 'declined') {
+        await this.pool.query(
+          "UPDATE friendships SET status = 'pending', requester_id = $1, addressee_id = $2, updated_at = $3 WHERE id = $4",
+          [from, to, now, existing.id]
+        );
+        return { id: existing.id, autoAccepted: false };
+      }
+      return { id: existing.id, autoAccepted: existing.status === 'accepted' };
+    }
+    const result = await this.pool.query(
+      "INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at) VALUES ($1, $2, 'pending', $3, $4) RETURNING id",
+      [from, to, now, now]
+    );
+    return { id: Number((result.rows[0] as Row).id), autoAccepted: false };
+  }
+
+  public async respondFriendship(id: number, userId: number, accept: boolean, now: number): Promise<boolean> {
+    const result = await this.pool.query(
+      'SELECT id FROM friendships WHERE id = $1 AND addressee_id = $2 AND status = $3',
+      [id, userId, 'pending']
+    );
+    if (!result.rows[0]) return false;
+    await this.pool.query('UPDATE friendships SET status = $1, updated_at = $2 WHERE id = $3', [
+      accept ? 'accepted' : 'declined',
+      now,
+      id,
+    ]);
+    return true;
+  }
+
+  public async deleteFriendship(id: number, userId: number): Promise<boolean> {
+    const result = await this.pool.query(
+      'DELETE FROM friendships WHERE id = $1 AND (requester_id = $2 OR addressee_id = $3)',
+      [id, userId, userId]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  public async areFriends(a: number, b: number): Promise<boolean> {
+    const found = await this.findFriendship(a, b);
+    return Boolean(found && found.status === 'accepted');
+  }
+
+  // -------------------------------------------------------------- matches
+
+  public async createMatch(input: {
+    mode: MatchRecord['mode'];
+    ranked: boolean;
+    blueId: number | null;
+    redId: number | null;
+    blueBotLevel?: number | null;
+    redBotLevel?: number | null;
+    arenaId?: string | null;
+    now: number;
+  }): Promise<number> {
+    const result = await this.pool.query(
+      `INSERT INTO matches (mode, ranked, blue_id, red_id, blue_bot_level, red_bot_level, arena_id, started_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [
+        input.mode,
+        input.ranked ? 1 : 0,
+        input.blueId,
+        input.redId,
+        input.blueBotLevel ?? null,
+        input.redBotLevel ?? null,
+        input.arenaId ?? null,
+        input.now,
+      ]
+    );
+    return Number((result.rows[0] as Row).id);
+  }
+
+  public async finishMatch(
+    id: number,
+    input: { winner: string; blueCrowns: number; redCrowns: number; duration: number; now: number }
+  ): Promise<void> {
+    await this.pool.query(
+      'UPDATE matches SET winner = $1, blue_crowns = $2, red_crowns = $3, duration = $4, ended_at = $5 WHERE id = $6',
+      [input.winner, input.blueCrowns, input.redCrowns, input.duration, input.now, id]
+    );
+  }
+
+  public async listHistory(userId: number, limit = 30): Promise<Array<Record<string, unknown>>> {
+    const result = await this.pool.query(
+      `SELECT m.*,
+              CASE WHEN m.blue_id = $1 THEN m.red_id ELSE m.blue_id END AS opponent_id,
+              CASE WHEN m.blue_id = $1 THEN 'blue' ELSE 'red' END AS my_side
+         FROM matches m
+        WHERE m.blue_id = $2 OR m.red_id = $3
+        ORDER BY m.started_at DESC
+        LIMIT $4`,
+      [userId, userId, userId, limit]
+    );
+    return (result.rows as Row[]).map((row) => ({
+      id: Number(row.id),
+      mode: String(row.mode),
+      ranked: Number(row.ranked) === 1,
+      opponentId: row.opponent_id === null ? null : Number(row.opponent_id),
+      mySide: String(row.my_side),
+      winner: row.winner === null ? null : String(row.winner),
+      blueCrowns: Number(row.blue_crowns),
+      redCrowns: Number(row.red_crowns),
+      duration: Number(row.duration),
+      arenaId: row.arena_id === null ? null : String(row.arena_id),
+      startedAt: Number(row.started_at),
+      endedAt: row.ended_at === null ? null : Number(row.ended_at),
+    }));
+  }
+
+  // -------------------------------------------------------------- invites
+
+  public async createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord> {
+    const expiresAt = now + ttlMs;
+    const result = await this.pool.query(
+      "INSERT INTO invites (from_id, to_id, status, expires_at, created_at) VALUES ($1, $2, 'pending', $3, $4) RETURNING id",
+      [fromId, toId, expiresAt, now]
+    );
+    return {
+      id: Number((result.rows[0] as Row).id),
+      fromId,
+      toId,
+      status: 'pending',
+      matchId: null,
+      expiresAt,
+    };
+  }
+
+  public async getInvite(id: number): Promise<InviteRecord | null> {
+    const result = await this.pool.query('SELECT * FROM invites WHERE id = $1', [id]);
+    const row = result.rows[0] as Row | undefined;
+    if (!row) return null;
+    return {
+      id: Number(row.id),
+      fromId: Number(row.from_id),
+      toId: Number(row.to_id),
+      status: String(row.status) as InviteRecord['status'],
+      matchId: row.match_id === null ? null : Number(row.match_id),
+      expiresAt: Number(row.expires_at),
+    };
+  }
+
+  public async respondInvite(id: number, userId: number, accept: boolean, now: number): Promise<InviteRecord | null> {
+    const invite = await this.getInvite(id);
+    if (!invite || invite.toId !== userId || invite.status !== 'pending') return null;
+    if (invite.expiresAt <= now) {
+      await this.pool.query("UPDATE invites SET status = 'expired' WHERE id = $1", [id]);
+      return null;
+    }
+    await this.pool.query('UPDATE invites SET status = $1 WHERE id = $2', [accept ? 'accepted' : 'declined', id]);
+    return { ...invite, status: accept ? 'accepted' : 'declined' };
+  }
+
+  public async expireInvites(now: number): Promise<number> {
+    const result = await this.pool.query("UPDATE invites SET status = 'expired' WHERE status = 'pending' AND expires_at <= $1", [
+      now,
+    ]);
+    return result.rowCount ?? 0;
+  }
+
+  public async pendingInvitesFor(userId: number, now: number): Promise<InviteRecord[]> {
+    const result = await this.pool.query(
+      "SELECT * FROM invites WHERE to_id = $1 AND status = 'pending' AND expires_at > $2",
+      [userId, now]
+    );
+    return (result.rows as Row[]).map((row) => ({
+      id: Number(row.id),
+      fromId: Number(row.from_id),
+      toId: Number(row.to_id),
+      status: 'pending' as const,
+      matchId: row.match_id === null ? null : Number(row.match_id),
+      expiresAt: Number(row.expires_at),
+    }));
+  }
+}
