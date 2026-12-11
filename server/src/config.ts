@@ -30,14 +30,15 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
 
   return {
     port: num(env.PORT, 8787),
-    host: env.HOST ?? '0.0.0.0',
-    dbPath: env.DB_PATH ?? 'server/data/arena.db',
-    authSecret: env.AUTH_SECRET ?? 'dev-secret-change-me',
+    // Empty values from hosting panels must behave like "not set"
+    host: env.HOST?.trim() || '0.0.0.0',
+    dbPath: env.DB_PATH?.trim() || 'server/data/arena.db',
+    authSecret: env.AUTH_SECRET?.trim() || 'dev-secret-change-me',
     tokenTtlMs: num(env.TOKEN_TTL_MS, 1000 * 60 * 60 * 24 * 30),
     matchWindowMs: num(env.MATCH_WINDOW_MS, 10_000),
     inviteTtlMs: num(env.INVITE_TTL_MS, 30_000),
     reconnectGraceMs: num(env.RECONNECT_GRACE_MS, 25_000),
-    staticDir: env.STATIC_DIR ?? 'dist',
+    staticDir: env.STATIC_DIR?.trim() || 'dist',
     databaseUrl: env.DATABASE_URL?.trim() || undefined,
     directUrl: env.DIRECT_URL?.trim() || undefined,
     queueTickMs: num(env.QUEUE_TICK_MS, 250),

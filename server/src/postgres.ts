@@ -114,10 +114,11 @@ export class PostgresStore implements DataStore {
 
   constructor(databaseUrl: string, existingPool?: Pool) {
     this.url = databaseUrl;
+    const poolMax = Number(process.env.PG_POOL_MAX);
     this.pool = existingPool ?? new Pool({
       connectionString: databaseUrl,
       ...(requiresSsl(databaseUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
-      max: Number(process.env.PG_POOL_MAX ?? 10),
+      max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 10,
     });
   }
 
