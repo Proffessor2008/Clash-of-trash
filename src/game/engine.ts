@@ -740,6 +740,13 @@ export class GameEngine {
       return false;
     }
 
+    const onOwnHalf = team === 'blue' ? y > RIVER_Y : y < RIVER_Y;
+    if (cardId === 'log' && !onOwnHalf) {
+      if (this.isAudioLive()) this.audio?.playCantAfford();
+      this.onDenyCard?.(team, slot);
+      return false;
+    }
+
     if (player.energy < def.cost) {
       if (this.isAudioLive()) {
         this.audio?.playCantAfford();
@@ -1026,20 +1033,21 @@ export class GameEngine {
     }
 
     if (cardId === 'log') {
-      const laneSlot = x < ARENA_W / 2 ? 'left' : 'right';
-      const laneX = laneSlot === 'left' ? BRIDGE_LEFT_X : BRIDGE_RIGHT_X;
       const blue = team === 'blue';
-      const startY = blue ? RIVER_BOTTOM + 16 : RIVER_TOP - 16;
-      const endY = blue ? TOWER_POSITIONS.red[laneSlot].y + 34 : TOWER_POSITIONS.blue[laneSlot].y - 34;
+      const dir = blue ? -1 : 1;
+      const startX = Math.max(PLAY_LEFT + 30, Math.min(PLAY_RIGHT - 30, x));
+      const startY = Math.max(PLAY_TOP + 24, Math.min(PLAY_BOTTOM - 24, y));
+      const travel = 360;
+      const endY = Math.max(PLAY_TOP + 20, Math.min(PLAY_BOTTOM - 20, startY + dir * travel));
       this.projectiles.push({
         id: this.nextId++,
         team,
         kind: 'log',
-        x: laneX,
+        x: startX,
         y: startY,
-        startX: laneX,
+        startX,
         startY,
-        targetX: laneX,
+        targetX: startX,
         targetY: endY,
         targetKey: null,
         // Reach the enemy tower in ~1.5 s regardless of map spacing
@@ -1057,7 +1065,7 @@ export class GameEngine {
         hitIds: [],
         hitTowerIds: [],
       });
-      this.spawnRing(laneX, startY, 10, 34, '#b45309', 0.3, true);
+      this.spawnRing(startX, startY, 10, 34, '#b45309', 0.3, true);
       if (this.isAudioLive()) this.audio?.playDeploy(team, 'spell');
       return;
     }
@@ -1492,13 +1500,14 @@ export class GameEngine {
     const enemy = getEnemyTeam(u.team);
     const isAir = u.moveLayer === 'air';
 
+    const sightLimit = Math.max(190, u.range + 20);
     const locked = this.resolveTargetByKey(u.lockedTargetKey, enemy, u);
     if (locked) {
       const edgeDist = Math.hypot(locked.x - u.x, locked.y - u.y) - u.radius - locked.radius;
       // Troops stay on their target while it is inside sight range (even out of attack
       // range, so they keep walking to it). Buildings cannot chase, so they drop it
       // as soon as it leaves their firing range.
-      const keepDistance = u.isBuilding ? u.range + 16 : u.sightRange;
+      const keepDistance = u.isBuilding ? u.range + 16 : Math.min(u.sightRange, sightLimit);
       if (edgeDist <= keepDistance) {
         if (u.isBuilding || u.lockedEngagedKey === locked.key) return locked;
         // The unit has not landed a hit yet: a genuinely closer enemy in sight wins the lock
@@ -1532,7 +1541,7 @@ export class GameEngine {
     for (const c of this.units) {
       if (!this.canUnitTarget(u, c)) continue;
       const dist = Math.hypot(c.x - u.x, c.y - u.y) - u.radius - c.radius;
-      if (dist > u.sightRange || dist < minRange) continue;
+      if (dist > Math.min(u.sightRange, sightLimit) || dist < minRange) continue;
       const score =
         attackerDef.targetPriority === 'fragile'
           ? dist * 0.25 + (c.hp / c.maxHp) * 220
