@@ -35,6 +35,7 @@ export class Hub implements RealtimeNotifier {
   private readonly disconnectTimers = new Map<number, NodeJS.Timeout>();
   private readonly matchmaker: Matchmaker;
   private queueTimer: NodeJS.Timeout | null = null;
+  private readonly botMatches = new Map<number, { matchId: number; difficulty?: 'normal' | 'tactician' }>();
   private presenceTimer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -255,10 +256,15 @@ export class Hub implements RealtimeNotifier {
   private async joinQueue(client: Client): Promise<void> {
     if (this.inBattle.has(client.userId)) {
       const activeId = this.battleByUser.get(client.userId);
-      // A bot match has no server Battle. If the flag is left over from an
-      // abandoned/refreshed bot fight, clear it instead of blocking the queue.
       if (activeId !== undefined && this.battles.has(activeId)) {
         this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
+        return;
+      }
+      // A bot match has no server Battle. If it was already created, resend the
+      // start instead of making the player wait through another 10s window.
+      const bot = this.botMatches.get(client.userId);
+      if (bot) {
+        this.sendBotStart(client.userId, bot.matchId, bot.difficulty);
         return;
       }
       this.inBattle.delete(client.userId);
@@ -350,15 +356,8 @@ export class Hub implements RealtimeNotifier {
       const player = match.players[0];
       this.inBattle.add(player.userId);
       this.battleByUser.set(player.userId, match.matchId);
-      this.notifyUser(player.userId, {
-        t: 'match.start',
-        matchId: match.matchId,
-        mode: 'bot',
-        ranked: true,
-        side: 'blue',
-        opponent: null,
-        difficulty: match.difficulty,
-      });
+      this.botMatches.set(player.userId, { matchId: match.matchId, difficulty: match.difficulty });
+      this.sendBotStart(player.userId, match.matchId, match.difficulty);
       void this.broadcastPresence(player.userId);
       return;
     }
@@ -456,6 +455,7 @@ export class Hub implements RealtimeNotifier {
       }
       this.inBattle.delete(participant.userId);
       this.battleByUser.delete(participant.userId);
+      this.botMatches.delete(participant.userId);
       try {
         profile = await this.repo.getProfile(participant.userId);
       } catch {
@@ -532,12 +532,25 @@ export class Hub implements RealtimeNotifier {
     }
   }
 
+  private sendBotStart(userId: number, matchId: number, difficulty?: 'normal' | 'tactician'): void {
+    this.notifyUser(userId, {
+      t: 'match.start',
+      matchId,
+      mode: 'bot',
+      ranked: true,
+      side: 'blue',
+      opponent: null,
+      difficulty,
+    });
+  }
+
   private releaseBotMatch(client: Client): void {
     const matchId = this.battleByUser.get(client.userId);
     if (matchId === undefined) return;
     if (!this.battles.has(matchId)) {
       this.battleByUser.delete(client.userId);
       this.inBattle.delete(client.userId);
+      this.botMatches.delete(client.userId);
       this.broadcastPresence(client.userId);
     }
   }

@@ -52,6 +52,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const unsubRef = useRef<(() => void) | null>(null);
   const handoffRef = useRef(false);
   const deadlineRef = useRef<number | null>(null);
+  const rejoinRef = useRef(false);
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
@@ -106,6 +107,18 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       const socket = new ArenaSocket(socketUrl);
       socketRef.current = socket;
       unsubRef.current = socket.onMessage(handleMessage);
+      // After an automatic reconnect, re-ask the server: it either re-queues us
+      // or resends the bot match that was already created.
+      socket.onStatus((connected) => {
+        if (!connected || handoffRef.current) return;
+        socket.send(
+          acceptInviteId
+            ? { t: 'battle.accept', inviteId: acceptInviteId }
+            : inviteTo
+              ? { t: 'battle.invite', toUserId: inviteTo }
+              : { t: 'queue.join' }
+        );
+      });
       try {
         await socket.connect(next.token);
         if (handoffRef.current) return;
@@ -156,10 +169,17 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   // packet can never freeze the searching screen.
   useEffect(() => {
     if (stage !== 'searching' || inviteTo || acceptInviteId) return;
+    rejoinRef.current = false;
     const timer = window.setInterval(() => {
       if (deadlineRef.current === null) return;
       const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
       setQueue((prev) => (prev.secondsLeft === left ? prev : { searching: true, secondsLeft: left }));
+      if (left === 0 && !rejoinRef.current) {
+        // If the start packet was lost, ask again: the server resends the
+        // already-created bot match instead of starting a second 10s window.
+        rejoinRef.current = true;
+        window.setTimeout(() => socketRef.current?.send({ t: 'queue.join' }), 1200);
+      }
     }, 250);
     return () => window.clearInterval(timer);
   }, [stage, inviteTo, acceptInviteId]);
