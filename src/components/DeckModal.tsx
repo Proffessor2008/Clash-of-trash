@@ -252,7 +252,17 @@ export const DeckModal: React.FC<DeckModalProps> = ({
 
   const detailCard = detail ? CARDS[detail] : null;
   const detailProg = detail ? profile.cards[detail] : null;
-  const detailStats = detail ? getScaledCardStats(detail, isBlue ? detailProg!.level : 1) : null;
+  const detailLevel = detail && isBlue && detailProg ? detailProg.level : 1;
+  const detailStats = detail ? getScaledCardStats(detail, detailLevel) : null;
+  const nextStats =
+    detail && isBlue && canUpgradeCard(profile, detail)
+      ? getScaledCardStats(detail, detailLevel + 1)
+      : null;
+  const statDelta = (current?: number, next?: number, digits = 0): string | undefined => {
+    if (current === undefined || next === undefined || next <= current) return undefined;
+    const diff = next - current;
+    return `+${digits > 0 ? diff.toFixed(digits) : Math.round(diff)}`;
+  };
 
   const shell = (
     <div
@@ -634,8 +644,26 @@ export const DeckModal: React.FC<DeckModalProps> = ({
             <p className="text-[11.5px] leading-snug text-slate-300 mt-2">{detailCard.description}</p>
 
             <div className="mt-3 grid grid-cols-2 gap-1.5 text-[10.5px] font-bold">
-              {detailStats.hp !== undefined && <Stat label="Здоровье" value={`${detailStats.hp}${detailCard.count && detailCard.count > 1 ? ` ×${detailCard.count}` : ''}`} />}
-              {detailStats.damage !== undefined && <Stat label="Урон" value={String(detailStats.damage)} />}
+              {detailStats.hp !== undefined && (
+                <Stat
+                  label="Здоровье"
+                  value={`${detailStats.hp}${detailCard.count && detailCard.count > 1 ? ` ×${detailCard.count}` : ''}`}
+                  delta={statDelta(detailStats.hp, nextStats?.hp)}
+                />
+              )}
+              {detailStats.damage !== undefined && (
+                <Stat label="Урон" value={String(detailStats.damage)} delta={statDelta(detailStats.damage, nextStats?.damage)} />
+              )}
+              {detailStats.damage !== undefined && detailCard.attackInterval ? (
+                <Stat
+                  label="Урон/сек"
+                  value={String(Math.round(detailStats.damage / detailCard.attackInterval))}
+                  delta={statDelta(
+                    detailStats.damage / detailCard.attackInterval,
+                    nextStats?.damage !== undefined ? nextStats.damage / detailCard.attackInterval : undefined
+                  )}
+                />
+              ) : null}
               {detailCard.range !== undefined && <Stat label="Дистанция" value={String(detailCard.range)} />}
               {detailCard.sightRange !== undefined && <Stat label="Обзор" value={String(detailCard.sightRange)} />}
               {detailCard.attackType && <Stat label="Тип атаки" value={ATTACK_LABEL[detailCard.attackType] ?? detailCard.attackType} />}
@@ -647,7 +675,13 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               {detailCard.healAmount !== undefined && <Stat label="Лечение" value={String(detailCard.healAmount)} />}
               {detailCard.stealth && <Stat label="Невидимость" value="Есть" />}
               {detailCard.deathBlast !== undefined && <Stat label="Взрыв смерти" value={String(detailCard.deathBlast)} />}
-              {detailStats.freezeDuration !== undefined && <Stat label="Стазис" value={`${detailStats.freezeDuration.toFixed(1)}с`} />}
+              {detailStats.freezeDuration !== undefined && (
+                <Stat
+                  label="Стазис"
+                  value={`${detailStats.freezeDuration.toFixed(1)}с`}
+                  delta={`${statDelta(detailStats.freezeDuration, nextStats?.freezeDuration, 1) ?? ''}${statDelta(detailStats.freezeDuration, nextStats?.freezeDuration, 1) ? 'с' : ''}` || undefined}
+                />
+              )}
             </div>
 
             {isBlue && (
@@ -706,10 +740,13 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   );
 };
 
-const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+const Stat: React.FC<{ label: string; value: string; delta?: string }> = ({ label, value, delta }) => (
   <div className="rounded-lg border border-slate-700/70 bg-slate-950/70 px-2 py-1 flex items-center justify-between gap-2">
     <span className="text-slate-400 font-semibold">{label}</span>
-    <span className="text-slate-100 tabular-nums">{value}</span>
+    <span className="flex items-baseline gap-1">
+      <span className="text-slate-100 tabular-nums">{value}</span>
+      {delta && <span className="text-emerald-400 text-[10px] font-black tabular-nums">{delta}</span>}
+    </span>
   </div>
 );
 
