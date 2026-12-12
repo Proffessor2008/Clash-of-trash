@@ -146,7 +146,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
     <div
       className={
         embedded
-          ? 'w-full flex flex-col rounded-2xl border border-cyan-400/25 bg-[#081124]/95 overflow-hidden max-h-[calc(100dvh-8.5rem)]'
+          ? 'fixed inset-x-2 top-2 bottom-[72px] z-30 mx-auto flex w-auto max-w-5xl flex-col rounded-2xl border border-cyan-400/25 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden'
           : 'w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-2xl border border-cyan-400/35 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.84)] overflow-hidden'
       }
     >
@@ -182,7 +182,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               ? 'Режим 2 игроков: дружеская дуэль с равными характеристиками (Ур. 1)'
               : inMatch
                 ? 'Изменения вступят в силу в следующем матче'
-                : 'Перетащите карту в слот или нажмите на неё и выберите «Использовать»'}
+                : 'На телефоне: нажмите карту и «Использовать» или «+» на карточке'}
           </p>
         </div>
 
@@ -442,6 +442,19 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                   В колоде
                 </span>
               )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useCard(id);
+                }}
+                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-cyan-400 text-slate-950 text-lg font-black leading-none flex items-center justify-center shadow hover:brightness-110 active:scale-95 cursor-pointer"
+                aria-label="Быстро добавить в колоду"
+                title="Добавить в выбранный слот"
+              >
+                +
+              </button>
             </div>
           );
         })}
@@ -473,58 +486,6 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         >
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-5xl flex justify-center">
             {shell}
-          </div>
-        </div>
-      )}
-
-      {/* Floating slot bar while dragging a card from the collection */}
-      {dragId && (
-        <div className="fixed inset-x-0 top-0 z-[70] flex justify-center px-2 pt-2 pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-3xl rounded-2xl border border-fuchsia-400/60 bg-[#081124]/98 p-2 shadow-[0_18px_60px_rgba(0,0,0,0.75)]">
-            <div className="flex items-center justify-between px-1 pb-1.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-fuchsia-200">
-                Перетащите «{CARDS[dragId].name}» в слот
-              </span>
-              <span className="text-[10px] text-slate-400">или нажмите на слот</span>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {draft.map((id, index) => (
-                <div
-                  key={index}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDropSlot(index);
-                  }}
-                  onDragLeave={() => setDropSlot((prev) => (prev === index ? null : prev))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDropSlot(null);
-                    if (dragId) assign(dragId, index);
-                    setDragId(null);
-                  }}
-                  onClick={() => {
-                    assign(dragId, index);
-                    setDragId(null);
-                  }}
-                  className={`relative h-16 rounded-lg border-2 flex items-center justify-center cursor-pointer select-none ${
-                    dropSlot === index
-                      ? 'border-fuchsia-400 bg-fuchsia-500/25'
-                      : selectedSlot === index
-                        ? 'border-amber-300 bg-amber-400/10'
-                        : id
-                          ? 'border-cyan-500/50 bg-cyan-950/30'
-                          : 'border-dashed border-slate-600 bg-slate-950/60'
-                  }`}
-                >
-                  {id ? (
-                    <CardArt cardId={id} team={team} className="w-[86%] h-[66%]" />
-                  ) : (
-                    <span className="text-lg font-thin text-slate-500">+</span>
-                  )}
-                  <span className="absolute bottom-0.5 right-1 text-[8px] font-black text-slate-400">{index + 1}</span>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       )}
