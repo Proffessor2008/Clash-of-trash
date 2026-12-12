@@ -144,6 +144,8 @@ export function App() {
   } | null>(null);
   const lobbySocketRef = useRef<ArenaSocket | null>(null);
   const [quality, setQuality] = useState<GraphicsQuality>(() => loadQuality());
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [deckSlots, setDeckSlots] = useState<DeckWire[]>([]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
@@ -646,6 +648,22 @@ export function App() {
   }, [account]);
 
   useEffect(() => {
+    setFullscreenSupported(typeof document.documentElement.requestFullscreen === 'function');
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    onChange();
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+      return;
+    }
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     rendererRef.current?.setQuality(quality);
     if (engineRef.current) engineRef.current.quality = quality;
     saveQuality(quality);
@@ -1020,6 +1038,19 @@ export function App() {
 
             {/* Compact utility action controls */}
             <div className="flex flex-col gap-1 shrink-0 pl-0.5 border-l border-slate-700/60">
+              {fullscreenSupported && (
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="w-6 h-6 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+                  title={isFullscreen ? 'Обычный режим' : 'На весь экран'}
+                  aria-label="Полный экран"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="w-3 h-3">
+                    {isFullscreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+                  </svg>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => engineRef.current?.toggleMute()}
@@ -1100,6 +1131,18 @@ export function App() {
               >
                 ↻ {flipP2 ? '180°' : 'ПК'}
               </button>
+              {fullscreenSupported && (
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="w-5 h-5 rounded border border-slate-700 bg-slate-900 text-slate-300 flex items-center justify-center cursor-pointer"
+                  aria-label="Полный экран"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" className="w-2.5 h-2.5">
+                    {isFullscreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+                  </svg>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => engineRef.current?.toggleMute()}
@@ -1319,6 +1362,23 @@ export function App() {
                     >
                       <SoundIcon muted={hud.muted} className="w-4 h-4" />
                     </button>
+                    {fullscreenSupported && (
+                      <button
+                        type="button"
+                        onClick={toggleFullscreen}
+                        className="w-10 py-2 rounded-xl border border-slate-700/80 bg-slate-900/75 hover:bg-slate-800 text-slate-200 flex items-center justify-center cursor-pointer"
+                        aria-label={isFullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'}
+                        title={isFullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'}
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="w-4 h-4">
+                          {isFullscreen ? (
+                            <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                          ) : (
+                            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                          )}
+                        </svg>
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
