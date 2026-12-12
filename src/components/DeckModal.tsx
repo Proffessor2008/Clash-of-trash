@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { CARDS, CARD_ORDER, DECK_SIZE, RARITY_STYLE, getAverageCost } from '../game/constants';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CARDS, CARD_ORDER, DECK_SIZE, getAverageCost } from '../game/constants';
 import {
   MAX_CARD_LEVEL,
   canUpgradeCard,
@@ -22,6 +22,10 @@ interface DeckModalProps {
 }
 
 type Slots = Array<CardId | null>;
+
+const preventScroll = (event: TouchEvent): void => {
+  event.preventDefault();
+};
 
 const TARGET_LABEL: Record<string, string> = {
   ground: 'Земля',
@@ -70,6 +74,17 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   const [dropSlot, setDropSlot] = useState<number | null>(null);
   const [justUpgraded, setJustUpgraded] = useState<Partial<Record<CardId, number>>>({});
   const timersRef = useRef<Partial<Record<CardId, number>>>({});
+  const [ghost, setGhost] = useState<{ id: CardId; x: number; y: number } | null>(null);
+  const suppressClickRef = useRef(false);
+  const touchRef = useRef<{
+    id: CardId;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+    timer: number | null;
+  } | null>(null);
 
   const isBlue = team === 'blue';
   const picked = useMemo(() => draft.filter((id): id is CardId => Boolean(id)), [draft]);
@@ -118,6 +133,74 @@ export const DeckModal: React.FC<DeckModalProps> = ({
     setSelectedSlot(null);
   };
 
+  const cancelTouchDrag = () => {
+    const session = touchRef.current;
+    if (session?.timer) window.clearTimeout(session.timer);
+    touchRef.current = null;
+    setGhost(null);
+    setDropSlot(null);
+    document.removeEventListener('touchmove', preventScroll as EventListener, { passive: false } as EventListenerOptions);
+  };
+
+  const beginTouchDrag = (e: React.PointerEvent<HTMLDivElement>, id: CardId) => {
+    if (e.pointerType !== 'touch') return;
+    const session = {
+      id,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      active: false,
+      timer: null as number | null,
+    };
+    session.timer = window.setTimeout(() => {
+      session.active = true;
+      setGhost({ id, x: session.x, y: session.y });
+      document.addEventListener('touchmove', preventScroll, { passive: false });
+    }, 220);
+    touchRef.current = session;
+  };
+
+  const moveTouchDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const session = touchRef.current;
+    if (!session) return;
+    session.x = e.clientX;
+    session.y = e.clientY;
+    if (!session.active) {
+      if (Math.hypot(e.clientX - session.startX, e.clientY - session.startY) > 12) {
+        if (session.timer) window.clearTimeout(session.timer);
+        touchRef.current = null;
+      }
+      return;
+    }
+    setGhost({ id: session.id, x: e.clientX, y: e.clientY });
+    const element = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const slot = element?.closest('[data-slot-index]') as HTMLElement | null;
+    setDropSlot(slot ? Number(slot.dataset.slotIndex) : null);
+  };
+
+  const endTouchDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const session = touchRef.current;
+    if (!session) return;
+    const active = session.active;
+    const element = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const slot = element?.closest('[data-slot-index]') as HTMLElement | null;
+    cancelTouchDrag();
+    if (active) {
+      suppressClickRef.current = true;
+      if (slot) assign(session.id, Number(slot.dataset.slotIndex));
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 80);
+    }
+  };
+
+  useEffect(() => () => {
+    const session = touchRef.current;
+    if (session?.timer) window.clearTimeout(session.timer);
+    document.removeEventListener('touchmove', preventScroll as EventListener, { passive: false } as EventListenerOptions);
+  }, []);
+
   const handleUpgrade = (e: React.MouseEvent, id: CardId) => {
     e.stopPropagation();
     if (!onUpgradeCard(id)) return;
@@ -146,7 +229,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
     <div
       className={
         embedded
-          ? 'fixed inset-x-2 top-2 bottom-[72px] z-30 mx-auto flex w-auto max-w-5xl flex-col rounded-2xl border border-cyan-400/25 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden'
+          ? 'fixed inset-x-2 top-2 bottom-1 z-30 mx-auto flex w-auto max-w-5xl flex-col rounded-2xl border border-cyan-400/25 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden'
           : 'w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-2xl border border-cyan-400/35 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.84)] overflow-hidden'
       }
     >
@@ -182,7 +265,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               ? 'Режим 2 игроков: дружеская дуэль с равными характеристиками (Ур. 1)'
               : inMatch
                 ? 'Изменения вступят в силу в следующем матче'
-                : 'На телефоне: нажмите карту и «Использовать» или «+» на карточке'}
+                : ''}
           </p>
         </div>
 
@@ -243,6 +326,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 key={index}
                 role="button"
                 tabIndex={0}
+                data-slot-index={index}
                 onClick={() => setSelectedSlot(selectedSlot === index ? null : index)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -304,161 +388,116 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         </div>
       </div>
 
-      {/* Collection */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 touch-auto">
-        {CARD_ORDER.map((id) => {
-          const c = CARDS[id];
-          const inDeck = draft.includes(id);
-          const rarity = RARITY_STYLE[c.rarity];
-          const prog = profile.cards[id];
-          const displayLevel = isBlue ? prog.level : 1;
-          const req = isBlue ? getRequiredCopies(id, prog.level) : null;
-          const isMax = isBlue && prog.level >= MAX_CARD_LEVEL;
-          const upgradeReady = isBlue && canUpgradeCard(profile, id);
-          const fillPct = isMax ? 100 : req ? Math.min(100, (prog.copies / req) * 100) : 0;
-          const curStats = getScaledCardStats(id, displayLevel);
-          const flashNonce = justUpgraded[id];
+      {/* Collection — compact Clash-style grid */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4">
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-2.5">
+          {CARD_ORDER.map((id) => {
+            const c = CARDS[id];
+            const inDeck = draft.includes(id);
+            const prog = profile.cards[id];
+            const displayLevel = isBlue ? prog.level : 1;
+            const req = isBlue ? getRequiredCopies(id, prog.level) : null;
+            const isMax = isBlue && prog.level >= MAX_CARD_LEVEL;
+            const upgradeReady = isBlue && canUpgradeCard(profile, id);
+            const fillPct = isMax ? 100 : req ? Math.min(100, (prog.copies / req) * 100) : 0;
+            const flashNonce = justUpgraded[id];
 
-          return (
-            <div
-              key={flashNonce ? `${id}-u-${flashNonce}` : id}
-              role="button"
-              tabIndex={0}
-              draggable
-              onDragStart={(e) => {
-                setDragId(id);
-                e.dataTransfer.effectAllowed = 'copy';
-                e.dataTransfer.setData('text/plain', id);
-              }}
-              onDragEnd={() => setDragId(null)}
-              onClick={() => setDetail(id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
+            return (
+              <div
+                key={flashNonce ? `${id}-u-${flashNonce}` : id}
+                role="button"
+                tabIndex={0}
+                draggable
+                onDragStart={(e) => {
+                  setDragId(id);
+                  e.dataTransfer.effectAllowed = 'copy';
+                  e.dataTransfer.setData('text/plain', id);
+                }}
+                onDragEnd={() => setDragId(null)}
+                onPointerDown={(e) => beginTouchDrag(e, id)}
+                onPointerMove={moveTouchDrag}
+                onPointerUp={endTouchDrag}
+                onPointerCancel={cancelTouchDrag}
+                onClick={() => {
+                  if (suppressClickRef.current) {
+                    suppressClickRef.current = false;
+                    return;
+                  }
                   setDetail(id);
-                }
-              }}
-              className={`relative text-left flex flex-col gap-2 rounded-xl border p-2.5 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400/60 ${
-                upgradeReady
-                  ? 'border-emerald-400/80 bg-emerald-950/20'
-                  : inDeck
-                    ? isBlue
-                      ? 'border-cyan-400/80 bg-cyan-950/26'
-                      : 'border-rose-400/80 bg-rose-950/26'
-                    : 'border-slate-700/75 bg-slate-900/75 hover:border-slate-500'
-              } ${flashNonce ? 'animate-level-up' : ''}`}
-            >
-              <div className="flex gap-3 items-center">
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setDetail(id);
+                  }
+                }}
+                className={`relative aspect-[3/4] overflow-hidden rounded-xl border-2 flex flex-col cursor-pointer select-none touch-manipulation transition-colors ${
+                  upgradeReady
+                    ? 'border-emerald-400/85 bg-emerald-950/25'
+                    : inDeck
+                      ? isBlue
+                        ? 'border-cyan-400/80 bg-cyan-950/30'
+                        : 'border-rose-400/80 bg-rose-950/30'
+                      : 'border-slate-700/70 bg-slate-900/70 hover:border-slate-500'
+                } ${flashNonce ? 'animate-level-up' : ''}`}
+              >
                 <div
-                  className="relative shrink-0 w-16 h-16 rounded-xl border border-white/15 bg-slate-950 flex items-center justify-center"
-                  style={{
-                    backgroundImage: `radial-gradient(circle at 50% 48%, ${c.accent}33, #020617 75%)`,
-                  }}
-                >
-                  <CardArt cardId={id} team={team} className="w-11 h-11" />
-                  <span
-                    className={`absolute -top-1.5 -left-1.5 w-5.5 h-5.5 rounded-md text-slate-950 text-xs font-black flex items-center justify-center shadow ${
-                      c.rarity === 'epic'
-                        ? 'bg-gradient-to-br from-fuchsia-300 to-purple-500'
-                        : isBlue
-                          ? 'bg-gradient-to-br from-cyan-200 to-sky-400'
-                          : 'bg-gradient-to-br from-rose-200 to-rose-500'
-                    }`}
-                  >
-                    {c.cost}
+                  className="absolute inset-0"
+                  style={{ backgroundImage: `radial-gradient(circle at 50% 36%, ${c.accent}33, #020617 78%)` }}
+                />
+                <CardArt cardId={id} team={team} className="relative mx-auto mt-2 w-[72%] h-[48%]" />
+                <span className="absolute top-1 left-1 w-5 h-5 rounded-md bg-slate-950/95 border border-slate-600 text-[10px] font-black text-amber-200 flex items-center justify-center">
+                  {c.cost}
+                </span>
+                {inDeck && (
+                  <span className="absolute top-1 right-1 px-1 rounded bg-cyan-400 text-slate-950 text-[7px] font-black uppercase">
+                    В колоде
                   </span>
-                  <span className="absolute -bottom-1.5 inset-x-1 text-center rounded border border-slate-600/80 bg-slate-950 text-[9px] font-black leading-[14px] tabular-nums text-slate-300">
+                )}
+
+                <div className="mt-auto relative px-1 pb-1.5">
+                  <div className="text-[9px] font-extrabold text-slate-100 text-center truncate">{c.name}</div>
+                  <div className="text-[8px] font-black text-amber-200 text-center tabular-nums">
                     {isMax ? 'МАКС' : `Ур.${displayLevel}`}
-                  </span>
-                </div>
-
-                <div className="min-w-0 flex-1 pr-4">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className="text-sm font-extrabold text-slate-100 leading-tight">{c.name}</h3>
-                    <span className={`px-1.5 py-[1px] rounded border text-[9px] font-bold ${rarity.badge}`}>
-                      {rarity.label}
-                    </span>
                   </div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90 mt-0.5">
-                    {c.subtitle}
-                  </div>
-                  <p className="text-[10.5px] leading-snug text-slate-400 mt-0.5 line-clamp-2">{c.description}</p>
-                  <div className="mt-1 flex flex-wrap gap-1 text-[9.5px] font-bold tabular-nums">
-                    {curStats.hp !== undefined && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                        HP {curStats.hp}
-                        {c.count && c.count > 1 ? ` ×${c.count}` : ''}
-                      </span>
-                    )}
-                    {curStats.damage ? (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                        Урон {curStats.damage}
-                      </span>
-                    ) : null}
-                    {c.range !== undefined && c.range > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-700/45 text-slate-200 border border-slate-600/45">
-                        Дист. {c.range}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {isBlue && (
-                <div className="flex items-center gap-2 pt-1.5 border-t border-white/6">
-                  <div className="relative flex-1 h-4 rounded-full bg-slate-950 border border-slate-700/85 overflow-hidden flex items-center justify-center">
+                  <div className="mt-0.5 h-1 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
                     <div
-                      className={`absolute inset-y-0 left-0 ${
-                        isMax
-                          ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
-                          : upgradeReady
-                            ? 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-300'
-                            : 'bg-gradient-to-r from-sky-600 to-cyan-400'
-                      }`}
+                      className={`h-full ${upgradeReady ? 'bg-emerald-400' : 'bg-cyan-400'}`}
                       style={{ width: `${fillPct}%` }}
                     />
-                    <span className="relative z-10 text-[9.5px] font-black tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                      {isMax ? `Макс. уровень (${MAX_CARD_LEVEL})` : `${prog.copies} / ${req} карт`}
-                    </span>
                   </div>
-                  {upgradeReady && (
-                    <button
-                      type="button"
-                      onClick={(e) => handleUpgrade(e, id)}
-                      className="animate-upgrade-glow shrink-0 px-2 py-1 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-300 hover:brightness-110 text-slate-950 text-[10px] font-black uppercase cursor-pointer"
-                    >
-                      Улучшить ↑
-                    </button>
-                  )}
+                  <div className="text-[7.5px] text-center text-slate-400 tabular-nums">
+                    {isMax ? '' : `${prog.copies}/${req}`}
+                  </div>
                 </div>
-              )}
 
-              {inDeck && (
-                <span
-                  className={`absolute bottom-2 right-2 px-1.5 py-[1px] rounded text-[8.5px] font-black uppercase ${
-                    isBlue ? 'bg-cyan-400 text-slate-950' : 'bg-rose-400 text-slate-950'
-                  }`}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useCard(id);
+                  }}
+                  className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-cyan-400 text-slate-950 text-sm font-black leading-none flex items-center justify-center hover:brightness-110 active:scale-95 cursor-pointer"
+                  aria-label="Добавить в колоду"
                 >
-                  В колоде
-                </span>
-              )}
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  useCard(id);
-                }}
-                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-cyan-400 text-slate-950 text-lg font-black leading-none flex items-center justify-center shadow hover:brightness-110 active:scale-95 cursor-pointer"
-                aria-label="Быстро добавить в колоду"
-                title="Добавить в выбранный слот"
-              >
-                +
-              </button>
-            </div>
-          );
-        })}
+                  +
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
+
+      {ghost && (
+        <div
+          className="fixed z-[80] pointer-events-none -translate-x-1/2 -translate-y-1/2"
+          style={{ left: ghost.x, top: ghost.y }}
+        >
+          <div className="w-16 h-16 rounded-xl border-2 border-cyan-300 bg-slate-950/95 flex items-center justify-center shadow-[0_12px_40px_rgba(34,211,238,0.4)]">
+            <CardArt cardId={ghost.id} team={team} className="w-12 h-12" />
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 border-t border-slate-800 bg-slate-950/70">
         <span className="text-xs text-slate-300">

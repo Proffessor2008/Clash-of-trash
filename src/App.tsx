@@ -1243,27 +1243,29 @@ export function App() {
             </div>
           </div>
 
-          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#060d1d]/97 backdrop-blur-md">
-            <div className="mx-auto grid max-w-[430px] grid-cols-4">
-              {MENU_TABS.map((tab) => {
-                const active = menuTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setMenuTab(tab.id)}
-                    className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer ${
-                      active ? 'text-cyan-300' : 'text-slate-500 hover:text-slate-300'
-                    }`}
-                  >
-                    <span className="text-lg leading-none">{tab.icon}</span>
-                    {tab.label}
-                    <span className={`h-0.5 w-6 rounded-full ${active ? 'bg-cyan-400' : 'bg-transparent'}`} />
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
+          {menuTab !== 'decks' && (
+            <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#060d1d]/97 backdrop-blur-md">
+              <div className="mx-auto grid max-w-[430px] grid-cols-4">
+                {MENU_TABS.map((tab) => {
+                  const active = menuTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setMenuTab(tab.id)}
+                      className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer ${
+                        active ? 'text-cyan-300' : 'text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      <span className="text-lg leading-none">{tab.icon}</span>
+                      {tab.label}
+                      <span className={`h-0.5 w-6 rounded-full ${active ? 'bg-cyan-400' : 'bg-transparent'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          )}
         </div>
       )}
 
