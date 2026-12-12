@@ -83,6 +83,8 @@ function unitWeight(cardId: CardId): number {
       return 2.9;
     case 'crossbow':
       return 4.6;
+    case 'log':
+      return 2.4;
     case 'archer':
       return 2.7;
     case 'leviathan':

@@ -1021,6 +1021,42 @@ export class GameEngine {
       return;
     }
 
+    if (cardId === 'log') {
+      const laneSlot = x < ARENA_W / 2 ? 'left' : 'right';
+      const laneX = laneSlot === 'left' ? BRIDGE_LEFT_X : BRIDGE_RIGHT_X;
+      const blue = team === 'blue';
+      const startY = blue ? RIVER_BOTTOM + 16 : RIVER_TOP - 16;
+      const endY = blue ? TOWER_POSITIONS.red[laneSlot].y + 34 : TOWER_POSITIONS.blue[laneSlot].y - 34;
+      this.projectiles.push({
+        id: this.nextId++,
+        team,
+        kind: 'log',
+        x: laneX,
+        y: startY,
+        startX: laneX,
+        startY,
+        targetX: laneX,
+        targetY: endY,
+        targetKey: null,
+        speed: 520,
+        progress: 0,
+        duration: 0,
+        arcHeight: 0,
+        damage: def.damage ?? 130,
+        towerDamageMultiplier: def.towerDamageMultiplier ?? 0.5,
+        splashRadius: def.spellRadius ?? 30,
+        slowDuration: 0,
+        knockback: 0,
+        angle: blue ? -Math.PI / 2 : Math.PI / 2,
+        trail: [],
+        hitIds: [],
+        hitTowerIds: [],
+      });
+      this.spawnRing(laneX, startY, 10, 34, '#b45309', 0.3, true);
+      if (this.isAudioLive()) this.audio?.playDeploy(team, 'spell');
+      return;
+    }
+
     const count = def.count ?? 1;
     const offsets =
       count === 4
@@ -2452,6 +2488,50 @@ export class GameEngine {
   private updateProjectiles(dt: number): void {
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
             const p = this.projectiles[i];
+            if (p.kind === 'log') {
+                const dir = p.team === 'blue' ? -1 : 1;
+                p.y += dir * p.speed * dt;
+                p.x = p.startX;
+                p.angle = dir < 0 ? -Math.PI / 2 : Math.PI / 2;
+                p.trail.push({ x: p.x, y: p.y });
+                if (p.trail.length > 10) p.trail.shift();
+                const enemy = getEnemyTeam(p.team);
+                const hit = p.hitIds ?? (p.hitIds = []);
+                for (const u of this.units) {
+                    if (u.team !== enemy || u.hp <= 0 || u.moveLayer !== 'ground' || u.deployTimer > 0) continue;
+                    if (hit.includes(u.id)) continue;
+                    if (Math.abs(u.x - p.x) > p.splashRadius + u.radius) continue;
+                    if (Math.abs(u.y - p.y) > p.splashRadius + u.radius) continue;
+                    hit.push(u.id);
+                    this.applyDamage(
+                        p.team,
+                        { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius },
+                        p.damage,
+                        true
+                    );
+                    u.kbX += dir * 18;
+                }
+                const towerHits = p.hitTowerIds ?? (p.hitTowerIds = []);
+                for (const t of this.towers) {
+                    if (t.team !== enemy || t.destroyed) continue;
+                    const key = `t:${t.id}`;
+                    if (towerHits.includes(key)) continue;
+                    if (Math.abs(t.x - p.x) > p.splashRadius + t.radius) continue;
+                    if (Math.abs(t.y - p.y) > p.splashRadius + t.radius) continue;
+                    towerHits.push(key);
+                    this.applyDamage(
+                        p.team,
+                        { key, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius },
+                        Math.round(p.damage * p.towerDamageMultiplier),
+                        true
+                    );
+                }
+                if ((dir < 0 && p.y <= p.targetY) || (dir > 0 && p.y >= p.targetY) || p.y < PLAY_TOP || p.y > PLAY_BOTTOM) {
+                    this.spawnBurst(p.x, p.y, 8, ['#b45309', '#f59e0b', '#78350f'], 30, 90, 2.5, 5, 0.2, 0.4, 'shard', true);
+                    this.projectiles.splice(i, 1);
+                }
+                continue;
+            }
             p.trail.push({ x: p.x, y: p.y });
             const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' ? 10 : p.kind === 'frost' ? 9 : 7;
             if (p.trail.length > maxTrail)

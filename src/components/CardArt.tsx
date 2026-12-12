@@ -349,6 +349,34 @@ export const CardArt: React.FC<CardArtProps> = ({ cardId, team, className = 'w-1
         </svg>
       );
 
+    case 'log':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#d97706" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#78350f" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-wood`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#92400e" />
+              <stop offset="45%" stopColor="#d97706" />
+              <stop offset="100%" stopColor="#78350f" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="27" fill={`url(#${uid}-bg)`} />
+          <g transform="rotate(-18 32 32)">
+            <rect x="9" y="24" width="46" height="16" rx="8" fill={`url(#${uid}-wood)`} stroke="#451a03" strokeWidth="2.4" />
+            <line x1="20" y1="26" x2="20" y2="38" stroke="rgba(69,26,3,0.55)" strokeWidth="1.4" />
+            <line x1="30" y1="26" x2="30" y2="38" stroke="rgba(69,26,3,0.55)" strokeWidth="1.4" />
+            <line x1="40" y1="26" x2="40" y2="38" stroke="rgba(69,26,3,0.55)" strokeWidth="1.4" />
+            <ellipse cx="9" cy="32" rx="7" ry="8" fill="#fbbf24" stroke="#451a03" strokeWidth="2" />
+            <ellipse cx="55" cy="32" rx="7" ry="8" fill="#fbbf24" stroke="#451a03" strokeWidth="2" />
+            <circle cx="9" cy="32" r="3.4" fill="#78350f" />
+            <circle cx="55" cy="32" r="3.4" fill="#78350f" />
+          </g>
+        </svg>
+      );
+
     case 'crossbow':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">

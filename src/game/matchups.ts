@@ -89,6 +89,11 @@ export const MATCHUPS: Record<CardId, CardMatchup> = {
     strong: ['pylon', 'reactor'],
     weak: ['archer', 'interceptor', 'sniper'],
   },
+  log: {
+    role: 'Катящийся спелл по земле: чистит рой и мелких',
+    strong: ['swarm', 'imp', 'stalker'],
+    weak: ['dreadnought', 'interceptor', 'orb'],
+  },
   crossbow: {
     role: 'Осадная турель: перестреливает башни, но слепа к воздуху',
     strong: ['golem', 'pylon', 'reactor'],

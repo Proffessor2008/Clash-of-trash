@@ -3646,6 +3646,49 @@ export class ArenaRenderer {
   }
 
   private drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, t: number): void {
+    if (p.kind === 'log') {
+      ctx.save();
+      ctx.translate(p.x, p.y + 6);
+      ctx.fillStyle = 'rgba(2, 6, 18, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 30, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(p.angle + Math.PI / 2);
+      const wood = ctx.createLinearGradient(0, -9, 0, 9);
+      wood.addColorStop(0, '#92400e');
+      wood.addColorStop(0.45, '#d97706');
+      wood.addColorStop(1, '#78350f');
+      drawRoundedRect(ctx, -27, -9, 54, 18, 8);
+      ctx.fillStyle = wood;
+      ctx.fill();
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(69, 26, 3, 0.55)';
+      ctx.lineWidth = 1;
+      for (const lx of [-18, -8, 2, 12, 22]) {
+        ctx.beginPath();
+        ctx.moveTo(lx, -7);
+        ctx.lineTo(lx, 7);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(-27, 0, 7, Math.PI / 2, (Math.PI * 3) / 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(27, 0, 7, -Math.PI / 2, Math.PI / 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(-27, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(27, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     const pal = TEAM_PALETTE[p.team];
 
     ctx.save();

@@ -25,7 +25,8 @@ export type CardId =
   | 'mortar'
   | 'leviathan'
   | 'imp'
-  | 'crossbow';
+  | 'crossbow'
+  | 'log';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -194,7 +195,8 @@ export type ProjectileKind =
   | 'tower'
   | 'citadel'
   | 'pylon'
-  | 'orb';
+  | 'orb'
+  | 'log';
 
 export interface Projectile {
   id: number;
@@ -218,6 +220,10 @@ export interface Projectile {
   knockback: number;
   angle: number;
   trail: Array<{ x: number; y: number }>;
+  /** Units already damaged by a rolling log (one hit per unit). */
+  hitIds?: number[];
+  /** Towers already damaged by a rolling log. */
+  hitTowerIds?: string[];
 }
 
 export interface HasteZone {
