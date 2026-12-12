@@ -4,6 +4,8 @@ import { CardArt } from './components/CardArt';
 import { DeckModal } from './components/DeckModal';
 import { Avatar } from './components/Avatar';
 import { OnlineModal, type OnlineHandoff } from './components/OnlineModal';
+import { FriendsPanel } from './components/FriendsPanel';
+import { ShopPanel } from './components/ShopPanel';
 import { PlayerTray } from './components/PlayerTray';
 import { ARENAS, getArenaForTrophies, getArenaProgress } from './game/arenas';
 import { sound } from './game/audio';
@@ -79,6 +81,13 @@ const SoundIcon: React.FC<{ muted: boolean; className?: string }> = ({ muted, cl
     </svg>
   );
 
+const MENU_TABS = [
+  { id: 'battle', label: 'Бой', icon: '⚔️' },
+  { id: 'decks', label: 'Колоды', icon: '🃏' },
+  { id: 'friends', label: 'Друзья', icon: '👥' },
+  { id: 'shop', label: 'Магазин', icon: '🎁' },
+] as const;
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -116,6 +125,8 @@ export function App() {
   });
   const [flipP2, setFlipP2] = useState<boolean>(true);
   const [showDeck, setShowDeck] = useState<boolean>(false);
+  const [menuTab, setMenuTab] = useState<'battle' | 'decks' | 'friends' | 'shop'>('battle');
+  const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [showOnline, setShowOnline] = useState<boolean>(false);
   const [onlineSide, setOnlineSide] = useState<Team | null>(null);
@@ -561,6 +572,7 @@ export function App() {
     const engine = engineRef.current;
     if (!engine) return;
     accountRef.current = { api };
+    setAccount({ id: session.user.id, nick: session.user.nick, tag: session.user.tag });
     const cards = {} as ProfileState['cards'];
     for (const id of CARD_ORDER) {
       const wire = session.cards[id];
@@ -581,6 +593,44 @@ export function App() {
     if (mainDeck && mainDeck.cards.length === 8) engine.setTeamDeck('blue', mainDeck.cards);
     engine.emitHud(true);
   }, []);
+
+  const refreshSession = useCallback(async () => {
+    const api = accountRef.current?.api;
+    if (!api) return;
+    try {
+      const session = await api.me();
+      applyServerProfile(session, api);
+    } catch {
+      // token expired — the next online action will ask to sign in again
+    }
+  }, [applyServerProfile]);
+
+  const saveCardsToServer = useCallback(() => {
+    const engine = engineRef.current;
+    const api = accountRef.current?.api;
+    if (!engine || !api) return;
+    const cards: Record<string, { level: number; copies: number }> = {};
+    for (const id of CARD_ORDER) {
+      const entry = engine.profile.cards[id];
+      if (entry) cards[id] = { level: entry.level, copies: entry.copies };
+    }
+    void api.saveCards(cards).catch(() => undefined);
+  }, []);
+
+  // Friend invite links: /?friend=CODE adds the player automatically after sign-in
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('friend');
+    const api = accountRef.current?.api;
+    if (!code || !account || !api) return;
+    params.delete('friend');
+    const query = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : ''));
+    void api
+      .claimFriend(code.toUpperCase())
+      .then(() => refreshSession())
+      .catch(() => undefined);
+  }, [account, refreshSession]);
 
   const playCard = useCallback((team: Team, slot: number, x: number, y: number) => {
     const engine = engineRef.current;
@@ -1025,180 +1075,190 @@ export function App() {
         </div>
       )}
 
-      {/* MAIN MENU OVERLAY (floats cleanly over live attract-mode arena battle) */}
+      {/* MAIN MENU — bottom-tab screen */}
       {hud.phase === 'menu' && (
-        <div className="fixed inset-0 z-30 flex flex-col items-center justify-center p-3 sm:p-4 overflow-y-auto bg-[radial-gradient(circle_at_50%_46%,rgba(5,10,24,0.42)_0%,rgba(3,6,15,0.82)_100%)] backdrop-blur-[2px]">
-          <div className="my-auto w-full max-w-[360px] flex flex-col items-center text-center rounded-3xl border border-cyan-400/30 bg-[#071022]/86 backdrop-blur-md px-5 sm:px-6 py-5 sm:py-6 shadow-[0_24px_80px_rgba(0,0,0,0.78)]">
-            {/* Procedural Geometric Reactor Crest */}
-            <div className="animate-badge-float mb-2.5">
-              <svg viewBox="0 0 80 80" className="w-14 h-14 drop-shadow-[0_0_22px_rgba(56,189,248,0.65)]">
-                <defs>
-                  <linearGradient id="crestGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#fb7185" />
-                    <stop offset="50%" stopColor="#e879f9" />
-                    <stop offset="100%" stopColor="#22d3ee" />
-                  </linearGradient>
-                </defs>
-                <polygon
-                  points="40,5 70,22 70,58 40,75 10,58 10,22"
-                  fill="#0b152b"
-                  stroke="url(#crestGrad)"
-                  strokeWidth="3.2"
-                />
-                <polygon
-                  points="40,14 60,26 60,54 40,66 20,54 20,26"
-                  fill="none"
-                  stroke="rgba(226,232,240,0.22)"
-                  strokeWidth="1.4"
-                />
-                <polygon points="40,18 54,40 40,62 26,40" fill="url(#crestGrad)" />
-                <polygon points="40,25 47,40 40,54 33,40" fill="#ffffff" fillOpacity="0.72" />
-              </svg>
-            </div>
+        <div className="fixed inset-0 z-30 flex flex-col bg-[radial-gradient(circle_at_50%_38%,rgba(5,10,24,0.32)_0%,rgba(3,6,15,0.9)_100%)] backdrop-blur-[2px]">
+          <div className="flex-1 overflow-y-auto px-3 pt-3 pb-24 sm:px-4">
+            <div className="mx-auto w-full max-w-[430px]">
+              {menuTab === 'battle' && (
+                <div className="flex flex-col rounded-3xl border border-cyan-400/30 bg-[#071022]/90 backdrop-blur-md px-4 sm:px-5 py-5 shadow-[0_24px_80px_rgba(0,0,0,0.78)]">
+                  <div className="flex items-center gap-3">
+                    <svg viewBox="0 0 80 80" className="w-12 h-12 shrink-0 drop-shadow-[0_0_18px_rgba(56,189,248,0.6)]">
+                      <defs>
+                        <linearGradient id="crestGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#fb7185" />
+                          <stop offset="50%" stopColor="#e879f9" />
+                          <stop offset="100%" stopColor="#22d3ee" />
+                        </linearGradient>
+                      </defs>
+                      <polygon points="40,5 70,22 70,58 40,75 10,58 10,22" fill="#0b152b" stroke="url(#crestGrad2)" strokeWidth="3.2" />
+                      <polygon points="40,18 54,40 40,62 26,40" fill="url(#crestGrad2)" />
+                      <polygon points="40,25 47,40 40,54 33,40" fill="#ffffff" fillOpacity="0.72" />
+                    </svg>
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-black uppercase tracking-[0.24em] text-cyan-300/90">
+                        Кибер-Фэнтези Арена
+                      </div>
+                      <h1 className="text-2xl font-black tracking-tight text-white leading-none">
+                        РЕАКТОРНАЯ <span className="bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">АРЕНА</span>
+                      </h1>
+                    </div>
+                  </div>
 
-            <div className="text-[10px] font-black uppercase tracking-[0.28em] text-cyan-300/90 mb-1">
-              Кибер-Фэнтези Арена
-            </div>
-            <h1 className="text-3xl font-black tracking-tight text-white leading-[1.06] drop-shadow-[0_2px_18px_rgba(34,211,238,0.35)]">
-              РЕАКТОРНАЯ
-              <span className="block bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">
-                АРЕНА
-              </span>
-            </h1>
+                  <button
+                    type="button"
+                    onClick={() => setShowArenas(true)}
+                    className="mt-3.5 w-full rounded-2xl border border-amber-300/35 bg-slate-950/80 hover:bg-slate-900/90 hover:border-amber-300/65 px-3 py-2 text-left transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: hud.arena.accent }}>
+                            Арена {hud.arena.roman}
+                            {hud.masterTier > 0 ? ` · M${hud.masterTier}` : ''}
+                          </span>
+                          {claimableMilestones.length > 0 && (
+                            <span className="px-1.5 py-[1px] rounded bg-emerald-400 text-slate-950 text-[8px] font-black uppercase">
+                              Капсула!
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-extrabold text-slate-100 truncate">{hud.arena.name}</div>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/16 border border-amber-300/45 text-amber-200 text-xs font-black tabular-nums">
+                        <span>🏆</span>
+                        <span>{hud.profile.trophies}</span>
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <div className="flex-1 h-1.5 rounded-full bg-slate-900 border border-slate-700/80 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-100 transition-[width] duration-300"
+                          style={{ width: `${arenaProgress.pct}%` }}
+                        />
+                      </div>
+                      <span className="text-[9.5px] font-bold text-slate-400 tabular-nums shrink-0">{arenaProgress.label}</span>
+                    </div>
+                  </button>
 
-            {/* Clickable Trophy & Current Arena progress strip (changes arena every 150 trophies) */}
-            <button
-              type="button"
-              onClick={() => setShowArenas(true)}
-              className="mt-3.5 w-full rounded-2xl border border-amber-300/35 bg-slate-950/80 hover:bg-slate-900/90 hover:border-amber-300/65 px-3 py-2 text-left transition-all cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="text-[10px] font-black uppercase tracking-wider"
-                      style={{ color: hud.arena.accent }}
+                  {account ? (
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-950/20 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-emerald-100 truncate">
+                          {account.nick} <span className="text-emerald-300/70">#{account.tag}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400">Аккаунт синхронизирован · прогресс сохраняется</div>
+                      </div>
+                      <span className="text-[10px] font-black uppercase text-emerald-300">онлайн</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowOnline(true)}
+                      className="mt-3 w-full rounded-xl border border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-bold text-cyan-100 cursor-pointer"
                     >
-                      Арена {hud.arena.roman}
-                      {hud.masterTier > 0 ? ` · M${hud.masterTier}` : ''}
-                    </span>
-                    {claimableMilestones.length > 0 && (
-                      <span className="px-1.5 py-[1px] rounded bg-emerald-400 text-slate-950 text-[8px] font-black uppercase">
-                        Капсула!
-                      </span>
-                    )}
+                      Для игры нужен аккаунт — войти или зарегистрироваться
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowOnline(true)}
+                    className="mt-3 w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xl tracking-wide uppercase shadow-[0_8px_30px_rgba(34,211,238,0.45)] transition-all cursor-pointer"
+                  >
+                    В бой
+                  </button>
+                  <p className="mt-1.5 text-center text-[10px] font-semibold text-slate-400">
+                    Найдём живого игрока в сети, иначе — бой против ИИ
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => startMatch('local2p')}
+                    className="mt-2.5 w-full py-2.5 rounded-2xl border border-rose-400/45 bg-gradient-to-r from-rose-500/18 via-fuchsia-500/12 to-cyan-500/18 hover:from-rose-500/28 hover:to-cyan-500/28 active:scale-[0.98] text-slate-100 font-extrabold text-sm cursor-pointer"
+                  >
+                    2 игрока · один экран
+                  </button>
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowArenas(true)}
+                      className="flex-1 py-2 rounded-xl border border-slate-700/80 bg-slate-900/75 hover:bg-slate-800 text-xs font-bold text-slate-200 cursor-pointer"
+                    >
+                      Арены {claimableMilestones.length > 0 ? `· ${claimableMilestones.length}` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.toggleMute()}
+                      className="w-10 py-2 rounded-xl border border-slate-700/80 bg-slate-900/75 hover:bg-slate-800 text-slate-200 flex items-center justify-center cursor-pointer"
+                      aria-label="Звук"
+                    >
+                      <SoundIcon muted={hud.muted} className="w-4 h-4" />
+                    </button>
                   </div>
-                  <div className="text-xs font-extrabold text-slate-100 truncate">
-                    {hud.arena.name}
-                  </div>
                 </div>
-                <div className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/16 border border-amber-300/45 text-amber-200 text-xs font-black tabular-nums">
-                  <span>🏆</span>
-                  <span>{hud.profile.trophies}</span>
-                </div>
-              </div>
-              <div className="mt-1.5 flex items-center gap-2">
-                <div className="flex-1 h-1.5 rounded-full bg-slate-900 border border-slate-700/80 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-100 transition-[width] duration-300"
-                    style={{ width: `${arenaProgress.pct}%` }}
-                  />
-                </div>
-                <span className="text-[9.5px] font-bold text-slate-400 tabular-nums shrink-0">
-                  {arenaProgress.label}
-                </span>
-              </div>
-            </button>
+              )}
 
-            {/* Bot skill is rolled by the game, not chosen by the player */}
-            <div className="mt-3.5 w-full rounded-xl border border-slate-700/60 bg-slate-950/70 px-3 py-1.5 text-[10px] font-semibold text-slate-400">
-              Соперник и его сложность определяются автоматически
-            </div>
+              {menuTab === 'decks' && (
+                <DeckModal
+                  embedded
+                  decks={hud.decks}
+                  profile={hud.profile}
+                  onSaveDeck={(team, deck) => {
+                    engineRef.current?.setTeamDeck(team, deck);
+                    if (team === 'blue' && accountRef.current) {
+                      void accountRef.current.api.saveDeck(0, 'Основная', deck).catch(() => undefined);
+                    }
+                  }}
+                  onUpgradeCard={(cardId) => {
+                    const ok = engineRef.current?.upgradeCard(cardId) ?? false;
+                    if (ok) saveCardsToServer();
+                    return ok;
+                  }}
+                  onClose={() => setMenuTab('battle')}
+                />
+              )}
 
-            {/* Primary CTA: Play vs Bot */}
-            <button
-              type="button"
-              onClick={() => startMatch('bot')}
-              className="mt-3 w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-lg tracking-wide uppercase shadow-[0_8px_30px_rgba(34,211,238,0.45)] transition-all cursor-pointer"
-            >
-              В бой
-            </button>
+              {menuTab === 'friends' && (
+                <FriendsPanel
+                  api={accountRef.current?.api ?? null}
+                  onRequireAuth={() => setShowOnline(true)}
+                  onSessionRefresh={() => void refreshSession()}
+                />
+              )}
 
-            {/* Secondary CTA: 2 Players on one device opposite sides */}
-            <button
-              type="button"
-              onClick={() => startMatch('local2p')}
-              className="mt-2.5 w-full py-3 rounded-2xl border border-rose-400/45 bg-gradient-to-r from-rose-500/18 via-fuchsia-500/12 to-cyan-500/18 hover:from-rose-500/28 hover:to-cyan-500/28 active:scale-[0.98] text-slate-100 font-extrabold text-sm tracking-wide transition-all cursor-pointer"
-            >
-              2 игрока · один экран
-              <span className="block text-[10px] font-semibold text-slate-300/80 tracking-normal mt-0.5">
-                По разные стороны · multi-touch / клавиатура
-              </span>
-            </button>
-
-            {/* Online: account, matchmaking, friends */}
-            <button
-              type="button"
-              onClick={() => setShowOnline(true)}
-              className="mt-2.5 w-full py-3 rounded-2xl border border-fuchsia-400/45 bg-gradient-to-r from-fuchsia-500/18 via-violet-500/14 to-cyan-500/18 hover:from-fuchsia-500/28 hover:to-cyan-500/28 active:scale-[0.98] text-slate-100 font-extrabold text-sm tracking-wide transition-all cursor-pointer"
-            >
-              Онлайн
-              <span className="block text-[10px] font-semibold text-slate-300/80 tracking-normal mt-0.5">
-                Аккаунт, друзья и живой соперник
-              </span>
-            </button>
-
-            {/* Secondary deck upgrades, arenas roadmap & sound toolbar */}
-            <div className="mt-3.5 w-full flex items-center justify-between gap-2 pt-3 border-t border-slate-800/90">
-              <button
-                type="button"
-                onClick={() => setShowDeck(true)}
-                className={`relative flex-1 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
-                  upgradableCount > 0
-                    ? 'border-emerald-400/70 bg-emerald-950/35 hover:bg-emerald-950/55 text-emerald-100'
-                    : 'border-cyan-500/40 bg-slate-900/80 hover:bg-slate-800 text-cyan-100'
-                }`}
-              >
-                <span>Колода</span>
-                {upgradableCount > 0 ? (
-                  <span className="px-1.5 py-[1px] rounded bg-emerald-400 text-slate-950 text-[9px] font-black tabular-nums">
-                    ↑{upgradableCount}
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-bold text-slate-400 tabular-nums">
-                  {hud.decks.blue.length}/{Object.keys(CARDS).length}
-                </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowArenas(true)}
-                className={`relative flex-1 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1 ${
-                  claimableMilestones.length > 0
-                    ? 'border-amber-300/75 bg-amber-950/35 hover:bg-amber-950/55 text-amber-100'
-                    : 'border-slate-700/80 bg-slate-900/75 hover:bg-slate-800 text-slate-200'
-                }`}
-              >
-                <span>Арены</span>
-                {claimableMilestones.length > 0 ? (
-                  <span className="px-1.5 py-[1px] rounded bg-amber-300 text-slate-950 text-[9px] font-black tabular-nums">
-                    {claimableMilestones.length}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-amber-300/90">🏆</span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => engineRef.current?.toggleMute()}
-                className="w-10 py-2 rounded-xl border border-slate-700/80 bg-slate-900/75 hover:bg-slate-800 text-slate-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                title={hud.muted ? 'Включить звук' : 'Выключить звук'}
-                aria-label="Звук"
-              >
-                <SoundIcon muted={hud.muted} className="w-4 h-4" />
-              </button>
+              {menuTab === 'shop' && (
+                <ShopPanel
+                  api={accountRef.current?.api ?? null}
+                  onRequireAuth={() => setShowOnline(true)}
+                  onSessionRefresh={() => void refreshSession()}
+                />
+              )}
             </div>
           </div>
+
+          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#060d1d]/97 backdrop-blur-md">
+            <div className="mx-auto grid max-w-[430px] grid-cols-4">
+              {MENU_TABS.map((tab) => {
+                const active = menuTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setMenuTab(tab.id)}
+                    className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer ${
+                      active ? 'text-cyan-300' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    <span className="text-lg leading-none">{tab.icon}</span>
+                    {tab.label}
+                    <span className={`h-0.5 w-6 rounded-full ${active ? 'bg-cyan-400' : 'bg-transparent'}`} />
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
         </div>
       )}
 
@@ -1507,7 +1567,11 @@ export function App() {
               });
             }
           }}
-          onUpgradeCard={(cardId) => engineRef.current?.upgradeCard(cardId) ?? false}
+          onUpgradeCard={(cardId) => {
+            const ok = engineRef.current?.upgradeCard(cardId) ?? false;
+            if (ok) saveCardsToServer();
+            return ok;
+          }}
           onClose={() => setShowDeck(false)}
         />
       )}

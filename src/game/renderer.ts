@@ -1476,6 +1476,20 @@ export class ArenaRenderer {
       }
     }
 
+    // Attack range for ranged troops (buildings already draw it as areaR)
+    const attackRange = def.role !== 'spell' && def.role !== 'building' ? (def.range ?? 0) : 0;
+    if (attackRange >= 70) {
+      ctx.save();
+      ctx.strokeStyle = pv.valid ? 'rgba(56, 189, 248, 0.55)' : 'rgba(248, 113, 113, 0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([3, 6]);
+      ctx.lineDashOffset = -t * 18;
+      ctx.beginPath();
+      ctx.arc(gx, gy, attackRange, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const pulse = 1 + Math.sin(t * 7) * 0.08;
     const baseAngle = pv.team === 'blue' ? -Math.PI / 2 : Math.PI / 2;
 
@@ -3215,7 +3229,8 @@ export class ArenaRenderer {
       ctx.stroke();
 
       ctx.save();
-      ctx.rotate(-1.05);
+      // Combat code writes the direction to the current target into u.angle
+      ctx.rotate(angle);
       ctx.translate(-recoil, 0);
       drawRoundedRect(ctx, 0, -4.8, r * 2.1, 9.6, 4);
       ctx.fillStyle = '#1e293b';
@@ -3883,22 +3898,24 @@ export class ArenaRenderer {
     ctx.fillStyle = chilled ? '#7dd3fc' : pal.hpFill;
     ctx.fillRect(x, y, w * ratio, h);
 
-    // Sleek compact level chip for upgraded non-swarm units
-    if (u.level > 1 && u.cardId !== 'swarm') {
-      const sz = 11.5;
-      const lx = x - sz - 1;
-      const ly = y + h / 2 - sz / 2;
-      ctx.fillStyle = 'rgba(10, 16, 30, 0.94)';
-      drawRoundedRect(ctx, lx, ly, sz, sz, 3);
+    // Level badge above every unit: a tiny readable number over the HP bar
+    if (u.cardId !== 'swarm') {
+      const label = `${u.level}`;
+      ctx.font = '900 8px "Segoe UI", system-ui, sans-serif';
+      const tw = Math.max(12, ctx.measureText(label).width + 6);
+      const th = 10;
+      const lx = u.x - tw / 2;
+      const ly = y - th - 2.5;
+      ctx.fillStyle = 'rgba(8, 13, 26, 0.94)';
+      drawRoundedRect(ctx, lx, ly, tw, th, 3);
       ctx.fill();
-      ctx.strokeStyle = u.level >= 5 ? '#f0abfc' : '#fbbf24';
-      ctx.lineWidth = 0.95;
+      ctx.strokeStyle = u.level >= 5 ? '#f0abfc' : u.level >= 3 ? '#fbbf24' : 'rgba(148, 163, 184, 0.9)';
+      ctx.lineWidth = 0.9;
       ctx.stroke();
-      ctx.font = '900 7.5px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fef9c3';
-      ctx.fillText(`${u.level}`, lx + sz / 2, ly + sz / 2 + 0.4);
+      ctx.fillStyle = u.level >= 3 ? '#fef9c3' : '#e2e8f0';
+      ctx.fillText(label, u.x, ly + th / 2 + 0.3);
     }
 
     // Subtle secondary spawn progress line directly beneath Drone Factory HP bar

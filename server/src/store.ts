@@ -35,6 +35,11 @@ export interface DataStore {
   setMainDeck(userId: number, slot: number): Promise<DeckRecord | null>;
   getMainDeck(userId: number): Promise<DeckRecord | null>;
 
+  findUserByTag(tag: string): Promise<UserRecord | null>;
+  addFriendByCode(userId: number, targetId: number, now: number): Promise<'added' | 'already' | 'self'>;
+  getShopClaim(userId: number, day: string): Promise<CardId[] | null>;
+  saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void>;
+
   listFriends(userId: number): Promise<FriendEntry[]>;
   findFriendship(a: number, b: number): Promise<{ id: number; status: string; requesterId: number } | null>;
   requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }>;
@@ -170,6 +175,22 @@ export class SqliteStore implements DataStore {
   }
   public async getMainDeck(userId: number): Promise<DeckRecord | null> {
     return this.repo.getMainDeck(userId);
+  }
+  public async findUserByTag(tag: string): Promise<UserRecord | null> {
+    return this.repo.findUserByTag(tag);
+  }
+  public async addFriendByCode(
+    userId: number,
+    targetId: number,
+    now: number
+  ): Promise<'added' | 'already' | 'self'> {
+    return this.repo.addFriendByCode(userId, targetId, now);
+  }
+  public async getShopClaim(userId: number, day: string): Promise<CardId[] | null> {
+    return this.repo.getShopClaim(userId, day);
+  }
+  public async saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void> {
+    this.repo.saveShopClaim(userId, day, cards, now);
   }
   public async listFriends(userId: number): Promise<FriendEntry[]> {
     return this.repo.listFriends(userId);

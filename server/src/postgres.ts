@@ -86,6 +86,13 @@ const STATEMENTS = [
     expires_at BIGINT NOT NULL,
     created_at BIGINT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS shop_claims (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    cards TEXT NOT NULL,
+    claimed_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, day)
+  )`,
   'CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at)',
   'CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at)',
   'CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status)',
@@ -250,6 +257,15 @@ export class PostgresStore implements DataStore {
     );
     const row = result.rows[0] as Row | undefined;
     return row ? { ...this.toUser(row), pass_hash: String(row.pass_hash) } : null;
+  }
+
+  public async findUserByTag(tag: string): Promise<UserRecord | null> {
+    const result = await this.pool.query(
+      'SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE UPPER(tag) = UPPER($1)',
+      [tag]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return row ? this.toUser(row) : null;
   }
 
   public async findUserById(id: number): Promise<UserRecord | null> {
@@ -504,6 +520,49 @@ export class PostgresStore implements DataStore {
     );
     const row = result.rows[0] as Row | undefined;
     return row ? { id: Number(row.id), status: String(row.status), requesterId: Number(row.requester_id) } : null;
+  }
+
+  public async addFriendByCode(
+    userId: number,
+    targetId: number,
+    now: number
+  ): Promise<'added' | 'already' | 'self'> {
+    if (userId === targetId) return 'self';
+    const existing = await this.findFriendship(userId, targetId);
+    if (existing) {
+      if (existing.status === 'accepted') return 'already';
+      await this.pool.query("UPDATE friendships SET status = 'accepted', updated_at = $1 WHERE id = $2", [
+        now,
+        existing.id,
+      ]);
+      return 'added';
+    }
+    await this.pool.query(
+      "INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at) VALUES ($1, $2, 'accepted', $3, $4)",
+      [userId, targetId, now, now]
+    );
+    return 'added';
+  }
+
+  public async getShopClaim(userId: number, day: string): Promise<CardId[] | null> {
+    const result = await this.pool.query('SELECT cards FROM shop_claims WHERE user_id = $1 AND day = $2', [
+      userId,
+      day,
+    ]);
+    const row = result.rows[0] as Row | undefined;
+    if (!row) return null;
+    try {
+      return JSON.parse(String(row.cards)) as CardId[];
+    } catch {
+      return [];
+    }
+  }
+
+  public async saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO shop_claims (user_id, day, cards, claimed_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+      [userId, day, JSON.stringify(cards), now]
+    );
   }
 
   public async requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }> {

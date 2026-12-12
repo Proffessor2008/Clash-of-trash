@@ -43,8 +43,8 @@ import {
   claimArenaMilestone,
   cloneProfile,
   getBotLevelForTrophies,
-  getDeckTowerLevel,
   getProfileCardLevels,
+  getTowerLevelForTrophies,
   getScaledCardStats,
   getScaledTowerStats,
   getUniformCardLevels,
@@ -426,8 +426,8 @@ export class GameEngine {
         redDeck,
         getProfileCardLevels(this.profile),
         getUniformCardLevels(botLvl),
-        getDeckTowerLevel(blueDeck, this.profile),
-        botLvl
+        getTowerLevelForTrophies(this.profile.trophies),
+        getTowerLevelForTrophies(this.profile.trophies)
       );
     } else {
       // Friendly local 2P duel uses fair equalized Level 1 stats
@@ -1746,15 +1746,21 @@ export class GameEngine {
         const radius = def.healRadius ?? 92;
         u.attackCooldown = Math.max(0, u.attackCooldown - dt * atkRate);
         let wounded = null;
-        let worstRatio = 0.995;
+        let bestMissing = 0;
         for (const ally of this.units) {
             if (ally.team !== u.team || ally === u || ally.hp <= 0 || ally.isBuilding)
                 continue;
+            // Repair drones never patch each other up
+            if (ally.cardId === 'medic')
+                continue;
             if (Math.hypot(ally.x - u.x, ally.y - u.y) > radius + ally.radius)
                 continue;
-            const ratio = ally.hp / ally.maxHp;
-            if (ratio < worstRatio) {
-                worstRatio = ratio;
+            // Heal the ally that is missing the most absolute HP, not the lowest ratio
+            const missing = ally.maxHp - ally.hp;
+            if (missing <= 0.5)
+                continue;
+            if (missing > bestMissing) {
+                bestMissing = missing;
                 wounded = ally;
             }
         }

@@ -162,8 +162,33 @@ export class ArenaApi {
     return this.request('POST', `/api/decks/${slot}/main`, {});
   }
 
+  public saveCards(cards: Record<string, { level: number; copies: number }>): Promise<{ ok: boolean }> {
+    return this.request('PUT', '/api/cards', { cards });
+  }
+
   public friends(): Promise<FriendsWire> {
     return this.request('GET', '/api/friends');
+  }
+
+  public friendCode(): Promise<{ code: string }> {
+    return this.request('GET', '/api/friends/code');
+  }
+
+  public claimFriend(code: string): Promise<{ status: 'added' | 'already'; friend: UserWire }> {
+    return this.request('POST', '/api/friends/claim', { code });
+  }
+
+  public shop(): Promise<{ day: string; cards: CardId[]; claimed: boolean; resetAt: number }> {
+    return this.request('GET', '/api/shop');
+  }
+
+  public claimShop(): Promise<{
+    cards: CardId[];
+    profile: ProfileWire;
+    cardProgress: Record<string, { level: number; copies: number }>;
+    resetAt: number;
+  }> {
+    return this.request('POST', '/api/shop/claim', {});
   }
 
   public requestFriend(userId: number): Promise<{ friendshipId: number; autoAccepted: boolean }> {

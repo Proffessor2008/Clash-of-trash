@@ -3,7 +3,9 @@ import type { FriendEntry, DeckRecord } from './db';
 import type { DataStore as Repo } from './store';
 import type { ServerConfig } from './config';
 import { HttpError, json, type Router } from './http';
-import { settleBotMatch } from './rewards';
+import { settleBotMatch, loadProfileState, persistProfileState } from './rewards';
+import { dailyOffer, moscowDay, nextMoscowMidnight } from './daily';
+import { MAX_CARD_LEVEL } from '../../src/game/progression';
 import {
   normalizeCosmetics,
   normalizeDeck,
@@ -239,6 +241,107 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       const ok = await repo.deleteFriendship(Number(params.id), userId!);
       if (!ok) throw new HttpError(404, 'friend_not_found', 'Друг не найден');
       json(res, 200, { ok: true });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'GET',
+    '/api/friends/code',
+    async ({ res, userId }) => {
+      const me = await publicUser(repo, userId!);
+      if (!me) throw new HttpError(404, 'user_not_found', 'Игрок не найден');
+      json(res, 200, { code: me.tag });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/friends/claim',
+    async ({ res, body, userId }) => {
+      const input = (body ?? {}) as Record<string, unknown>;
+      const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) {
+        throw new HttpError(400, 'invalid_code', 'Код дружбы: 4–12 символов (буквы и цифры)');
+      }
+      const target = await repo.findUserByTag(code);
+      if (!target) throw new HttpError(404, 'code_not_found', 'Игрок с таким кодом не найден');
+      const result = await repo.addFriendByCode(userId!, target.id, config.now());
+      if (result === 'self') throw new HttpError(400, 'self_request', 'Это ваш собственный код');
+      if (result === 'added') {
+        notifier.notifyUser(target.id, { t: 'friends.accepted', user: await publicUser(repo, userId!) });
+        notifier.notifyUser(userId!, { t: 'friends.accepted', user: await publicUser(repo, target.id) });
+      }
+      json(res, 200, { status: result, friend: await publicUser(repo, target.id) });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'PUT',
+    '/api/cards',
+    async ({ res, body, userId }) => {
+      const input = (body ?? {}) as Record<string, unknown>;
+      const raw = input.cards;
+      if (!raw || typeof raw !== 'object') throw new HttpError(400, 'invalid_cards', 'Нет данных карт');
+      const clean: Record<string, { level: number; copies: number }> = {};
+      for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+        const entry = value as { level?: unknown; copies?: unknown };
+        const level = Number(entry?.level);
+        const copies = Number(entry?.copies);
+        if (!Number.isFinite(level) || !Number.isFinite(copies)) continue;
+        clean[id] = {
+          level: Math.max(1, Math.min(MAX_CARD_LEVEL, Math.round(level))),
+          copies: Math.max(0, Math.min(1_000_000, Math.round(copies))),
+        };
+      }
+      await repo.saveCardProgress(userId!, clean);
+      json(res, 200, { ok: true });
+    },
+    { auth: true }
+  );
+
+  // -------------------------------------------------------------- shop
+
+  router.add(
+    'GET',
+    '/api/shop',
+    async ({ res, userId }) => {
+      const day = moscowDay(config.now());
+      const claim = await repo.getShopClaim(userId!, day);
+      json(res, 200, {
+        day,
+        cards: dailyOffer(userId!, day),
+        claimed: Boolean(claim),
+        resetAt: nextMoscowMidnight(config.now()),
+      });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/shop/claim',
+    async ({ res, userId }) => {
+      const day = moscowDay(config.now());
+      const cards = dailyOffer(userId!, day);
+      if (await repo.getShopClaim(userId!, day)) {
+        throw new HttpError(409, 'already_claimed', 'Сегодняшние карты уже получены');
+      }
+      const profile = await loadProfileState(repo, userId!);
+      for (const id of cards) {
+        const entry = profile.cards[id];
+        if (entry) entry.copies += 2;
+      }
+      await persistProfileState(repo, userId!, profile);
+      await repo.saveShopClaim(userId!, day, cards, config.now());
+      json(res, 200, {
+        cards,
+        profile: await repo.getProfile(userId!),
+        cardProgress: await repo.getCardProgress(userId!),
+        resetAt: nextMoscowMidnight(config.now()),
+      });
     },
     { auth: true }
   );

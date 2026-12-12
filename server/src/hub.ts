@@ -8,7 +8,7 @@ import { Matchmaker } from './matchmaking';
 import type { PresenceStatus, PublicUser, RealtimeNotifier } from './api';
 import { Battle, type BattleResult } from './battle';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
-import { getDeckTowerLevel, getProfileCardLevels, settleRankedMatch } from '../../src/game/progression';
+import { getProfileCardLevels, getTowerLevelForTrophies, settleRankedMatch } from '../../src/game/progression';
 import { loadProfileState, persistProfileState } from './rewards';
 import type { CardId, ProfileState } from '../../src/game/types';
 
@@ -355,7 +355,7 @@ export class Hub implements RealtimeNotifier {
           team: entry.side,
           deck,
           levels: getProfileCardLevels(profile),
-          towerLevel: getDeckTowerLevel(deck, profile),
+          towerLevel: getTowerLevelForTrophies(profile.trophies),
         };
       })
     );

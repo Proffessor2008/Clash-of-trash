@@ -213,6 +213,13 @@ export function getProfileCardLevels(profile: ProfileState): Record<CardId, numb
   return map;
 }
 
+/** Tower level grows by one for every arena (and master tier). */
+export function getTowerLevelForTrophies(trophies: number): number {
+  const arena = getArenaForTrophies(trophies);
+  const master = getMasterTier(trophies);
+  return Math.max(1, Math.min(MAX_CARD_LEVEL, arena.index + 1 + master));
+}
+
 export function getDeckTowerLevel(deck: CardId[], profile: ProfileState): number {
   if (deck.length === 0) return 1;
   const sum = deck.reduce((acc, id) => acc + (profile.cards[id]?.level ?? 1), 0);

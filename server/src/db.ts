@@ -144,6 +144,13 @@ CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status);
 CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status);
+CREATE TABLE IF NOT EXISTS shop_claims (
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  cards TEXT NOT NULL,
+  claimed_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
 `;
 
 type Row = Record<string, unknown>;
@@ -199,6 +206,13 @@ export class Repo {
       .prepare('SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at FROM users WHERE email = ?')
       .get(email) as Row | undefined;
     return row ? this.toUserWithSecret(row) : null;
+  }
+
+  public findUserByTag(tag: string): UserRecord | null {
+    const row = this.db
+      .prepare('SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE UPPER(tag) = UPPER(?)')
+      .get(tag) as Row | undefined;
+    return row ? this.toUser(row) : null;
   }
 
   public findUserById(id: number): UserRecord | null {
@@ -441,6 +455,44 @@ export class Repo {
       )
       .get(a, b, b, a) as Row | undefined;
     return row ? { id: Number(row.id), status: String(row.status), requesterId: Number(row.requester_id) } : null;
+  }
+
+  public addFriendByCode(userId: number, targetId: number, now: number): 'added' | 'already' | 'self' {
+    if (userId === targetId) return 'self';
+    const existing = this.findFriendship(userId, targetId);
+    if (existing) {
+      if (existing.status === 'accepted') return 'already';
+      this.db
+        .prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?")
+        .run(now, existing.id);
+      return 'added';
+    }
+    this.db
+      .prepare(
+        "INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at) VALUES (?, ?, 'accepted', ?, ?)"
+      )
+      .run(userId, targetId, now, now);
+    return 'added';
+  }
+
+  public getShopClaim(userId: number, day: string): CardId[] | null {
+    const row = this.db
+      .prepare('SELECT cards FROM shop_claims WHERE user_id = ? AND day = ?')
+      .get(userId, day) as Row | undefined;
+    if (!row) return null;
+    try {
+      return JSON.parse(String(row.cards)) as CardId[];
+    } catch {
+      return [];
+    }
+  }
+
+  public saveShopClaim(userId: number, day: string, cards: CardId[], now: number): void {
+    this.db
+      .prepare(
+        'INSERT INTO shop_claims (user_id, day, cards, claimed_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, day) DO NOTHING'
+      )
+      .run(userId, day, JSON.stringify(cards), now);
   }
 
   public requestFriendship(from: number, to: number, now: number): { id: number; autoAccepted: boolean } {
