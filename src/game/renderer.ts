@@ -1,3 +1,4 @@
+import { QUALITY_PRESETS, type GraphicsQuality } from './quality';
 import {
   ARENA_H,
   ARENA_W,
@@ -217,6 +218,11 @@ function drawTileGlyph(
 }
 
 export class ArenaRenderer {
+  public quality: GraphicsQuality = 'high';
+
+  public setQuality(quality: GraphicsQuality): void {
+    this.quality = quality;
+  }
   private bgCache: HTMLCanvasElement | null = null;
   private cachedArenaId: ArenaId | null = null;
   private hatchPattern: CanvasPattern | null = null;
@@ -641,6 +647,7 @@ export class ArenaRenderer {
     flipBannerFor2P = false
   ): void {
     const arena = engine.currentArena;
+    const preset = QUALITY_PRESETS[this.quality];
     this.ensureCache(ctx, arena);
     const t = engine.worldTime;
 
@@ -679,8 +686,10 @@ export class ArenaRenderer {
     this.drawBridge(ctx, arena, BRIDGE_RIGHT_X, t, engine.doubleEnergy);
 
     // 5. Floor decals (scorch craters, frost patches, golem cracks, tower ruins)
-    for (const d of engine.decals) {
-      this.drawDecal(ctx, d, t);
+    if (preset.decals) {
+      for (const d of engine.decals) {
+        this.drawDecal(ctx, d, t);
+      }
     }
 
     // 6. Active Haste spell zones
@@ -734,11 +743,15 @@ export class ArenaRenderer {
     }
 
     // 14. Electric beams, railgun hyper-beams & muzzle flashes
-    for (const b of engine.beams) {
-      this.drawBeam(ctx, b);
+    if (preset.beams) {
+      for (const b of engine.beams) {
+        this.drawBeam(ctx, b);
+      }
     }
-    for (const f of engine.muzzleFlashes) {
-      this.drawMuzzleFlash(ctx, f);
+    if (preset.muzzle) {
+      for (const f of engine.muzzleFlashes) {
+        this.drawMuzzleFlash(ctx, f);
+      }
     }
 
     // 15. Projectiles
@@ -747,7 +760,10 @@ export class ArenaRenderer {
     }
 
     // 16. Particles (normal smoke + additive radiant plasma/ice/sparks)
+    let drawnParticles = 0;
     for (const pt of engine.particles) {
+      if (drawnParticles >= preset.particleCap) break;
+      drawnParticles += 1;
       this.drawParticle(ctx, pt);
     }
 
@@ -3693,7 +3709,7 @@ export class ArenaRenderer {
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    if (p.trail.length > 1) {
+    if (QUALITY_PRESETS[this.quality].trails && p.trail.length > 1) {
       for (let i = 1; i < p.trail.length; i++) {
         const f = i / p.trail.length;
         ctx.strokeStyle =

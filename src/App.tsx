@@ -4,6 +4,7 @@ import { CardArt } from './components/CardArt';
 import { DeckModal } from './components/DeckModal';
 import { Avatar } from './components/Avatar';
 import { PlayFlow } from './components/PlayFlow';
+import { loadQuality, saveQuality, type GraphicsQuality } from './game/quality';
 import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { ShopPanel } from './components/ShopPanel';
@@ -134,6 +135,7 @@ export function App() {
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [playFlow, setPlayFlow] = useState<'battle' | 'login' | null>(null);
   const [inviteTarget, setInviteTarget] = useState<number | null>(null);
+  const [quality, setQuality] = useState<GraphicsQuality>(() => loadQuality());
   const [deckSlots, setDeckSlots] = useState<DeckWire[]>([]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
@@ -611,6 +613,12 @@ export function App() {
     if (mainDeck) setActiveSlot(mainDeck.slot);
     engine.emitHud(true);
   }, []);
+
+  useEffect(() => {
+    rendererRef.current?.setQuality(quality);
+    if (engineRef.current) engineRef.current.quality = quality;
+    saveQuality(quality);
+  }, [quality]);
 
   const refreshSession = useCallback(async () => {
     const api = accountRef.current?.api;
@@ -1312,6 +1320,8 @@ export function App() {
                   account={account}
                   profile={hud.profile}
                   deck={hud.decks.blue}
+                  quality={quality}
+                  onQualityChange={setQuality}
                   onRequireAuth={() => setPlayFlow('login')}
                   onLogout={() => {
                     clearStoredSession();

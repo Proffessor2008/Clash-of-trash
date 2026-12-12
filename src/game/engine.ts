@@ -1,4 +1,5 @@
 import { decideAiMove } from './ai';
+import { loadQuality, QUALITY_PRESETS, type GraphicsQuality } from './quality';
 import { getArenaForTrophies, getMasterTier, getNextArena } from './arenas';
 import { sound } from './audio';
 import {
@@ -250,6 +251,8 @@ export class GameEngine {
   private audio: typeof sound | null = sound;
   /** Offline bot matches award progress locally; server-matched ones are settled by the server. */
   private localRewards = true;
+  /** Graphics quality affects how many effects the engine spawns. */
+  public quality: GraphicsQuality = loadQuality();
 
   constructor(
     onHudUpdate: (snap: HudSnapshot) => void,
@@ -1150,6 +1153,8 @@ export class GameEngine {
     shape: Particle['shape'] = 'shard',
     additive = false
   ): void {
+    const preset = QUALITY_PRESETS[this.quality];
+    count = Math.max(1, Math.round(count * preset.particleFactor));
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = speedMin + Math.random() * (speedMax - speedMin);
@@ -2993,6 +2998,10 @@ export class GameEngine {
             p.vx *= damp;
             p.vy *= damp;
             p.rotation += p.vRot * dt;
+        }
+        const cap = QUALITY_PRESETS[this.quality].particleCap;
+        if (this.particles.length > cap) {
+            this.particles.splice(0, this.particles.length - cap);
         }
     }
 

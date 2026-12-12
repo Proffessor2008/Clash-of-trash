@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { CARDS, CARD_ORDER } from '../game/constants';
 import { getTowerLevelForTrophies } from '../game/progression';
 import type { CardId, ProfileState } from '../game/types';
+import type { GraphicsQuality } from '../game/quality';
 import type { ArenaApi } from '../net/api';
 import { CardArt } from './CardArt';
 
@@ -10,6 +11,8 @@ interface ProfilePanelProps {
   account: { nick: string; tag: string } | null;
   profile: ProfileState;
   deck: CardId[];
+  quality: GraphicsQuality;
+  onQualityChange: (quality: GraphicsQuality) => void;
   onLogout: () => void;
   onRequireAuth: () => void;
 }
@@ -19,6 +22,8 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
   account,
   profile,
   deck,
+  quality,
+  onQualityChange,
   onLogout,
   onRequireAuth,
 }) => {
@@ -41,8 +46,40 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
     return { id: bestId, level: bestLevel, copies: bestCopies };
   }, [profile.cards]);
 
+  const qualityBlock = (
+    <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-3">
+      <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Графика</div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {(
+          [
+            ['low', 'Низкая'],
+            ['medium', 'Средняя'],
+            ['high', 'Высокая'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onQualityChange(value)}
+            className={`py-2 rounded-lg text-[11px] font-black uppercase border transition-colors cursor-pointer ${
+              quality === value
+                ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
+                : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[10px] leading-snug text-slate-500">
+        Низкая отключает следы снарядов, лучи и большую часть частиц — помогает при фризах в онлайне.
+      </p>
+    </div>
+  );
+
   if (!api || !account) {
     return (
+      <div className="flex flex-col gap-3">
       <div className="rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
         <div className="text-3xl mb-2">👤</div>
         <h3 className="text-lg font-black text-white">Профиль</h3>
@@ -54,6 +91,8 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
         >
           Войти
         </button>
+      </div>
+      {qualityBlock}
       </div>
     );
   }
@@ -115,6 +154,8 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
           ))}
         </div>
       </div>
+
+      {qualityBlock}
 
       <button
         type="button"
