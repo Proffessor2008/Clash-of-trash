@@ -17,6 +17,11 @@ export default defineConfig({
     },
   },
   server: {
+    // Local Chrome profiles and build scratch dirs are huge and locked on
+    // Windows; watching them crashes the dev server.
+    watch: {
+      ignored: ["**/.tmp/**", "**/*.tmpdir/**", "**/dist/**", "**/server/dist/**"],
+    },
     proxy: {
       "/api": "http://127.0.0.1:8787",
       "/ws": {

@@ -199,7 +199,7 @@ export const ArenasModal: React.FC<ArenasModalProps> = ({
         )}
 
         {/* Arena cards roadmap */}
-        <div className="overflow-y-auto p-3 sm:p-4 flex flex-col gap-2.5 touch-auto">
+        <div className="panel-scroll overflow-y-auto p-3 sm:p-4 flex flex-col gap-2.5 touch-auto">
           {ARENAS.map((arena) => {
             const isCurrent = arena.index === currentArena.index;
             const reached = profile.bestTrophies >= arena.minTrophies;
@@ -215,7 +215,7 @@ export const ArenasModal: React.FC<ArenasModalProps> = ({
             return (
               <div
                 key={arena.id}
-                className={`relative flex items-center gap-3 rounded-2xl border p-2.5 sm:p-3 transition-all ${
+                className={`relative flex flex-wrap items-center gap-3 rounded-2xl border p-2.5 sm:p-3 transition-all ${
                   isCurrent
                     ? 'border-amber-300/80 bg-slate-900/92 shadow-[0_0_24px_rgba(251,191,36,0.16)]'
                     : canClaim
@@ -266,7 +266,7 @@ export const ArenasModal: React.FC<ArenasModalProps> = ({
 
                 {/* Milestone promotion capsule slot */}
                 {hasMilestone && (
-                  <div className="shrink-0 flex flex-col items-end">
+                  <div className="ml-auto shrink-0 flex flex-col items-end">
                     {canClaim ? (
                       <button
                         type="button"

@@ -218,7 +218,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/86 backdrop-blur-md p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-cyan-400/35 bg-[#081124]/97 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+      <div className="panel-scroll max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#081124]/97 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-black uppercase tracking-wide text-white">

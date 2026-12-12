@@ -55,7 +55,7 @@ function mix(hex: string, target: string, k: number): string {
 }
 
 const darkOf = (c: string) => mix(c, '#0b1220', 0.62);
-const midOf = (c: string) => mix(c, '#94a3b8', 0.18);
+const midOf = (c: string) => mix(c, '#0b1220', 0.24);
 const lightOf = (c: string) => mix(c, '#ffffff', 0.55);
 
 type Family = 'melee' | 'ranged' | 'splash' | 'beam' | 'artillery' | 'heal' | 'none' | 'building' | 'spell';
@@ -141,7 +141,7 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
           <stop offset="100%" stopColor="#ffffff" stopOpacity="0.05" />
         </linearGradient>
         <radialGradient id={`${uid}-aura`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={accent} stopOpacity="0.34" />
+          <stop offset="0%" stopColor={accent} stopOpacity="0.24" />
           <stop offset="55%" stopColor={accent} stopOpacity="0.12" />
           <stop offset="100%" stopColor={accent} stopOpacity="0" />
         </radialGradient>
@@ -155,9 +155,9 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
       <g className={`us-state-${state} ${family === 'building' || family === 'spell' ? 'rig-fixed' : ''}`}>
         <g transform={`translate(80, 88) scale(${fit})`}>
           {team && (
-            <g opacity="0.75">
-              <circle r="44" fill={teamColor} opacity="0.12" />
-              <circle r="44" fill="none" stroke={teamColor} strokeWidth="2" strokeDasharray="3 6" />
+            <g>
+              <ellipse cy="34" rx="30" ry="9" fill={teamColor} opacity="0.16" />
+              <ellipse cy="34" rx="30" ry="9" fill="none" stroke={teamColor} strokeWidth="1.8" opacity="0.75" />
             </g>
           )}
           {inner}
@@ -398,6 +398,16 @@ const RigBody: React.FC<{
           <rect x="-6" y="-26" width="12" height="3.4" rx="1.7" fill={light} />
           <circle cx="0" cy="-26" r="1.6" fill="#ffffff" />
           <polygon points="-2,-36 2,-44 6,-36" fill="#facc15" />
+          {[
+            { x: -36, y: 0 },
+            { x: 36, y: 0 },
+            { x: 0, y: 40 },
+          ].map((p, i) => (
+            <g key={i} className="us-float" style={{ animationDelay: `${i * 0.3}s` }}>
+              <polygon points={`${p.x},${p.y - 5} ${p.x + 5},${p.y} ${p.x},${p.y + 5} ${p.x - 5},${p.y}`} fill={light} opacity="0.9" />
+              <polygon points={`${p.x},${p.y - 2.4} ${p.x + 2.4},${p.y} ${p.x},${p.y + 2.4} ${p.x - 2.4},${p.y}`} fill="#ffffff" />
+            </g>
+          ))}
           <g className="us-core">
             <circle r="7" fill={`url(#${uid}-core)`} />
             <circle r="2.8" fill="#ffffff" />
@@ -776,6 +786,8 @@ const RigBody: React.FC<{
           <path d="M22,-4 Q32,-6 38,0 L22,0 Z" fill="#ffffff" opacity="0.8" />
           <polygon points="40,0 30,-4 30,4" fill={accent} />
           <circle cx="40" cy="0" r="2" fill="#ffffff" />
+          <polygon points="18,-7 26,0 18,7 10,0" fill="#e0f2fe" stroke="#ffffff" strokeWidth="1" />
+          <polygon points="18,-3.4 21.6,0 18,3.4 14.4,0" fill="#ffffff" />
           <rect x="-4" y="-24" width="16" height="5" rx="2.5" fill={dark} stroke={accent} strokeWidth="1" transform="rotate(-14)" />
           <rect x="-4" y="19" width="16" height="5" rx="2.5" fill={dark} stroke={accent} strokeWidth="1" transform="rotate(14)" />
           <circle cx="-24" cy="-22" r="2.4" fill="#ef4444" />

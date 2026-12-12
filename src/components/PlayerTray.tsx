@@ -67,17 +67,17 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
 
   return (
     <div
-      className={`w-full max-w-[540px] mx-auto border backdrop-blur-md touch-none ${shellTone} ${
+      className={`w-full max-w-[560px] mx-auto border backdrop-blur-md touch-none ${shellTone} ${
         compact ? 'px-2 py-1.5 rounded-xl' : 'px-2.5 sm:px-3 py-2 rounded-t-2xl sm:rounded-2xl'
       } ${rotated ? 'rotate-180' : ''}`}
       data-team-tray={team}
     >
       {/* Next card slot + 4 active playable cards */}
-      <div className={`flex items-stretch ${compact ? 'gap-1.5' : 'gap-2'}`}>
+      <div className={`flex items-stretch gap-[var(--tray-gap)]`}>
         {/* Next card queue indicator */}
         <div
           className={`flex flex-col items-center justify-center shrink-0 rounded-lg border border-slate-700/70 bg-slate-950/75 ${
-            compact ? 'w-11 px-1 py-0.5' : 'w-[54px] sm:w-[60px] px-1 py-1'
+            compact ? 'w-[var(--tray-next-w-compact)] px-1 py-0.5' : 'w-[var(--tray-next-w)] px-1 py-1'
           }`}
           title={`Следующая карта: ${CARDS[player.nextCard].name}`}
         >
@@ -88,7 +88,11 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
             cardId={player.nextCard}
             team={team}
             mode="thumb"
-            className={`rig-thumb ${compact ? 'w-7 h-7 opacity-90' : 'w-9 h-9 opacity-90'}`}
+            className={`rig-thumb opacity-90 ${
+              compact
+                ? 'w-[calc(var(--tray-rig-compact)*0.72)] h-[calc(var(--tray-rig-compact)*0.72)]'
+                : 'w-[calc(var(--tray-rig)*0.7)] h-[calc(var(--tray-rig)*0.7)]'
+            }`}
           />
           <span className="text-[9px] font-extrabold text-slate-300 tabular-nums leading-none mt-0.5">
             {CARDS[player.nextCard].cost}
@@ -96,7 +100,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
         </div>
 
         {/* 4 active cards */}
-        <div className={`grid grid-cols-4 flex-1 ${compact ? 'gap-1.5' : 'gap-1.5 sm:gap-2'}`}>
+        <div className="grid grid-cols-4 flex-1 gap-[var(--tray-gap)]">
           {player.hand.map((cardId, slot) => {
             const def = CARDS[cardId];
             const ratio = Math.min(1, player.energy / def.cost);
@@ -124,7 +128,9 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
                 type="button"
                 onPointerDown={(e) => onCardPointerDown(team, slot, e)}
                 className={`relative group flex flex-col items-center justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-slate-800/90 via-slate-900/95 to-slate-950 transition-transform duration-150 cursor-grab active:cursor-grabbing touch-none focus:outline-none animate-card-enter ${activeBorder} ${
-                  compact ? 'h-[60px] sm:h-[68px] py-1 px-0.5' : 'h-[78px] sm:h-[88px] py-1.5 px-1'
+                  compact
+                    ? 'h-[var(--tray-card-h-compact)] py-1 px-0.5'
+                    : 'h-[var(--tray-card-h)] py-1 sm:py-1.5 px-1'
                 } ${
                   dragging
                     ? 'scale-90 opacity-45'
@@ -208,7 +214,9 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
                     team={team}
                     mode="thumb"
                     className={`rig-thumb ${
-                      compact ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-14 h-14 sm:w-16 sm:h-16'
+                      compact
+                        ? 'w-[var(--tray-rig-compact)] h-[var(--tray-rig-compact)]'
+                        : 'w-[var(--tray-rig)] h-[var(--tray-rig)]'
                     } drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] transition-transform duration-150 ${
                       affordable ? 'group-hover:scale-105' : 'saturate-50'
                     }`}
@@ -250,7 +258,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
         <div
           className={`relative flex-1 overflow-hidden rounded-full border bg-slate-950/90 ${
             doubleEnergy ? 'border-fuchsia-400/70' : 'border-slate-700/80'
-          } ${compact ? 'h-3.5' : 'h-4.5'}`}
+          } ${compact ? 'h-[clamp(10px,1.5dvh,14px)]' : 'h-[clamp(12px,1.9dvh,18px)]'}`}
         >
           {/* Main luminous plasma fill */}
           <div

@@ -87,13 +87,26 @@ const SoundIcon: React.FC<{ muted: boolean; className?: string }> = ({ muted, cl
     </svg>
   );
 
+// Bottom dock order is intentionally fixed: Магазин → Колоды → Бой → Друзья → Профиль.
+// «Бой» sits in the middle as the primary action of the whole app.
 const MENU_TABS = [
-  { id: 'battle', label: 'Бой', icon: '⚔️' },
-  { id: 'decks', label: 'Колоды', icon: '🃏' },
-  { id: 'friends', label: 'Друзья', icon: '👥' },
-  { id: 'shop', label: 'Магазин', icon: '🎁' },
-  { id: 'profile', label: 'Профиль', icon: '👤' },
+  { id: 'shop', label: 'Магазин', icon: '🎁', primary: false },
+  { id: 'decks', label: 'Колоды', icon: '🃏', primary: false },
+  { id: 'battle', label: 'Бой', icon: '⚔️', primary: true },
+  { id: 'friends', label: 'Друзья', icon: '👥', primary: false },
+  { id: 'profile', label: 'Профиль', icon: '👤', primary: false },
 ] as const;
+
+type MenuTab = (typeof MENU_TABS)[number]['id'];
+
+// Each tab uses the free width of the viewport instead of a single narrow column.
+const MENU_PAGE_WIDTH: Record<MenuTab, string> = {
+  battle: 'max-w-[540px] lg:max-w-[920px]',
+  decks: 'max-w-[1180px]',
+  shop: 'max-w-[760px] xl:max-w-[1040px]',
+  friends: 'max-w-[760px] xl:max-w-[1040px]',
+  profile: 'max-w-[760px] xl:max-w-[1040px]',
+};
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -133,7 +146,7 @@ export function App() {
   const [flipP2, setFlipP2] = useState<boolean>(true);
   const [showDeck, setShowDeck] = useState<boolean>(false);
   const [showUnits, setShowUnits] = useState<boolean>(false);
-  const [menuTab, setMenuTab] = useState<'battle' | 'decks' | 'friends' | 'shop' | 'profile'>('battle');
+  const [menuTab, setMenuTab] = useState<MenuTab>('battle');
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [playFlow, setPlayFlow] = useState<'battle' | 'login' | null>(null);
@@ -951,10 +964,13 @@ export function App() {
   const arenaProgress = getArenaProgress(hud.profile.trophies);
   const upgradableCount = countUpgradableCards(hud.profile);
   const claimableMilestones = getClaimableMilestones(hud.profile);
+  const activeTabIndex = Math.max(0, MENU_TABS.findIndex((tab) => tab.id === menuTab));
+  const gamesPlayed = hud.profile.wins + hud.profile.losses + hud.profile.draws;
+  const winrate = gamesPlayed > 0 ? Math.round((hud.profile.wins / gamesPlayed) * 100) : 0;
 
   return (
     <div
-      className="relative flex flex-col items-center justify-between w-full h-[100dvh] overflow-hidden px-1.5 sm:px-3 py-1 sm:py-1.5 transition-[background] duration-500"
+      className="relative flex flex-col items-center justify-between w-full h-[100dvh] overflow-hidden pl-[max(0.375rem,var(--safe-l))] pr-[max(0.375rem,var(--safe-r))] pt-[max(0.25rem,var(--safe-t))] pb-[max(0.25rem,var(--safe-b))] transition-[background] duration-500"
       style={{ background: hud.arena.pageBg }}
     >
       {/* Ambient background edge halos matched to active arena */}
@@ -969,7 +985,7 @@ export function App() {
 
       {/* 1P TOP HUD BAR */}
       {showActiveHud && !isLocal2P && (
-        <header className="relative z-20 w-full max-w-[540px] shrink-0 rounded-xl border border-slate-700/70 bg-[#081022]/90 backdrop-blur-md px-2.5 sm:px-3 py-1.5 mb-1 shadow-lg">
+        <header className="relative z-20 w-full max-w-[560px] shrink-0 rounded-xl border border-slate-700/70 bg-[#081022]/90 backdrop-blur-md px-2.5 sm:px-3 py-1.5 mb-1 shadow-lg">
           <div className="flex items-center justify-between gap-2">
             {/* Blue Citadel status & destroyed enemy towers */}
             <div className="flex-1 min-w-0">
@@ -1104,7 +1120,7 @@ export function App() {
             onCardPointerDown={handleCardPointerDown}
           />
           {/* Ultra-slim 2P shared telemetry strip right below Red's tray */}
-          <div className="w-full max-w-[540px] mx-auto mt-1 flex items-center justify-between gap-1.5 rounded-lg border border-slate-700/65 bg-slate-950/88 px-2 py-1 text-[10px]">
+          <div className="w-full max-w-[560px] mx-auto mt-1 flex items-center justify-between gap-1.5 rounded-lg border border-slate-700/65 bg-slate-950/88 px-2 py-1 text-[10px]">
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <CrownCores count={hud.red.crowns} team="red" size="sm" />
               <div className="hidden sm:block flex-1 max-w-[74px] h-1.5 rounded-full bg-slate-900 border border-rose-500/35 overflow-hidden">
@@ -1251,9 +1267,14 @@ export function App() {
       {/* MAIN MENU — bottom-tab screen */}
       {hud.phase === 'menu' && (
         <div className="fixed inset-0 z-30 flex flex-col bg-[radial-gradient(circle_at_50%_38%,rgba(5,10,24,0.32)_0%,rgba(3,6,15,0.9)_100%)] backdrop-blur-[2px]">
-          <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-24 sm:px-4">
-            <div className={`mx-auto w-full ${menuTab === 'decks' ? 'max-w-5xl' : 'max-w-[430px]'}`}>
-              {menuTab === 'battle' && (
+          {menuTab !== 'decks' && (
+            <div
+              key={menuTab}
+              className="menu-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 pt-[max(0.625rem,var(--safe-t))] sm:px-4 sm:pt-[max(1rem,var(--safe-t))]"
+            >
+              <div className={`animate-tab-enter mx-auto w-full pb-3 ${MENU_PAGE_WIDTH[menuTab]}`}>
+                {menuTab === 'battle' && (
+                <div className="grid justify-center gap-3 lg:grid-cols-[minmax(0,540px)_minmax(300px,340px)] lg:items-start">
                 <div className="flex flex-col rounded-3xl border border-cyan-400/30 bg-[#071022]/90 backdrop-blur-md px-4 sm:px-5 py-5 shadow-[0_24px_80px_rgba(0,0,0,0.78)]">
                   <div className="flex items-center gap-3">
                     <svg viewBox="0 0 80 80" className="w-12 h-12 shrink-0 drop-shadow-[0_0_18px_rgba(56,189,248,0.6)]">
@@ -1356,14 +1377,6 @@ export function App() {
                     2 игрока · один экран
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowUnits(true)}
-                    className="mt-2 w-full py-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 active:scale-[0.99] text-[11px] font-black uppercase tracking-[0.12em] text-cyan-200 cursor-pointer"
-                  >
-                    Витрина юнитов · Idle / Move / Attack
-                  </button>
-
                   <div className="mt-3 flex items-center gap-2">
                     <button
                       type="button"
@@ -1399,39 +1412,96 @@ export function App() {
                     )}
                   </div>
                 </div>
-              )}
 
-              {menuTab === 'decks' && (
-                <DeckModal
-                  embedded
-                  decks={hud.decks}
-                  profile={hud.profile}
-                  presets={deckSlots}
-                  activeSlot={activeSlot}
-                  onSelectPreset={selectDeckPreset}
-                  onCreatePreset={createDeckPreset}
-                  onSaveDeck={(team, deck) => {
-                    engineRef.current?.setTeamDeck(team, deck);
-                    if (team === 'blue' && accountRef.current) {
-                      void accountRef.current.api
-                        .saveDeck(activeSlot, `Колода ${activeSlot + 1}`, deck)
-                        .then((result) => {
-                          setDeckSlots((prev) =>
-                            [...prev.filter((entry) => entry.slot !== activeSlot), result.deck].sort(
-                              (a, b) => a.slot - b.slot
-                            )
-                          );
-                        })
-                        .catch(() => undefined);
-                    }
-                  }}
-                  onUpgradeCard={(cardId) => {
-                    const ok = engineRef.current?.upgradeCard(cardId) ?? false;
-                    if (ok) saveCardsToServer();
-                    return ok;
-                  }}
-                  onClose={() => setMenuTab('battle')}
-                />
+                <aside className="hidden flex-col gap-3 lg:flex">
+                  <div className="rounded-3xl border border-slate-700/60 bg-[#071022]/88 p-4 backdrop-blur-md shadow-[0_18px_50px_rgba(0,0,0,0.5)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                        Ваш прогресс
+                      </span>
+                      <span
+                        className="rounded-md border px-1.5 py-0.5 text-[9px] font-black uppercase"
+                        style={{
+                          color: hud.arena.accent,
+                          borderColor: `${hud.arena.accent}66`,
+                          backgroundColor: `${hud.arena.accent}14`,
+                        }}
+                      >
+                        Арена {hud.arena.roman}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1 text-2xl font-black leading-none text-amber-200 tabular-nums">
+                        <span className="text-lg">🏆</span>
+                        {hud.profile.trophies}
+                      </div>
+                      <div className="text-right text-[10px] font-bold leading-tight text-slate-400">
+                        рекорд <span className="text-slate-200 tabular-nums">{hud.profile.bestTrophies}</span>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full border border-slate-700/70 bg-slate-900">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-100 transition-[width] duration-300"
+                          style={{ width: `${arenaProgress.pct}%` }}
+                        />
+                      </div>
+                      <span className="shrink-0 text-[9px] font-bold tabular-nums text-slate-400">
+                        {arenaProgress.label}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
+                      {[
+                        { label: 'Победы', value: hud.profile.wins, tone: 'text-emerald-300' },
+                        { label: 'Поражения', value: hud.profile.losses, tone: 'text-rose-300' },
+                        { label: 'Винрейт', value: `${winrate}%`, tone: 'text-amber-200' },
+                      ].map((stat) => (
+                        <div
+                          key={stat.label}
+                          className="rounded-xl border border-slate-700/60 bg-slate-950/60 px-1 py-1.5"
+                        >
+                          <div className={`text-sm font-black tabular-nums ${stat.tone}`}>{stat.value}</div>
+                          <div className="text-[8px] font-bold uppercase tracking-wide text-slate-500">
+                            {stat.label}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-700/60 bg-slate-950/60 px-2.5 py-1.5 text-[11px]">
+                      <span className="font-bold text-slate-400">Монеты</span>
+                      <span className="font-black tabular-nums text-amber-200">🪙 {hud.profile.coins}</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-3xl border border-slate-700/60 bg-[#071022]/88 p-4 backdrop-blur-md shadow-[0_18px_50px_rgba(0,0,0,0.5)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                        Боевая колода
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMenuTab('decks')}
+                        className="rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-black uppercase text-cyan-200 transition-colors hover:bg-cyan-500/20 cursor-pointer"
+                      >
+                        Изменить
+                      </button>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                      {hud.decks.blue.map((cardId, index) => (
+                        <div
+                          key={`${cardId}-${index}`}
+                          className="relative flex aspect-[3/4] flex-col items-center justify-center overflow-hidden rounded-lg border border-cyan-500/25 bg-slate-950/70 p-0.5"
+                        >
+                          <CardArt cardId={cardId} team="blue" className="h-full w-full" />
+                          <span className="absolute inset-x-0 bottom-0 truncate bg-slate-950/85 px-0.5 text-center text-[8px] font-bold leading-[13px] text-slate-200">
+                            {CARDS[cardId].name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </aside>
+                </div>
               )}
 
               {menuTab === 'friends' && (
@@ -1471,32 +1541,98 @@ export function App() {
                   }}
                 />
               )}
-            </div>
-          </div>
-
-          {menuTab !== 'decks' && (
-            <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#060d1d]/97 backdrop-blur-md">
-              <div className="mx-auto grid max-w-[430px] grid-cols-5">
-                {MENU_TABS.map((tab) => {
-                  const active = menuTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setMenuTab(tab.id)}
-                      className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer ${
-                        active ? 'text-cyan-300' : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      <span className="text-lg leading-none">{tab.icon}</span>
-                      {tab.label}
-                      <span className={`h-0.5 w-6 rounded-full ${active ? 'bg-cyan-400' : 'bg-transparent'}`} />
-                    </button>
-                  );
-                })}
               </div>
-            </nav>
+            </div>
           )}
+
+          {menuTab === 'decks' && (
+            <div className="flex min-h-0 w-full flex-1 px-2 pb-1 pt-[max(0.5rem,var(--safe-t))] sm:px-3 sm:pt-[max(0.75rem,var(--safe-t))]">
+              <DeckModal
+                embedded
+                decks={hud.decks}
+                profile={hud.profile}
+                presets={deckSlots}
+                activeSlot={activeSlot}
+                onSelectPreset={selectDeckPreset}
+                onCreatePreset={createDeckPreset}
+                onSaveDeck={(team, deck) => {
+                  engineRef.current?.setTeamDeck(team, deck);
+                  if (team === 'blue' && accountRef.current) {
+                    void accountRef.current.api
+                      .saveDeck(activeSlot, `Колода ${activeSlot + 1}`, deck)
+                      .then((result) => {
+                        setDeckSlots((prev) =>
+                          [...prev.filter((entry) => entry.slot !== activeSlot), result.deck].sort(
+                            (a, b) => a.slot - b.slot
+                          )
+                        );
+                      })
+                      .catch(() => undefined);
+                  }
+                }}
+                onUpgradeCard={(cardId) => {
+                  const ok = engineRef.current?.upgradeCard(cardId) ?? false;
+                  if (ok) saveCardsToServer();
+                  return ok;
+                }}
+                onClose={() => setMenuTab('battle')}
+              />
+            </div>
+          )}
+
+          {/* Persistent bottom dock — always visible, on every tab */}
+          <nav
+            className="relative z-40 shrink-0 px-2 pt-1 sm:px-4"
+            style={{
+              paddingLeft: 'max(0.5rem, var(--safe-l))',
+              paddingRight: 'max(0.5rem, var(--safe-r))',
+              paddingBottom: 'max(0.5rem, var(--nav-safe))',
+            }}
+            aria-label="Основная навигация"
+          >
+            <div className="mx-auto w-full max-w-[560px] sm:max-w-[620px]">
+              <div className="relative rounded-2xl border border-slate-700/70 bg-[#060d1d]/95 p-1 shadow-[0_-10px_34px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/5 rounded-xl border border-cyan-400/30 bg-cyan-400/10 shadow-[0_0_18px_rgba(34,211,238,0.16)] transition-transform duration-300 ease-out will-change-transform motion-reduce:transition-none"
+                    style={{ transform: `translateX(${activeTabIndex * 100}%)` }}
+                  />
+                  <div className="relative z-10 grid grid-cols-5">
+                    {MENU_TABS.map((tab) => {
+                      const active = menuTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setMenuTab(tab.id)}
+                          aria-current={active ? 'page' : undefined}
+                          className={`group flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition-[color,transform] duration-200 active:scale-[0.96] cursor-pointer ${
+                            active ? 'text-cyan-200' : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <span
+                            className={`flex items-center justify-center transition-transform duration-200 ${
+                              tab.primary
+                                ? 'h-7 w-7 rounded-full bg-gradient-to-br from-cyan-400 to-sky-500 text-[15px] shadow-[0_0_16px_rgba(34,211,238,0.35)] sm:h-8 sm:w-8 sm:text-base'
+                                : 'h-6 text-lg'
+                            } ${active ? 'scale-110' : 'group-hover:scale-105'} ${
+                              tab.primary && active ? 'animate-dock-pulse ring-2 ring-cyan-200/60' : ''
+                            }`}
+                          >
+                            {tab.icon}
+                          </span>
+                          <span className="max-w-full truncate text-[9px] font-black uppercase leading-none tracking-wide sm:text-[10px]">
+                            {tab.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </nav>
         </div>
       )}
 

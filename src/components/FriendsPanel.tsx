@@ -76,7 +76,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
 
   if (!api) {
     return (
-      <div className="rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
+      <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
         <div className="text-3xl mb-2">👥</div>
         <h3 className="text-lg font-black text-white">Друзья и история</h3>
         <p className="text-xs text-slate-400 mt-1">Войдите в аккаунт, чтобы добавлять друзей и видеть историю боёв.</p>
@@ -92,7 +92,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
       {/* Invite / code */}
       <div className="rounded-2xl border border-fuchsia-400/30 bg-fuchsia-950/15 p-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">

@@ -2059,9 +2059,51 @@ export class ArenaRenderer {
   /** In-arena size of a rasterised rig: same silhouette as the card preview. */
   private rigSpriteSize(u: Unit): number {
     const wave = u.cardId === 'shards' || u.cardId === 'wasps' || u.cardId === 'raider' || u.cardId === 'duelist' || u.cardId === 'pyromancer' || u.cardId === 'colossus' ? 1.5 : 1;
-    // Spells are drawn standalone (the engine still uses the canvas art for projectiles).
-    const base = u.isBuilding ? u.radius * 4.3 : u.radius * 4.7;
-    return base * wave * (SPRITE_SCALE[u.cardId] ?? 1);
+    // Heavy silhouettes must read as heavy: they get an extra size step, not a smaller rig.
+    const heavy =
+      u.cardId === 'golem' || u.cardId === 'colossus' || u.cardId === 'dreadnought' || u.cardId === 'leviathan' ? 1.28 : 1;
+    const base = u.isBuilding ? u.radius * 4.8 : u.radius * 5.6;
+    return base * wave * heavy * (SPRITE_SCALE[u.cardId] ?? 1);
+  }
+
+  /** Vehicles and aircraft turn their hull toward the target; infantry keeps the card pose. */
+  private rigRotates(u: Unit): boolean {
+    if (u.isBuilding) return false;
+    return (
+      u.moveLayer === 'air' ||
+      u.cardId === 'raider' ||
+      u.cardId === 'mortar' ||
+      u.cardId === 'colossus' ||
+      u.cardId === 'leviathan' ||
+      u.cardId === 'drill'
+    );
+  }
+
+  /** Bright sweep in front of melee troops so a hit reads as a weapon swing, not a lean. */
+  private drawMeleeSwing(ctx: CanvasRenderingContext2D, u: Unit, drawY: number): void {
+    const def = CARDS[u.cardId];
+    if (u.isBuilding || def.role !== 'troop' || (def.range ?? 0) > 40 || def.attackType === 'heal') return;
+    const k = Math.min(1, u.attackAnim);
+    const sweep = Math.sin(k * Math.PI);
+    if (sweep <= 0.06) return;
+    const pal = TEAM_PALETTE[u.team];
+    const r = this.rigSpriteSize(u) * 0.4;
+    ctx.save();
+    ctx.translate(u.x, drawY + r * 0.15);
+    ctx.rotate(u.angle);
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = sweep * 0.95;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -1.15 + sweep * 0.85, -0.05 + sweep * 0.85);
+    ctx.stroke();
+    ctx.strokeStyle = pal.bright;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.85, -1.1 + sweep * 0.85, -0.1 + sweep * 0.85);
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Draws the exact SVG rig used by the deck preview. Returns false until it is cached. */
@@ -2079,21 +2121,29 @@ export class ArenaRenderer {
     if (!sprite) return false;
     const size = this.rigSpriteSize(u) * scale;
     ctx.save();
-    ctx.globalAlpha *= alpha;
+    ctx.globalAlpha = alpha;
     if (u.hitFlash > 0.12) ctx.filter = `brightness(${1 + Math.min(0.55, u.hitFlash * 0.6)})`;
     ctx.translate(x, y);
     if (!u.isBuilding && rotate) {
-      // Card-style units stay upright and mirror left/right, exactly like the preview.
-      const facing = Math.cos(angle) < -0.01 ? -1 : 1;
       const punch = Math.sin(Math.min(1, u.attackAnim) * Math.PI);
-      const heavy = u.cardId === 'golem' || u.cardId === 'colossus' || u.cardId === 'dreadnought';
-      if (punch > 0) {
-        // Wind-up + release: a short step into the shot and a squash of the whole silhouette.
-        ctx.translate(facing * punch * (heavy ? 3.4 : 5.2), -punch * 1.2);
-        ctx.rotate(facing * punch * (u.cardId === 'valkyrie' ? 0.16 : 0.07));
-        ctx.scale(1 + punch * 0.06, 1 - punch * 0.035);
+      if (this.rigRotates(u)) {
+        // Hull turns exactly toward the attack direction.
+        if (punch > 0) {
+          ctx.rotate(punch * 0.05);
+          ctx.translate(punch * 4, 0);
+          ctx.scale(1 + punch * 0.05, 1 - punch * 0.03);
+        }
+        ctx.rotate(angle);
+      } else {
+        // Infantry keeps the card pose and mirrors left/right.
+        const facing = Math.cos(angle) < -0.01 ? -1 : 1;
+        if (punch > 0) {
+          ctx.translate(facing * punch * 5.2, -punch * 1.2);
+          ctx.rotate(facing * punch * (u.cardId === 'valkyrie' ? 0.16 : 0.07));
+          ctx.scale(1 + punch * 0.06, 1 - punch * 0.035);
+        }
+        ctx.scale(facing, 1);
       }
-      ctx.scale(facing, 1);
     }
     ctx.drawImage(sprite, -size / 2, -size * 0.55, size, size);
     ctx.restore();
@@ -2211,11 +2261,10 @@ export class ArenaRenderer {
       ctx.arc(u.x, u.y, u.radius * (1.88 - spawnK * 0.8), 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.globalAlpha = 0.28 + spawnK * 0.72;
       ctx.translate(u.x, drawY);
       const s = 0.45 + spawnK * 0.55;
       ctx.scale(s, s);
-      if (!this.drawRigSprite(ctx, u, 0, 0, 0, 1, 1 / s, false)) {
+      if (!this.drawRigSprite(ctx, u, 0, 0, 0, 0.28 + spawnK * 0.72, 1 / s, false)) {
         this.drawArchetypeGeometry(ctx, u.cardId, u.team, 0, 0, u.angle, u.radius, u.attackAnim, u.hitFlash, t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
       }
     } else {
@@ -2239,6 +2288,7 @@ export class ArenaRenderer {
       } else if (!this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
         this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
       }
+      this.drawMeleeSwing(ctx, u, drawY);
 
       if (u.slowTimer > 0 && !frozen) {
         // Soft frost rim tint + orbiting ice speck

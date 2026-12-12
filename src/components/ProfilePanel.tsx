@@ -79,7 +79,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
 
   if (!api || !account) {
     return (
-      <div className="flex flex-col gap-3">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-3">
       <div className="rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
         <div className="text-3xl mb-2">👤</div>
         <h3 className="text-lg font-black text-white">Профиль</h3>
@@ -98,8 +98,8 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="rounded-2xl border border-cyan-400/30 bg-[#071022]/90 p-4">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
+      <div className="rounded-2xl border border-cyan-400/30 bg-[#071022]/90 p-4 md:col-span-2">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-xl font-black text-white truncate">{account.nick}</div>
@@ -161,7 +161,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
       <button
         type="button"
         onClick={onLogout}
-        className="w-full py-2.5 rounded-xl border border-rose-500/45 bg-rose-950/25 hover:bg-rose-950/45 text-rose-200 text-xs font-black uppercase tracking-wide cursor-pointer"
+        className="w-full py-2.5 rounded-xl border border-rose-500/45 bg-rose-950/25 hover:bg-rose-950/45 text-rose-200 text-xs font-black uppercase tracking-wide cursor-pointer md:col-span-2 md:mx-auto md:max-w-sm"
       >
         Выйти из аккаунта
       </button>

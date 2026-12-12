@@ -302,12 +302,12 @@ export const DeckModal: React.FC<DeckModalProps> = ({
     <div
       className={
         embedded
-          ? 'fixed inset-x-2 top-2 bottom-1 z-30 mx-auto flex w-auto max-w-5xl flex-col rounded-2xl border border-cyan-400/25 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden'
+          ? 'flex h-full min-h-0 w-full flex-col rounded-2xl border border-cyan-400/25 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden'
           : 'w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-2xl border border-cyan-400/35 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.84)] overflow-hidden'
       }
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-950/55">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-800 bg-slate-950/55">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-base sm:text-lg font-black tracking-wide text-slate-100 uppercase">
@@ -352,7 +352,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       </div>
 
       {/* Team switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-2 border-b border-slate-800/80 bg-[#070f20]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 sm:px-5 py-1.5 sm:py-2 border-b border-slate-800/80 bg-[#070f20]">
         <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-950 border border-slate-800">
           <button
             type="button"
@@ -381,7 +381,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       </div>
 
       {presets && (
-        <div className="flex items-center gap-1.5 overflow-x-auto px-4 sm:px-5 py-2 border-b border-slate-800/80 bg-[#070f20]">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-3.5 sm:px-5 py-1.5 sm:py-2 border-b border-slate-800/80 bg-[#070f20]">
           {[0, 1, 2].map((slot) => {
             const preset = presets.find((entry) => entry.slot === slot);
             const active = activeSlot === slot;
@@ -413,8 +413,8 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       )}
 
       {/* The eight deck slots */}
-      <div className="sticky top-0 z-20 px-4 sm:px-5 pt-3 pb-2 border-b border-slate-800/70 bg-[#081124]/98 backdrop-blur-md">
-        <div className="flex items-center justify-between mb-1.5">
+      <div className="relative z-20 shrink-0 px-3.5 sm:px-5 pt-2 sm:pt-3 pb-2 border-b border-slate-800/70 bg-[#081124]/98">
+        <div className="short-hide flex items-center justify-between mb-1.5">
           <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
             Боевая колода · 8 слотов
           </span>
@@ -422,7 +422,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
             {selectedSlot !== null ? `Слот ${selectedSlot + 1} выбран` : 'Кликните слот, чтобы выбрать'}
           </span>
         </div>
-        <div className="mx-auto grid w-full max-w-2xl grid-cols-4 gap-2 sm:gap-2.5">
+        <div className="mx-auto grid w-full max-w-5xl grid-cols-4 gap-2 sm:gap-2.5 md:grid-cols-8">
           {draft.map((id, index) => {
             const card = id ? CARDS[id] : null;
             return (
@@ -493,8 +493,8 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       </div>
 
       {/* Collection — compact Clash-style grid */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4">
-        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-2.5">
+      <div className="panel-scroll flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4">
+        <div className="mx-auto grid max-w-6xl grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
           {CARD_ORDER.map((id) => {
             const c = CARDS[id];
             const inDeck = draft.includes(id);
@@ -607,7 +607,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 border-t border-slate-800 bg-slate-950/70">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-3.5 sm:px-5 py-2 sm:py-2.5 border-t border-slate-800 bg-slate-950/70">
         <span className="text-xs text-slate-300">
           {ready ? 'Колода сохранена' : `Заполните ещё ${DECK_SIZE - picked.length} слот(а)`}
         </span>

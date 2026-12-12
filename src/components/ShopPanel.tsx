@@ -55,7 +55,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
 
   if (!api) {
     return (
-      <div className="rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
+      <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
         <div className="text-3xl mb-2">🎁</div>
         <h3 className="text-lg font-black text-white">Ежедневный магазин</h3>
         <p className="text-xs text-slate-400 mt-1">Войдите в аккаунт, чтобы забирать бесплатные карты каждый день.</p>
@@ -71,7 +71,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
       <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 via-slate-950/60 to-slate-950/60 p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -215,7 +215,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
         {error && <div className="mt-2 text-[11px] font-bold text-rose-300">{error}</div>}
       </div>
 
-      <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-3 text-[11px] text-slate-400">
+      <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-3 text-[11px] text-slate-400 md:col-span-2">
         Карты добавляются к прогрессу: 2 копии из бесплатного набора и 3 из платного лота. Монеты начисляются
         за каждый бой; улучшения стоят копии и монеты.
       </div>
