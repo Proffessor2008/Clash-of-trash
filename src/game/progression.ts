@@ -187,6 +187,7 @@ export interface ScaledCardStats {
   duration?: number;
   freezeDuration?: number;
   towerFreezeDuration?: number;
+  stunDuration?: number;
 }
 
 export function getScaledCardStats(cardId: CardId, level: number): ScaledCardStats {
@@ -208,6 +209,11 @@ export function getScaledCardStats(cardId: CardId, level: number): ScaledCardSta
     towerFreezeDuration:
       def.towerFreezeDuration !== undefined
         ? Number((def.towerFreezeDuration + delta * 0.08).toFixed(2))
+        : undefined,
+    // Glitch stun grows by +0.015 s per card level (0.7 s at level 1, 0.835 s at level 10).
+    stunDuration:
+      def.stunDuration !== undefined
+        ? Number((def.stunDuration + delta * 0.015).toFixed(3))
         : undefined,
   };
 }

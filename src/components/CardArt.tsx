@@ -987,5 +987,61 @@ export const CardArt: React.FC<CardArtProps> = ({ cardId, team, className = 'w-1
           <circle cx="8" cy="37" r="2.2" fill="#94a3b8" fillOpacity="0.22" />
         </svg>
       );
+
+    case 'glitch':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="48%" r="60%">
+              <stop offset="0%" stopColor="#a855f7" stopOpacity="0.55" />
+              <stop offset="55%" stopColor="#6d28d9" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-crack`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#22d3ee" />
+              <stop offset="100%" stopColor="#e879f9" />
+            </linearGradient>
+            <clipPath id={`${uid}-clip`}>
+              <circle cx="32" cy="32" r="29" />
+            </clipPath>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          <g clipPath={`url(#${uid}-clip)`} stroke="#22d3ee" strokeOpacity="0.22" strokeWidth="0.7">
+            {[8, 16, 24, 32, 40, 48, 56].map((v) => (
+              <line key={`v${v}`} x1={v} y1="0" x2={v} y2="64" />
+            ))}
+            {[8, 16, 24, 32, 40, 48, 56].map((v) => (
+              <line key={`h${v}`} x1="0" y1={v} x2="64" y2={v} />
+            ))}
+          </g>
+          <polygon points="32,5 55,18 55,46 32,59 9,46 9,18" fill="none" stroke="#c084fc" strokeWidth="2.4" strokeLinejoin="round" />
+          <polygon points="32,12 48,21 48,43 32,52 16,43 16,21" fill="#2e1065" fillOpacity="0.55" stroke="#22d3ee" strokeWidth="1.2" strokeLinejoin="round" />
+          <polygon points="32,20 41,26 41,38 32,44 23,38 23,26" fill="none" stroke="#f0abfc" strokeWidth="1.6" />
+          <polygon points="32,25 37,29 32,36 27,29" fill="#e879f9" />
+          <polygon points="32,28 34.5,29.8 32,33 29.5,29.8" fill="#ffffff" />
+          <path d="M32,8 L27,21 L36,27 L28,38 L34,46 L30,56" fill="none" stroke={`url(#${uid}-crack)`} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M27,21 L19,24 M36,27 L44,23 M28,38 L20,42 M34,46 L42,49" fill="none" stroke="#e879f9" strokeWidth="1.4" strokeLinecap="round" opacity="0.85" />
+          {[
+            { x: 12, y: 30, s: 3 },
+            { x: 20, y: 52, s: 2.4 },
+            { x: 46, y: 38, s: 3.4 },
+            { x: 52, y: 22, s: 2.2 },
+            { x: 40, y: 54, s: 2.6 },
+            { x: 15, y: 14, s: 2 },
+            { x: 50, y: 52, s: 2.2 },
+          ].map((p, i) => (
+            <rect
+              key={i}
+              x={p.x}
+              y={p.y}
+              width={p.s}
+              height={p.s}
+              fill={i % 3 === 0 ? '#22d3ee' : i % 3 === 1 ? '#e879f9' : '#ffffff'}
+              opacity={0.55 + (i % 3) * 0.15}
+            />
+          ))}
+          <circle cx="32" cy="32" r="29" fill="none" stroke="#22d3ee" strokeWidth="0.8" strokeDasharray="3 6" strokeOpacity="0.6" />
+        </svg>
+      );
   }
 };

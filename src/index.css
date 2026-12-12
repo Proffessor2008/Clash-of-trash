@@ -428,3 +428,23 @@ body,
   0% { opacity: 0.5; transform: translate(0, 0) scale(0.7); }
   100% { opacity: 0; transform: translate(-26px, -12px) scale(1.6); }
 }
+/* Animated rigs in the deck collection: paused until hover so 30 previews stay cheap */
+.rig-thumb svg,
+.rig-thumb svg * {
+  animation-play-state: paused;
+}
+
+/* Buildings and spells do not lean forward like marching troops. */
+.us-state-move .rig-fixed .us-rig {
+  transform: none;
+}
+.rig-thumb:hover svg,
+.rig-thumb:hover svg * {
+  animation-play-state: running;
+}
+@media (hover: none) {
+  .rig-thumb svg,
+  .rig-thumb svg * {
+    animation-play-state: running;
+  }
+}

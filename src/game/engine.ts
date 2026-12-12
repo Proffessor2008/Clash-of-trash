@@ -170,6 +170,7 @@ function createTowers(levels: Record<Team, number>): Tower[] {
         hasteTimer: 0,
         slowTimer: 0,
         freezeTimer: 0,
+        stunTimer: 0,
         spinPhase: Math.random() * Math.PI * 2,
         lockedTargetKey: null,
       });
@@ -873,6 +874,7 @@ export class GameEngine {
       hasteTimer: 0,
       slowTimer: 0,
       freezeTimer: 0,
+      stunTimer: 0,
       spawnTimer: spawnInterval > 0 ? 1.25 : 0,
       spawnInterval,
       spawnPulse: 0,
@@ -970,6 +972,10 @@ export class GameEngine {
           u.freezeTimer = Math.max(u.freezeTimer, unitFreeze);
           u.slowTimer = Math.max(u.slowTimer, unitFreeze + 1.1);
           u.hasAimLock = false;
+          // Freeze also breaks the target lock: after thawing the unit picks a fresh target.
+          u.lockedTargetKey = null;
+          u.lockedEngagedKey = null;
+          u.chargeRatio = 0;
           this.applyDamage(
             team,
             { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius },
@@ -983,6 +989,7 @@ export class GameEngine {
         if (Math.hypot(tw.x - x, tw.y - y) <= r + tw.radius) {
           tw.freezeTimer = Math.max(tw.freezeTimer, towerFreeze);
           tw.slowTimer = Math.max(tw.slowTimer, towerFreeze + 1.0);
+          tw.lockedTargetKey = null;
           this.applyDamage(
             team,
             { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius },
@@ -1138,6 +1145,103 @@ export class GameEngine {
       });
       this.spawnRing(citadel.x, citadel.y - 26, 10, 46, '#fb923c', 0.3, true);
       if (this.isAudioLive()) this.audio?.playOrbLaunch();
+      return;
+    }
+
+    if (cardId === 'glitch') {
+      // Digital interference: an instant hex glyph, a static ring and a hard target-lock reset.
+      const enemy = getEnemyTeam(team);
+      const r = def.spellRadius ?? 70;
+      const dmg = scaled.damage ?? def.damage ?? 70;
+      const towerDmg = Math.round(dmg * (def.towerDamageMultiplier ?? 0.5));
+      const stun = scaled.stunDuration ?? def.stunDuration ?? 0.7;
+
+      for (const u of this.units) {
+        if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0) continue;
+        const uy = u.y - getUnitAltitude(u.cardId);
+        if (Math.hypot(u.x - x, uy - y) > r + u.radius) continue;
+        this.applyDamage(
+          team,
+          { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius },
+          dmg,
+          true
+        );
+        u.stunTimer = Math.max(u.stunTimer, stun);
+        u.lockedTargetKey = null;
+        u.lockedEngagedKey = null;
+        u.hasAimLock = false;
+        u.chargeRatio = 0;
+        u.vx = 0;
+        u.vy = 0;
+      }
+
+      for (const tw of this.towers) {
+        if (tw.team !== enemy || tw.destroyed) continue;
+        if (Math.hypot(tw.x - x, tw.y - y) > r + tw.radius) continue;
+        this.applyDamage(
+          team,
+          { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius },
+          towerDmg,
+          true
+        );
+        tw.stunTimer = Math.max(tw.stunTimer, stun);
+        tw.lockedTargetKey = null;
+        tw.recoil = Math.max(tw.recoil, 0.7);
+      }
+
+      this.decals.push({
+        x,
+        y,
+        radius: r,
+        kind: 'glitch',
+        color: '#a855f7',
+        life: 0,
+        maxLife: 1.5,
+        seed: Math.random() * 100,
+      });
+      this.spawnRing(x, y, 8, r * 1.18, '#a855f7', 0.28, true);
+      this.spawnRing(x, y, 6, r * 0.82, '#22d3ee', 0.4, true);
+      this.spawnBurst(x, y, 26, ['#c084fc', '#22d3ee', '#ffffff', '#7c3aed'], 30, 190, 3, 7, 0.25, 0.6, 'pixel', true);
+      // Hex glyph: six short cracks radiating from the centre
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + 0.2;
+        this.beams.push({
+          x1: x + Math.cos(a) * 8,
+          y1: y + Math.sin(a) * 8,
+          x2: x + Math.cos(a) * r * 0.92,
+          y2: y + Math.sin(a) * r * 0.92,
+          color: '#a855f7',
+          coreColor: '#22d3ee',
+          width: 2.2,
+          life: 0,
+          maxLife: 0.22,
+          jagged: true,
+          kind: 'zap',
+        });
+      }
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rad = Math.random() * r * 0.9;
+        this.particles.push({
+          x: x + Math.cos(a) * rad,
+          y: y + Math.sin(a) * rad,
+          vx: (Math.random() - 0.5) * 26,
+          vy: -20 - Math.random() * 46,
+          size: 3 + Math.random() * 5,
+          endSize: 1.6,
+          color: Math.random() > 0.5 ? '#22d3ee' : '#e879f9',
+          alpha: 0.95,
+          life: 0,
+          maxLife: 0.4 + Math.random() * 0.5,
+          shape: 'pixel',
+          rotation: 0,
+          vRot: 0,
+          drag: 0.94,
+          additive: true,
+        });
+      }
+      this.addShake(2.6);
+      if (this.isAudioLive()) this.audio?.playPylonZap();
       return;
     }
 
@@ -1766,6 +1870,15 @@ export class GameEngine {
             if (wasFrozen && u.freezeTimer === 0) {
                 this.spawnIceBreak(u.x, u.y - getUnitAltitude(u.cardId), u.radius);
             }
+            const wasStunned = u.stunTimer > 0;
+            u.stunTimer = Math.max(0, u.stunTimer - dt);
+            if (wasStunned && u.stunTimer === 0) {
+                // The lock was dropped on impact; after the glitch the unit re-acquires its target.
+                u.lockedTargetKey = null;
+                u.lockedEngagedKey = null;
+                u.hasAimLock = false;
+                u.chargeRatio = 0;
+            }
             if (u.stealthCooldown > 0) {
                 u.stealthCooldown = Math.max(0, u.stealthCooldown - dt);
                 if (u.stealthCooldown === 0 && CARDS[u.cardId].stealth && !u.stealthRevealed)
@@ -1800,6 +1913,14 @@ export class GameEngine {
                 u.vy = 0;
                 u.hasAimLock = false;
                 u.chargeRatio = Math.max(0, u.chargeRatio - dt * 1.6);
+                continue;
+            }
+            // Glitch stun: no movement, no attacks, no cooldown/spawn timers (building decay still runs).
+            if (u.stunTimer > 0) {
+                u.vx = 0;
+                u.vy = 0;
+                u.hasAimLock = false;
+                u.chargeRatio = 0;
                 continue;
             }
             const hasted = u.hasteTimer > 0;
@@ -2662,6 +2783,12 @@ export class GameEngine {
             if (wasFrozen && t.freezeTimer === 0) {
                 this.spawnIceBreak(t.x, t.y - 10, t.radius);
             }
+            const wasStunned = t.stunTimer > 0;
+            t.stunTimer = Math.max(0, t.stunTimer - dt);
+            if (wasStunned && t.stunTimer === 0) {
+                // Ре-таргет после сбоя: замок уже сброшен эффектом, башня ищет ближайшую цель.
+                t.lockedTargetKey = null;
+            }
             // Emit damage sparks & smoke plumes on battered reactor towers
             const hpRatio = t.hp / t.maxHp;
             if (hpRatio < 0.6 && Math.random() < (hpRatio < 0.3 ? 0.22 : 0.08)) {
@@ -2687,6 +2814,9 @@ export class GameEngine {
                 this.spawnBurst(t.x + (Math.random() - 0.5) * t.radius, t.y - 10, 2, ['#fef08a', pal.bright], 25, 85, 2, 3.4, 0.18, 0.35, 'spark', true);
             }
             if (t.freezeTimer > 0)
+                continue;
+            // Glitch: the tower goes dark for the stun window and its cooldown stops ticking.
+            if (t.stunTimer > 0)
                 continue;
             const rate = (t.hasteTimer > 0 ? HASTE_ATTACK_MULT : 1) * (t.slowTimer > 0 ? SLOW_ATTACK_MULT : 1);
             t.spinPhase += dt * (t.active ? 1.85 * rate : 0.65);

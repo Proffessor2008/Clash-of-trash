@@ -194,6 +194,7 @@ export const CARD_ORDER: CardId[] = [
   'duelist',
   'pyromancer',
   'colossus',
+  'glitch',
 ];
 
 export const CARDS: Record<CardId, CardDef> = {
@@ -899,6 +900,24 @@ export const CARDS: Record<CardId, CardDef> = {
     description:
       'Шестиногий шагоход с рельсовой пушкой: промышленная жёлто-чёрная броня и дым из выхлопов. Дальность 180 перебивает боковую башню (176), но не Цитадель (188). 1600 HP переживают четыре Энергошара, пятый добивает.',
   },
+  glitch: {
+    id: 'glitch',
+    name: 'Сбой',
+    subtitle: 'Спелл · оглушение 0.7с',
+    cost: 2,
+    role: 'spell',
+    rarity: 'rare',
+    isNew: true,
+    damage: 70,
+    towerDamageMultiplier: 0.5,
+    spellRadius: 70,
+    stunDuration: 0.7,
+    targets: 'both',
+    deployTime: 0,
+    accent: '#a855f7',
+    description:
+      'В точке каста лопается фиолетово-циановый гекс-глиф, по площади бежит кольцо статики. Наносит 70 урона (35 башням) и на 0.7 секунды выключает всё: войска, постройки и башни сбрасывают захваченную цель и заново ищут её после сбоя. Дружественные цели не задевает.',
+  },
 };
 
 export const DEFAULT_BLUE_DECK: CardId[] = [
@@ -963,6 +982,11 @@ export const DECK_PRESETS: DeckPreset[] = [
     id: 'wave-three',
     name: 'Волна 3: осада',
     cards: ['colossus', 'pyromancer', 'duelist', 'shards', 'flak', 'archer', 'pylon', 'log'],
+  },
+  {
+    id: 'wave-four',
+    name: 'Волна 4: сбой',
+    cards: ['glitch', 'pyromancer', 'colossus', 'shards', 'wasps', 'flak', 'archer', 'pylon'],
   },
 ];
 

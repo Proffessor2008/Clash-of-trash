@@ -437,6 +437,44 @@ export function decideAiMove(
     }
   }
 
+  // 2b. Glitch: break the lock of a tower we are pushing, or stun a cluster on our half
+  const glitchSlot = findCardSlot(player, 'glitch');
+  if (glitchSlot !== -1) {
+    for (const lane of [left, right]) {
+      const tw = lane.enemyTower;
+      if (!tw) continue;
+      const attackers = units.filter(
+        (u) => u.team === team && !u.isBuilding && Math.hypot(u.x - tw.x, u.y - tw.y) <= 130
+      ).length;
+      if (attackers >= 2 && player.energy >= 4 && isValidDrop(team, 'glitch', tw.x, tw.y)) {
+        return { slot: glitchSlot, x: tw.x, y: tw.y };
+      }
+    }
+
+    const enemyUnits = units.filter((u) => u.team === enemyTeam && u.hp > 0);
+    let best: { x: number; y: number; value: number } | null = null;
+    for (const anchor of enemyUnits) {
+      let value = 0;
+      for (const u of enemyUnits) {
+        if (Math.hypot(u.x - anchor.x, u.y - anchor.y) <= 70 + u.radius * 0.4) {
+          value += CARDS[u.cardId].cost / (CARDS[u.cardId].count ?? 1);
+        }
+      }
+      if (!best || value > best.value) best = { x: anchor.x, y: anchor.y, value };
+    }
+    if (best) {
+      const defensive = isOnMyHalf(team, best.y, 90);
+      const threshold = defensive ? 2.6 : 4.2;
+      if (best.value >= threshold && player.energy >= 3.6 && isValidDrop(team, 'glitch', best.x, best.y)) {
+        return {
+          slot: glitchSlot,
+          x: Math.max(46, Math.min(ARENA_W - 46, best.x)),
+          y: Math.max(46, Math.min(774, best.y)),
+        };
+      }
+    }
+  }
+
   const urgencyLeft =
     left.frontEnemy && isOnMyHalf(team, left.frontEnemy.y, 130)
       ? left.threatScore - left.allyScore * 0.62

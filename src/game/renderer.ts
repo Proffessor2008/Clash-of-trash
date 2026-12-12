@@ -744,6 +744,9 @@ export class ArenaRenderer {
       this.drawUnit(ctx, u, t);
     }
 
+    // 13.5 Glitch static: broken pixels over stunned units and offline tower panels
+    this.drawGlitchStatic(ctx, engine, t);
+
     // 14. Electric beams, railgun hyper-beams & muzzle flashes
     if (preset.beams) {
       for (const b of engine.beams) {
@@ -1216,6 +1219,55 @@ export class ArenaRenderer {
         ctx.lineTo(Math.cos(a - 0.09) * (d.radius * 0.78), Math.sin(a - 0.09) * (d.radius * 0.78));
         ctx.stroke();
       }
+    } else if (d.kind === 'glitch') {
+      const fade = Math.max(0, 1 - k);
+      ctx.globalAlpha = fade * 0.92;
+      const g = ctx.createRadialGradient(0, 0, 4, 0, 0, d.radius);
+      g.addColorStop(0, 'rgba(168, 85, 247, 0.26)');
+      g.addColorStop(0.6, 'rgba(88, 28, 135, 0.2)');
+      g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.3)';
+      ctx.lineWidth = 1;
+      for (let x = -d.radius; x <= d.radius; x += 12) {
+        ctx.beginPath();
+        ctx.moveTo(x, -d.radius);
+        ctx.lineTo(x, d.radius);
+        ctx.stroke();
+      }
+      for (let y = -d.radius; y <= d.radius; y += 12) {
+        ctx.beginPath();
+        ctx.moveTo(-d.radius, y);
+        ctx.lineTo(d.radius, y);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 16; i++) {
+        const a = d.seed + i * 2.39;
+        const rad = ((Math.sin(a * 3.7) + 1) / 2) * d.radius * 0.85;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        const flicker = 0.35 + 0.65 * Math.abs(Math.sin(t * 6 + i));
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(34, 211, 238, ' + (flicker * 0.75) + ')' : 'rgba(192, 132, 252, ' + (flicker * 0.7) + ')';
+        ctx.fillRect(px, py, 4 + (i % 3) * 3, 4 + (i % 2) * 4);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(192, 132, 252, ' + (0.6 * fade) + ')';
+      ctx.lineWidth = 2;
+      drawPolygon(ctx, 0, 0, d.radius * 0.9, 6, d.seed);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(34, 211, 238, ' + (0.45 * fade) + ')';
+      ctx.lineWidth = 1.2;
+      drawPolygon(ctx, 0, 0, d.radius * 0.62, 6, d.seed + 0.35);
+      ctx.stroke();
     } else if (d.kind === 'towerRuin') {
       // Shattered scorched octagonal reactor base with glowing ember core
       const ember = 0.42 + Math.sin(t * 3.4 + d.seed) * 0.18;
@@ -1331,7 +1383,9 @@ export class ArenaRenderer {
           ? ['rgba(249, 115, 22, 0.058)', 'rgba(251, 146, 60, 0.62)']
           : pv.cardId === 'frost'
             ? ['rgba(56, 189, 248, 0.065)', 'rgba(125, 211, 252, 0.65)']
-            : ['rgba(232, 121, 249, 0.055)', 'rgba(232, 121, 249, 0.58)'];
+            : pv.cardId === 'glitch'
+              ? ['rgba(168, 85, 247, 0.07)', 'rgba(34, 211, 238, 0.62)']
+              : ['rgba(232, 121, 249, 0.055)', 'rgba(232, 121, 249, 0.58)'];
       ctx.fillStyle = tint[0];
       ctx.fillRect(PLAY_LEFT, PLAY_TOP, PLAY_RIGHT - PLAY_LEFT, PLAY_BOTTOM - PLAY_TOP);
       ctx.strokeStyle = tint[1];
@@ -1448,17 +1502,21 @@ export class ArenaRenderer {
             ? '#fdba74'
             : pv.cardId === 'frost'
               ? '#7dd3fc'
-              : pv.cardId === 'haste'
-                ? '#e879f9'
-                : def.accent;
+              : pv.cardId === 'glitch'
+                ? '#c084fc'
+                : pv.cardId === 'haste'
+                  ? '#e879f9'
+                  : def.accent;
       ctx.fillStyle =
         pv.cardId === 'orb' || pv.cardId === 'flak'
           ? 'rgba(249, 115, 22, 0.17)'
           : pv.cardId === 'frost'
             ? 'rgba(56, 189, 248, 0.19)'
-            : pv.cardId === 'haste'
-              ? 'rgba(232, 121, 249, 0.18)'
-              : 'rgba(148, 163, 184, 0.08)';
+            : pv.cardId === 'glitch'
+              ? 'rgba(168, 85, 247, 0.16)'
+              : pv.cardId === 'haste'
+                ? 'rgba(232, 121, 249, 0.18)'
+                : 'rgba(148, 163, 184, 0.08)';
       ctx.beginPath();
       ctx.arc(gx, gy, areaR, 0, Math.PI * 2);
       ctx.fill();
@@ -1472,9 +1530,16 @@ export class ArenaRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (pv.cardId === 'orb' || pv.cardId === 'frost' || pv.cardId === 'flak') {
+      if (pv.cardId === 'orb' || pv.cardId === 'frost' || pv.cardId === 'flak' || pv.cardId === 'glitch') {
         const enemy = getEnemyTeam(pv.team);
-        ctx.strokeStyle = pv.cardId === 'frost' ? '#e0f2fe' : pv.cardId === 'flak' ? '#fdba74' : '#fef08a';
+        ctx.strokeStyle =
+          pv.cardId === 'frost'
+            ? '#e0f2fe'
+            : pv.cardId === 'flak'
+              ? '#fdba74'
+              : pv.cardId === 'glitch'
+                ? '#c084fc'
+                : '#fef08a';
         ctx.lineWidth = 2.6;
         for (const u of engine.units) {
           if (u.team === enemy && u.hp > 0 && Math.hypot(u.x - gx, u.y - gy) <= areaR + u.radius) {
@@ -1528,7 +1593,9 @@ export class ArenaRenderer {
             ? '#fdba74'
             : pv.cardId === 'frost'
               ? '#e0f2fe'
-              : '#f0abfc';
+              : pv.cardId === 'glitch'
+                ? '#c084fc'
+                : '#f0abfc';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(gx, gy, 11 * pulse, 0, Math.PI * 2);
@@ -2057,7 +2124,9 @@ export class ArenaRenderer {
             ? 5 + Math.sin(t * (u.cardId === 'pyromancer' ? 3.6 : 4.8) + u.id) * 2.6
             : Math.abs(Math.sin(u.walkPhase)) *
               (u.cardId === 'golem' ? 2.1 : u.cardId === 'colossus' ? 1.8 : 2.8);
-    const drawY = u.y - alt - hover;
+    const stunJx = u.stunTimer > 0 ? Math.sin(t * 72 + u.id * 3.1) * 1.8 : 0;
+    const stunJy = u.stunTimer > 0 ? Math.cos(t * 63 + u.id * 1.7) * 1.2 : 0;
+    const drawY = u.y - alt - hover + stunJy;
     const spawnK = u.deployTimer > 0 ? 1 - u.deployTimer / u.deployDuration : 1;
 
     ctx.save();
@@ -2106,7 +2175,7 @@ export class ArenaRenderer {
       if (veil) {
         ctx.save();
         ctx.globalAlpha = 0.26 + Math.sin(t * 3.4 + u.id) * 0.07;
-        this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
+        this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
         ctx.restore();
 
         ctx.save();
@@ -2118,7 +2187,7 @@ export class ArenaRenderer {
         ctx.stroke();
         ctx.restore();
       } else {
-        this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
+        this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
       }
 
       if (u.slowTimer > 0 && !frozen) {
@@ -4167,6 +4236,93 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
+  private drawGlitchStatic(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number): void {
+    let stunnedUnits = 0;
+    for (const u of engine.units) {
+      if (u.hp <= 0 || u.stunTimer <= 0) continue;
+      stunnedUnits += 1;
+      const alt = getUnitAltitude(u.cardId);
+      const cy = u.y - alt - (u.isBuilding ? 14 : 10);
+      const r = u.radius + 3;
+      const gx = u.x + Math.sin(t * 70 + u.id) * 1.5;
+
+      // Cracked, jittering contour instead of a clean ring
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 4]);
+      ctx.lineDashOffset = -t * 60;
+      ctx.beginPath();
+      ctx.arc(gx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let i = 0; i < 7; i++) {
+        const a = u.id * 1.7 + i * 2.1;
+        const rad = r * (0.45 + ((Math.sin(a * 2.3) + 1) / 2) * 1.05);
+        const flick = Math.abs(Math.sin(t * 14 + i * 1.9));
+        if (flick < 0.32) continue;
+        ctx.fillStyle =
+          i % 3 === 0 ? 'rgba(34, 211, 238, 0.92)' : i % 3 === 1 ? 'rgba(232, 121, 249, 0.85)' : 'rgba(255, 255, 255, 0.8)';
+        const px = gx + Math.cos(a) * rad;
+        const py = cy + Math.sin(a) * rad * 0.9;
+        const s = 2 + ((i * 3) % 4);
+        ctx.fillRect(px, py, s, s);
+      }
+
+      const sy = cy - r + ((t * 120 + u.id * 19) % (r * 2));
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.4)';
+      ctx.fillRect(gx - r, sy, r * 2, 2);
+    }
+
+    for (const tw of engine.towers) {
+      if (tw.destroyed || tw.stunTimer <= 0) continue;
+      const cy = tw.y - 8;
+      const r = tw.radius + 4;
+
+      // Panels lose their glow under the static wash
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+      ctx.beginPath();
+      ctx.arc(tw.x, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < 4; i++) {
+        const yy = cy - r + ((t * 60 + i * 17 + tw.spinPhase * 8) % (r * 2));
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(34, 211, 238, 0.35)' : 'rgba(232, 121, 249, 0.3)';
+        ctx.fillRect(tw.x - r, yy, r * 2, 2.5);
+      }
+
+      for (let i = 0; i < 9; i++) {
+        const a = tw.spinPhase * 3 + i * 1.9;
+        const rad = r * (0.35 + ((Math.sin(a * 2.1) + 1) / 2) * 0.9);
+        if (Math.abs(Math.sin(t * 10 + i)) < 0.3) continue;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(192, 132, 252, 0.85)' : 'rgba(34, 211, 238, 0.75)';
+        ctx.fillRect(tw.x + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.85, 3, 3);
+      }
+
+      // Blinking "offline" cross above the tower
+      if (Math.sin(t * 18) > -0.2) {
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+        ctx.lineWidth = 2;
+        const bx = tw.x;
+        const by = cy - r - 12;
+        ctx.beginPath();
+        ctx.moveTo(bx - 4, by - 4);
+        ctx.lineTo(bx + 4, by + 4);
+        ctx.moveTo(bx + 4, by - 4);
+        ctx.lineTo(bx - 4, by + 4);
+        ctx.stroke();
+      }
+    }
+
+    if (stunnedUnits > 0) {
+      // Subtle chromatic split over the whole battlefield while something is glitched
+      ctx.globalAlpha = 0.05 + Math.abs(Math.sin(t * 9)) * 0.04;
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   private drawSlashes(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -4705,6 +4861,14 @@ export class ArenaRenderer {
         ctx.moveTo(Math.cos(a) * -size, Math.sin(a) * -size);
         ctx.lineTo(Math.cos(a) * size, Math.sin(a) * size);
         ctx.stroke();
+      }
+    } else if (pt.shape === 'pixel') {
+      // Broken screen pixel: a hard square, no soft edges.
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(-size, -size, size * 2, size * 2);
+      if (size > 4) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fillRect(-size * 0.4, -size * 0.4, size * 0.8, size * 0.8);
       }
     }
     ctx.restore();

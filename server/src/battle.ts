@@ -175,6 +175,7 @@ export class Battle {
         d: round1(u.deployTimer),
         w: round1(u.walkPhase),
         f: round1(u.freezeTimer),
+        st: round1(u.stunTimer),
         s: u.stealthed ? 1 : 0,
         aa: round1(u.attackAnim),
         b: u.isBuilding ? 1 : 0,
@@ -190,6 +191,7 @@ export class Battle {
         ds: t.destroyed ? 1 : 0,
         lv: t.level,
         a: round1(t.aimAngle),
+        st: round1(t.stunTimer),
       })),
       bombs: this.engine.bombs.map((bomb) => ({
         id: bomb.id,

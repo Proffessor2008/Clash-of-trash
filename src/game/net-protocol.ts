@@ -19,6 +19,8 @@ export interface UnitState {
   d: number;
   w: number;
   f: number;
+  /** Glitch stun timer (seconds); online snapshots may omit it. */
+  st?: number;
   s: 0 | 1;
   aa: number;
   b: 0 | 1;
@@ -35,6 +37,7 @@ export interface TowerState {
   ds: 0 | 1;
   lv: number;
   a: number;
+  st?: number;
 }
 
 export interface ProjectileState {

@@ -35,7 +35,8 @@ export type CardId =
   | 'raider'
   | 'duelist'
   | 'pyromancer'
-  | 'colossus';
+  | 'colossus'
+  | 'glitch';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -74,6 +75,8 @@ export interface CardDef {
   slowDuration?: number;
   freezeDuration?: number;
   towerFreezeDuration?: number;
+  /** Digital stun: the target cannot move, attack or tick cooldowns. */
+  stunDuration?: number;
   spawnInterval?: number;
   spawnCount?: number;
   deathSpawnCount?: number;
@@ -134,6 +137,7 @@ export interface Tower {
   hasteTimer: number;
   slowTimer: number;
   freezeTimer: number;
+  stunTimer: number;
   spinPhase: number;
   /** Tower keeps shooting this unit until it dies or leaves firing range. */
   lockedTargetKey: string | null;
@@ -175,6 +179,8 @@ export interface Unit {
   hasteTimer: number;
   slowTimer: number;
   freezeTimer: number;
+  /** Glitch stun: freezes AI, attack and cooldown timers without the ice visuals. */
+  stunTimer: number;
   spawnTimer: number;
   spawnInterval: number;
   spawnPulse: number;
@@ -273,7 +279,16 @@ export interface Particle {
   alpha: number;
   life: number;
   maxLife: number;
-  shape: 'circle' | 'diamond' | 'spark' | 'ring' | 'shard' | 'chevron' | 'snowflake' | 'smoke';
+  shape:
+    | 'circle'
+    | 'diamond'
+    | 'spark'
+    | 'ring'
+    | 'shard'
+    | 'chevron'
+    | 'snowflake'
+    | 'smoke'
+    | 'pixel';
   rotation: number;
   vRot: number;
   drag: number;
@@ -320,7 +335,7 @@ export interface Decal {
   x: number;
   y: number;
   radius: number;
-  kind: 'scorch' | 'rubble' | 'step' | 'frost' | 'towerRuin';
+  kind: 'scorch' | 'rubble' | 'step' | 'frost' | 'towerRuin' | 'glitch';
   color: string;
   life: number;
   maxLife: number;

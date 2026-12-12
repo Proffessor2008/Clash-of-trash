@@ -251,6 +251,7 @@ export function getBreakpoints(): Breakpoint[] {
   const pyroHp = CARDS.pyromancer.hp ?? 0;
   const colossusHp = CARDS.colossus.hp ?? 0;
   const colossusRange = CARDS.colossus.range ?? 0;
+  const glitchDamage = CARDS.glitch.damage ?? 0;
   const laneShot = TOWER_CONFIG.lane.damage;
   const citadelShot = TOWER_CONFIG.citadel.damage;
 
@@ -318,6 +319,11 @@ export function getBreakpoints(): Breakpoint[] {
     below('colossus_cannot_outrange_citadel', 'Колосс не перебивает Цитадель (180 < 188)', colossusRange, TOWER_CONFIG.citadel.range),
     above('colossus_survives_four_orbs', 'Колосс переживает 4 Энергошара (1380)', colossusHp, orbDamage * 4),
     atLeast('five_orbs_kill_colossus', 'Пятый Энергошар добивает Колосса (1725)', orbDamage * 5, colossusHp),
+
+    // Волна 4: цифровой сбой.
+    equals('glitch_kills_shard', 'Сбой (70) убивает Осколка (70) ровно в ноль', glitchDamage, shardsHp),
+    below('glitch_spares_wasp', 'Сбой не убивает Осу (85)', glitchDamage, waspsHp),
+    below('glitch_tower_half', 'Сбой бьёт башню вдвое слабее (35)', Math.round(glitchDamage * 0.5), 70),
   ];
 
   return out;
@@ -357,6 +363,10 @@ export function checkBreakpointScaling(): string[] {
     const waspHp = scaledStat('wasps', 'hp', level);
     if (frostDamage !== waspHp) {
       issues.push('ур.' + level + ': Крио-Нова (' + frostDamage + ') не снимает Осу ровно в ноль (' + waspHp + ')');
+    }
+    const stunL10 = getScaledCardStats('glitch', 10).stunDuration ?? 0;
+    if (Math.abs(stunL10 - 0.835) > 0.001) {
+      issues.push('Сбой: оглушение на 10 уровне ' + stunL10 + ' вместо 0.835');
     }
     if (armorBase > 0) {
       const droneHit = scaledStat('swarm', 'damage', level);
@@ -569,6 +579,11 @@ export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> 
     { card: 'duelist', reason: 'Дуэлянт свободно бьёт осаду, игнорирующую войска.' },
     { card: 'sniper', reason: 'Рейлган перестреливает с 216 и снимает 1600 HP без ответа.' },
     { card: 'wasps', reason: 'Воздушный рой не достаётся рельсовой пушке по зданиям.' },
+  ],
+  glitch: [
+    { card: 'imp', reason: 'Искра за 2 выманивает Сбой за 2: размен без потерь для обороны.' },
+    { card: 'golem', reason: '0.7с стана почти ничего не стоят танку с 2040 HP.' },
+    { card: 'reactor', reason: 'Фабрика переживает стан и продолжает спавн после него.' },
   ],
   haste: [
     { card: 'frost', reason: 'Заморозка отменяет ускорение на 3 секунды.' },

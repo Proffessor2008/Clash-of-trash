@@ -11,6 +11,7 @@ import {
 import { MATCHUPS } from '../game/matchups';
 import type { CardId, ProfileState, Team } from '../game/types';
 import { CardArt } from './CardArt';
+import { UnitRig, type RigState } from './UnitRig';
 
 interface DeckModalProps {
   decks: Record<Team, CardId[]>;
@@ -48,6 +49,12 @@ const ATTACK_LABEL: Record<string, string> = {
   none: 'Без атаки',
 };
 
+const RIG_STATE_HINT: Record<RigState, string> = {
+  idle: 'Idle · левитация и пульсация ядра',
+  move: 'Move · наклон вперёд и шлейфы',
+  attack: 'Attack · замах, выстрел и отдача',
+};
+
 const RIVER_LABEL: Record<string, string> = {
   bridge: 'Через мост',
   ford: 'Вброд',
@@ -78,6 +85,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   const [team, setTeam] = useState<Team>('blue');
   const [draft, setDraft] = useState<Slots>(() => toSlots(decks.blue));
   const [detail, setDetail] = useState<CardId | null>(null);
+  const [rigState, setRigState] = useState<RigState>('idle');
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [dragId, setDragId] = useState<CardId | null>(null);
   const [dropSlot, setDropSlot] = useState<number | null>(null);
@@ -97,6 +105,10 @@ export const DeckModal: React.FC<DeckModalProps> = ({
 
   const isBlue = team === 'blue';
   const picked = useMemo(() => draft.filter((id): id is CardId => Boolean(id)), [draft]);
+
+  useEffect(() => {
+    setRigState('idle');
+  }, [detail]);
   const ready = picked.length === DECK_SIZE;
   const towerLevel = isBlue ? getTowerLevelForTrophies(profile.trophies) : 1;
 
@@ -431,7 +443,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               >
                 {card ? (
                   <>
-                    <CardArt cardId={card.id} team={team} className="w-14 h-12" />
+                    <UnitRig cardId={card.id} mode="thumb" className="w-16 h-12" />
                     <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-slate-100 leading-tight text-center px-0.5 truncate w-full">
                       {card.name}
                     </span>
@@ -502,7 +514,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                     setDetail(id);
                   }
                 }}
-                className={`relative aspect-[3/4] overflow-hidden rounded-xl border-2 flex flex-col cursor-pointer select-none touch-manipulation transition-colors ${
+                className={`rig-thumb relative aspect-[3/4] overflow-hidden rounded-xl border-2 flex flex-col cursor-pointer select-none touch-manipulation transition-colors ${
                   upgradeReady
                     ? 'border-emerald-400/85 bg-emerald-950/25'
                     : inDeck
@@ -516,7 +528,11 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                   className="absolute inset-0"
                   style={{ backgroundImage: `radial-gradient(circle at 50% 36%, ${c.accent}33, #020617 78%)` }}
                 />
-                <CardArt cardId={id} team={team} className="relative mx-auto mt-2 w-[72%] h-[48%]" />
+                <UnitRig
+                  cardId={id}
+                  mode="thumb"
+                  className="relative mx-auto mt-1 w-[86%] h-[54%] drop-shadow-[0_0_10px_rgba(2,6,18,0.55)]"
+                />
                 <span className="absolute top-1 left-1 w-5 h-5 rounded-md bg-slate-950/95 border border-slate-600 text-[10px] font-black text-amber-200 flex items-center justify-center">
                   {c.cost}
                 </span>
@@ -622,14 +638,14 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">
                   {detailCard.subtitle}
                 </div>
-                <div className="mt-1 flex items-center gap-2 text-[11px] font-bold text-slate-300">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-300">
                   <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-300/40 text-amber-200">
                     {detailCard.cost}⚡
                   </span>
                   <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">
                     {isMaxLevel(detailProg.level) ? 'МАКС' : `Ур. ${detailProg.level}`}
                   </span>
-                  <span className="text-slate-400">{MATCHUPS[detail].role}</span>
+                  <span className="w-full text-[10px] leading-snug text-slate-400">{MATCHUPS[detail].role}</span>
                 </div>
               </div>
               <button
@@ -640,6 +656,32 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               >
                 ×
               </button>
+            </div>
+
+            <div
+              className="mt-3 rounded-xl border border-cyan-400/25 bg-slate-950/60 p-2"
+              style={{ backgroundImage: `radial-gradient(circle at 50% 42%, ${detailCard.accent}22, #04070f 78%)` }}
+            >
+              <UnitRig cardId={detail} state={rigState} mode="stage" className="mx-auto block h-40 w-40" />
+              <div className="mt-1 grid grid-cols-3 gap-1.5">
+                {(['idle', 'move', 'attack'] as RigState[]).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setRigState(value)}
+                    className={`rounded-lg border px-1 py-1 text-[9.5px] font-black uppercase tracking-wide cursor-pointer transition-colors ${
+                      rigState === value
+                        ? 'border-cyan-300 bg-cyan-400/15 text-cyan-100'
+                        : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1 text-center text-[9.5px] font-semibold text-slate-500">
+                {RIG_STATE_HINT[rigState]}
+              </div>
             </div>
 
             <p className="text-[11.5px] leading-snug text-slate-300 mt-2">{detailCard.description}</p>
@@ -681,6 +723,16 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                   label="Стазис"
                   value={`${detailStats.freezeDuration.toFixed(1)}с`}
                   delta={`${statDelta(detailStats.freezeDuration, nextStats?.freezeDuration, 1) ?? ''}${statDelta(detailStats.freezeDuration, nextStats?.freezeDuration, 1) ? 'с' : ''}` || undefined}
+                />
+              )}
+              {detailCard.spellRadius !== undefined && <Stat label="Радиус" value={String(detailCard.spellRadius)} />}
+              {detailStats.stunDuration !== undefined && (
+                <Stat
+                  label="Оглушение"
+                  value={`${detailStats.stunDuration.toFixed(3)}с`}
+                  delta={`${statDelta(detailStats.stunDuration, nextStats?.stunDuration, 3) ?? ''}${
+                    statDelta(detailStats.stunDuration, nextStats?.stunDuration, 3) ? 'с' : ''
+                  }` || undefined}
                 />
               )}
             </div>

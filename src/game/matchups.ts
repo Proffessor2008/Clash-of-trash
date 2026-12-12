@@ -169,4 +169,9 @@ export const MATCHUPS: Record<CardId, CardMatchup> = {
     strong: ['pylon', 'reactor', 'crossbow', 'drill'],
     weak: ['swarm', 'duelist', 'sniper', 'wasps'],
   },
+  glitch: {
+    role: 'Цифровой сбой: 0.7с оглушения и сброс захваченной цели',
+    strong: ['sniper', 'colossus', 'crossbow', 'dreadnought'],
+    weak: ['imp', 'golem', 'reactor'],
+  },
 };

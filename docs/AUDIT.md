@@ -15,7 +15,7 @@ node node_modules/typescript/bin/tsc tools/sim/run.ts tools/sim/duel.ts --outDir
   --module commonjs --moduleResolution node --target es2022 --esModuleInterop `
   --skipLibCheck --lib es2022,dom --types node
 node .sim-build/tools/sim/duel.js        # 18 контрактов «кто кого ломает»
-node .sim-build/tools/sim/run.js 10      # матрица 8 колод x 8 x 10 боёв
+node .sim-build/tools/sim/run.js 10      # матрица 9 колод x 9 x 10 боёв
 node .sim-build/tools/sim/run.js ai 120  # тактик против обычного, зеркальные колоды
 ```
 

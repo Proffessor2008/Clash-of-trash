@@ -158,7 +158,7 @@ SELECT (SELECT SUM(side_decks) FROM balance_samples
 
 ## Ретеншн
 
-Автоочистки нет: строки маленькие (30 карт × 2 режима × день). При необходимости:
+Автоочистки нет: строки маленькие (31 карта × 2 режима × день). При необходимости:
 
 ```sql
 DELETE FROM card_telemetry WHERE day < date('now', '-180 day');
