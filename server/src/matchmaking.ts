@@ -54,7 +54,13 @@ export class Matchmaker {
         const waited = Math.max(now - a.joinedAt, now - b.joinedAt);
         const window = 150 + Math.min(250, Math.floor(waited / 1000) * 40);
         if (Math.abs(a.trophies - b.trophies) > window) continue;
-        await this.startRanked(a, b, now);
+        try {
+          await this.startRanked(a, b, now);
+        } catch (error) {
+          console.error('[matchmaker] ranked start failed', error);
+          this.requeue(a, now);
+          this.requeue(b, now);
+        }
         break;
       }
     }
@@ -63,7 +69,13 @@ export class Matchmaker {
     for (const entry of entries) {
       if (!this.queue.has(entry.userId)) continue;
       if (now - entry.joinedAt < this.config.matchWindowMs) continue;
-      await this.startBot(entry, now);
+      try {
+        await this.startBot(entry, now);
+      } catch (error) {
+        // Never drop the player from the queue if match creation failed
+        console.error('[matchmaker] bot start failed', error);
+        this.requeue(entry, now);
+      }
     }
   }
 
@@ -104,6 +116,13 @@ export class Matchmaker {
       players: [{ userId: entry.userId, side: 'blue' }],
       difficulty: this.rollDifficulty(),
     });
+  }
+
+  private requeue(entry: QueueEntry, now: number): void {
+    if (this.queue.has(entry.userId)) return;
+    // Make the entry eligible again in ~2 seconds instead of another full window
+    const joinedAt = now - this.config.matchWindowMs + 2000;
+    this.queue.set(entry.userId, { ...entry, joinedAt });
   }
 
   private rollDifficulty(): 'normal' | 'tactician' {

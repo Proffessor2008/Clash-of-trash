@@ -267,7 +267,7 @@ export class Hub implements RealtimeNotifier {
   }
 
   private tickQueue(): void {
-    void this.matchmaker.tick();
+    void this.matchmaker.tick().catch((error) => console.error('[arena] matchmaker tick failed', error));
     const now = this.config.now();
     for (const entry of this.matchmaker.waiting()) {
       const leftMs = Math.max(0, this.config.matchWindowMs - (now - entry.joinedAt));

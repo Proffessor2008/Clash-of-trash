@@ -52,6 +52,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const unsubRef = useRef<(() => void) | null>(null);
   const handoffRef = useRef(false);
   const deadlineRef = useRef<number | null>(null);
+  const retryRef = useRef(0);
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
@@ -156,10 +157,20 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   // packet can never freeze the searching screen.
   useEffect(() => {
     if (stage !== 'searching' || inviteTo || acceptInviteId) return;
+    retryRef.current = 0;
     const timer = window.setInterval(() => {
-      if (deadlineRef.current === null) return;
-      const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
-      setQueue((prev) => (prev.secondsLeft === left ? prev : { searching: true, secondsLeft: left }));
+      if (deadlineRef.current !== null) {
+        const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+        setQueue((prev) => (prev.secondsLeft === left ? prev : { searching: true, secondsLeft: left }));
+        if (left > 0) return;
+      }
+      // The server should have started a bot by now; nudge the queue once more.
+      if (retryRef.current < 2 && Date.now() - (deadlineRef.current ?? 0) > 2500) {
+        retryRef.current += 1;
+        deadlineRef.current = Date.now() + 5000;
+        socketRef.current?.send({ t: 'queue.join' });
+        setQueue({ searching: true, secondsLeft: 5 });
+      }
     }, 250);
     return () => window.clearInterval(timer);
   }, [stage, inviteTo, acceptInviteId]);
