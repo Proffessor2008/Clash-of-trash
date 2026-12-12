@@ -3,7 +3,8 @@ import { ArenasModal } from './components/ArenasModal';
 import { CardArt } from './components/CardArt';
 import { DeckModal } from './components/DeckModal';
 import { Avatar } from './components/Avatar';
-import { OnlineModal, type OnlineHandoff } from './components/OnlineModal';
+import { PlayFlow } from './components/PlayFlow';
+import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { ShopPanel } from './components/ShopPanel';
 import { PlayerTray } from './components/PlayerTray';
@@ -128,8 +129,7 @@ export function App() {
   const [menuTab, setMenuTab] = useState<'battle' | 'decks' | 'friends' | 'shop'>('battle');
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
-  const [showOnline, setShowOnline] = useState<boolean>(false);
-  const [onlineQueue, setOnlineQueue] = useState<boolean>(false);
+  const [playFlow, setPlayFlow] = useState<'battle' | 'login' | null>(null);
   const [onlineSide, setOnlineSide] = useState<Team | null>(null);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
@@ -447,10 +447,10 @@ export function App() {
             engine.players.blue.selectedSlot = null;
             engine.players.red.selectedSlot = null;
             engine.emitHud(true);
-          } else {
+          } else if (!onlineRef.current) {
             engine.togglePause();
           }
-        } else if (engine.phase === 'paused') {
+        } else if (engine.phase === 'paused' && !onlineRef.current) {
           engine.togglePause();
         }
         return;
@@ -676,7 +676,7 @@ export function App() {
   }, []);
 
   const handleOnlineBattleStart = useCallback((handoff: OnlineHandoff) => {
-    setShowOnline(false);
+    setPlayFlow(null);
     const engine = engineRef.current;
     if (!engine) return;
     const { info, socket } = handoff;
@@ -915,17 +915,19 @@ export function App() {
               >
                 <SoundIcon muted={hud.muted} className="w-3.5 h-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!onlineRef.current) engineRef.current?.togglePause();
-                }}
-                className="w-6 h-6 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-black flex items-center justify-center cursor-pointer"
-                title="Пауза"
-                aria-label="Пауза"
-              >
-                ❚❚
-              </button>
+              {hud.mode !== 'online' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!onlineRef.current) engineRef.current?.togglePause();
+                  }}
+                  className="w-6 h-6 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-black flex items-center justify-center cursor-pointer"
+                  title="Пауза"
+                  aria-label="Пауза"
+                >
+                  ❚❚
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -991,16 +993,18 @@ export function App() {
               >
                 <SoundIcon muted={hud.muted} className="w-3 h-3" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!onlineRef.current) engineRef.current?.togglePause();
-                }}
-                className="w-5 h-5 rounded border border-slate-700 bg-slate-900 text-slate-300 text-[8px] font-black flex items-center justify-center cursor-pointer"
-                aria-label="Пауза"
-              >
-                ❚❚
-              </button>
+              {hud.mode !== 'online' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!onlineRef.current) engineRef.current?.togglePause();
+                  }}
+                  className="w-5 h-5 rounded border border-slate-700 bg-slate-900 text-slate-300 text-[8px] font-black flex items-center justify-center cursor-pointer"
+                  aria-label="Пауза"
+                >
+                  ❚❚
+                </button>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-1.5 min-w-0 flex-1">
@@ -1155,10 +1159,7 @@ export function App() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        setOnlineQueue(false);
-                        setShowOnline(true);
-                      }}
+                      onClick={() => setPlayFlow('login')}
                       className="mt-3 w-full rounded-xl border border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-bold text-cyan-100 cursor-pointer"
                     >
                       Для игры нужен аккаунт — войти или зарегистрироваться
@@ -1167,10 +1168,7 @@ export function App() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setOnlineQueue(true);
-                      setShowOnline(true);
-                    }}
+                    onClick={() => setPlayFlow('battle')}
                     className="mt-3 w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xl tracking-wide uppercase shadow-[0_8px_30px_rgba(34,211,238,0.45)] transition-all cursor-pointer"
                   >
                     В бой
@@ -1230,7 +1228,7 @@ export function App() {
               {menuTab === 'friends' && (
                 <FriendsPanel
                   api={accountRef.current?.api ?? null}
-                  onRequireAuth={() => setShowOnline(true)}
+                  onRequireAuth={() => setPlayFlow('login')}
                   onSessionRefresh={() => void refreshSession()}
                 />
               )}
@@ -1238,7 +1236,7 @@ export function App() {
               {menuTab === 'shop' && (
                 <ShopPanel
                   api={accountRef.current?.api ?? null}
-                  onRequireAuth={() => setShowOnline(true)}
+                  onRequireAuth={() => setPlayFlow('login')}
                   onSessionRefresh={() => void refreshSession()}
                 />
               )}
@@ -1529,10 +1527,7 @@ export function App() {
               {onlineRef.current ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    exitOnline();
-                    setShowOnline(true);
-                  }}
+                  onClick={() => exitOnline()}
                   className="flex-[1.35] py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-400 to-violet-400 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide cursor-pointer transition-all"
                 >
                   В лобби
@@ -1551,12 +1546,12 @@ export function App() {
         </div>
       )}
 
-      {showOnline && (
-        <OnlineModal
-          autoQueue={onlineQueue}
+      {playFlow && (
+        <PlayFlow
           apiBase={ONLINE_API_BASE}
           socketUrl={onlineSocketUrl()}
-          onClose={() => setShowOnline(false)}
+          mode={playFlow}
+          onClose={() => setPlayFlow(null)}
           onBattleStart={handleOnlineBattleStart}
           onSession={applyServerProfile}
         />

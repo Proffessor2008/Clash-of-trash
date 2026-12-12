@@ -1,0 +1,275 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArenaApi, ApiError, type SessionWire } from '../net/api';
+import { ArenaSocket, type ServerMessage } from '../net/socket';
+import { clearStoredSession, loadStoredSession, storeSession } from '../net/session';
+import type { OnlineHandoff } from './OnlineModal';
+
+interface PlayFlowProps {
+  apiBase: string;
+  socketUrl: string;
+  mode: 'battle' | 'login';
+  onClose: () => void;
+  onBattleStart: (handoff: OnlineHandoff) => void;
+  onSession: (session: SessionWire, api: ArenaApi) => void;
+}
+
+type Stage = 'loading' | 'auth' | 'searching';
+
+/**
+ * Account gate + matchmaking in one compact flow.
+ * Battle mode: restore or create a session, connect the socket and join the queue
+ * immediately; the server falls back to a bot after its matchmaking window.
+ * Login mode: just sign in and hand the profile back to the menu.
+ */
+export const PlayFlow: React.FC<PlayFlowProps> = ({
+  apiBase,
+  socketUrl,
+  mode,
+  onClose,
+  onBattleStart,
+  onSession,
+}) => {
+  const api = useMemo(() => new ArenaApi(apiBase), [apiBase]);
+  const [stage, setStage] = useState<Stage>('loading');
+  const [session, setSession] = useState<SessionWire | null>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [nick, setNick] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [queue, setQueue] = useState<{ searching: boolean; secondsLeft: number }>({
+    searching: false,
+    secondsLeft: 0,
+  });
+
+  const sessionRef = useRef<SessionWire | null>(null);
+  const socketRef = useRef<ArenaSocket | null>(null);
+  const unsubRef = useRef<(() => void) | null>(null);
+  const handoffRef = useRef(false);
+
+  const handleMessage = useCallback(
+    (msg: ServerMessage) => {
+      if (msg.t === 'queue.status') {
+        setQueue({ searching: msg.searching, secondsLeft: msg.secondsLeft });
+        return;
+      }
+      if (msg.t === 'match.start') {
+        const active = sessionRef.current;
+        const socket = socketRef.current;
+        if (!active || !socket) return;
+        handoffRef.current = true;
+        onBattleStart({ info: msg, socket, api, session: active });
+        return;
+      }
+      if (msg.t === 'error') setError(msg.message);
+    },
+    [api, onBattleStart]
+  );
+
+  const start = useCallback(
+    async (next: SessionWire) => {
+      sessionRef.current = next;
+      setSession(next);
+      onSession(next, api);
+      if (mode === 'login') {
+        onClose();
+        return;
+      }
+      setStage('searching');
+      const socket = new ArenaSocket(socketUrl);
+      socketRef.current = socket;
+      unsubRef.current = socket.onMessage(handleMessage);
+      try {
+        await socket.connect(next.token);
+        socket.send({ t: 'queue.join' });
+      } catch {
+        setError('Не удалось подключиться к серверу матчей');
+      }
+    },
+    [api, handleMessage, mode, onClose, onSession, socketUrl]
+  );
+
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const restore = async () => {
+      const stored = loadStoredSession();
+      if (!stored) {
+        if (!cancelled) setStage('auth');
+        return;
+      }
+      api.setToken(stored.token);
+      try {
+        const restored = await api.me();
+        if (!cancelled) await startRef.current(restored);
+      } catch {
+        clearStoredSession();
+        if (!cancelled) setStage('auth');
+      }
+    };
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      unsubRef.current?.();
+      if (!handoffRef.current) {
+        socketRef.current?.close();
+        socketRef.current = null;
+      }
+    };
+  }, []);
+
+  const cancel = () => {
+    socketRef.current?.send({ t: 'queue.leave' });
+    socketRef.current?.close();
+    socketRef.current = null;
+    onClose();
+  };
+
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next =
+        authMode === 'login'
+          ? await api.login({ email, password })
+          : await api.register({ email, nick, password });
+      storeSession(next);
+      api.setToken(next.token);
+      await start(next);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Не удалось выполнить вход');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/86 backdrop-blur-md p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-cyan-400/35 bg-[#081124]/97 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-black uppercase tracking-wide text-white">
+              {mode === 'battle' ? 'Поиск боя' : 'Аккаунт'}
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {mode === 'battle'
+                ? 'Аккаунт нужен для сохранения прогресса'
+                : 'Войдите, чтобы прогресс сохранялся на всех устройствах'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={cancel}
+            className="w-7 h-7 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 text-lg leading-none"
+            aria-label="Закрыть"
+          >
+            ×
+          </button>
+        </div>
+
+        {stage === 'loading' && (
+          <div className="py-10 text-center text-sm text-slate-400">Проверяем сессию…</div>
+        )}
+
+        {stage === 'auth' && (
+          <div className="mt-3">
+            <div className="flex rounded-xl bg-slate-950 border border-slate-800 p-0.5">
+              {(['login', 'register'] as const).map((entry) => (
+                <button
+                  key={entry}
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(entry);
+                    setError(null);
+                  }}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-black uppercase cursor-pointer ${
+                    authMode === entry ? 'bg-cyan-400 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  {entry === 'login' ? 'Вход' : 'Регистрация'}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 flex flex-col gap-2">
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="E-mail"
+                type="email"
+                autoComplete="email"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400"
+              />
+              {authMode === 'register' && (
+                <input
+                  value={nick}
+                  onChange={(e) => setNick(e.target.value)}
+                  placeholder="Ник (3–16 символов)"
+                  maxLength={16}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400"
+                />
+              )}
+              <input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Пароль"
+                type="password"
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void submit();
+                }}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+
+            {error && <div className="mt-2 text-[11px] font-bold text-rose-300">{error}</div>}
+
+            <button
+              type="button"
+              onClick={() => void submit()}
+              disabled={busy || !email.trim() || !password}
+              className="mt-3 w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 text-sm font-black uppercase disabled:opacity-40 cursor-pointer"
+            >
+              {busy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Создать аккаунт'}
+            </button>
+          </div>
+        )}
+
+        {stage === 'searching' && (
+          <div className="mt-4 text-center">
+            <div className="text-3xl font-black text-cyan-200 tabular-nums">Поиск боя… {queue.secondsLeft}с</div>
+            <p className="mt-2 text-[11.5px] leading-snug text-slate-400">
+              Если живой соперник не найдётся за 10 секунд, сервер подберёт бота со случайной
+              сложностью — вы всё равно начнёте бой.
+            </p>
+            {session && (
+              <div className="mt-2 text-[10.5px] text-slate-500">
+                {session.user.nick} #{session.user.tag}
+              </div>
+            )}
+            {error && <div className="mt-2 text-[11px] font-bold text-rose-300">{error}</div>}
+            <button
+              type="button"
+              onClick={cancel}
+              className="mt-3 w-full py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold uppercase cursor-pointer"
+            >
+              Отменить
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
