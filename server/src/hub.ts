@@ -62,7 +62,9 @@ export class Hub implements RealtimeNotifier {
         return;
       }
       // Disable Nagle: game inputs are tiny and must not wait for coalescing
-      socket.setNoDelay(true);
+      if ('setNoDelay' in socket) {
+        (socket as unknown as { setNoDelay(value: boolean): void }).setNoDelay(true);
+      }
       this.wss.handleUpgrade(req, socket, head, (ws) => {
         this.wss.emit('connection', ws, req, userId);
       });
