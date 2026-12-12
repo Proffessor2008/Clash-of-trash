@@ -2188,6 +2188,11 @@ export class ArenaRenderer {
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 1.2;
       ctx.stroke();
+      // The bow follows the current target (angle is set by combat code)
+      ctx.save();
+      ctx.translate(0, -r * 0.8);
+      ctx.rotate(angle + Math.PI / 2);
+      ctx.translate(0, r * 0.8);
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
@@ -2208,6 +2213,7 @@ export class ArenaRenderer {
       ctx.moveTo(0, -r * 0.7);
       ctx.lineTo(0, -r * 2.2);
       ctx.stroke();
+      ctx.restore();
       return;
     }
 

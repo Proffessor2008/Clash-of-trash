@@ -1476,6 +1476,26 @@ export class GameEngine {
     }
 
     if (u.isBuilding) {
+      if (bestInSight) return bestInSight;
+      // Siege crossbow also shoots towers when no ground troops are in range
+      if (u.cardId === 'crossbow') {
+        let towerTarget: TargetRef | null = null;
+        let towerDist = Infinity;
+        const buildingMinRange = CARDS[u.cardId].minRange ?? 0;
+        for (const t of this.towers) {
+          if (t.team !== enemy || t.destroyed) continue;
+          const dist = Math.hypot(t.x - u.x, t.y - u.y) - u.radius - t.radius;
+          if (dist <= u.range && dist >= buildingMinRange && dist < towerDist) {
+            towerDist = dist;
+            towerTarget = { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius };
+          }
+        }
+        if (towerTarget) {
+          u.lockedTargetKey = towerTarget.key;
+          u.lockedEngagedKey = null;
+        }
+        return towerTarget;
+      }
       return bestInSight;
     }
 
@@ -2100,6 +2120,39 @@ export class GameEngine {
             this.addShake(1.6);
             if (this.isAudioLive())
                 this.audio?.playTowerShot(false);
+            return;
+        }
+        if (u.cardId === 'crossbow') {
+            const sx = u.x + Math.cos(u.angle) * (u.radius * 0.9);
+            const sy = u.y - 10 + Math.sin(u.angle) * (u.radius * 0.5);
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
+            const ang = Math.atan2(ty - sy, target.x - sx);
+            this.projectiles.push({
+                id: this.nextId++,
+                team: u.team,
+                kind: 'arrow',
+                x: sx,
+                y: sy,
+                startX: sx,
+                startY: sy,
+                targetX: target.x,
+                targetY: ty,
+                targetKey: target.key,
+                speed: 720,
+                progress: 0,
+                duration: 0,
+                arcHeight: 0,
+                damage: u.damage,
+                towerDamageMultiplier: 1,
+                splashRadius: 0,
+                slowDuration: 0,
+                knockback: 0,
+                angle: ang,
+                trail: [],
+            });
+            this.spawnMuzzleFlash(sx, sy, ang, 10, '#fbbf24');
+            if (this.isAudioLive())
+                this.audio?.playArrow();
             return;
         }
         if (u.cardId === 'archer' || u.cardId === 'interceptor' || u.cardId === 'cryomage') {
