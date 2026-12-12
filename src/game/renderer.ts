@@ -2089,12 +2089,12 @@ export class ArenaRenderer {
     const sweep = Math.sin(k * Math.PI);
     if (sweep <= 0.06) return;
     const pal = TEAM_PALETTE[u.team];
-    const r = this.rigSpriteSize(u) * 0.4;
+    const r = this.rigSpriteSize(u) * 0.22;
     ctx.save();
     ctx.translate(u.x, drawY + r * 0.15);
     ctx.rotate(u.angle);
     ctx.lineCap = 'round';
-    ctx.globalAlpha = sweep * 0.95;
+    ctx.globalAlpha = sweep * 0.7;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 4.6;
     ctx.beginPath();
@@ -2240,6 +2240,12 @@ export class ArenaRenderer {
     ctx.beginPath();
     ctx.ellipse(u.x, u.y + u.radius * 0.45, shadowR, shadowR * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Team ring lives on the ground too, so it never turns with a hull.
+    ctx.strokeStyle = u.team === 'blue' ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + u.radius * 0.45, shadowR * 1.2, shadowR * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
     const stunJx = u.stunTimer > 0 ? Math.sin(t * 72 + u.id * 3.1) * 1.8 : 0;
     const stunJy = u.stunTimer > 0 ? Math.cos(t * 63 + u.id * 1.7) * 1.2 : 0;

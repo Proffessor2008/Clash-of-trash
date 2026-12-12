@@ -60,8 +60,8 @@ function renderRigSvg(cardId: CardId, team: Team): string {
   // The data URI needs an explicit namespace and a raster size for crisp downscaling.
   return markup
     .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" ')
-    // The rigs carry a baked floor shadow; keep it nearly transparent, the arena owns the shadow.
-    .replace(/fill="#020617" opacity="0.[34][0-9]?"/g, 'fill="#020617" opacity="0.08"');
+    // Drop the baked floor shadow: it rotates with air units and would sit beside them.
+    .replace(/<ellipse[^>]*fill="#020617"[^>]*\/>/g, '');
 }
 
 /** Ready sprite for drawImage, or null while the cache is still warming up. */

@@ -190,7 +190,7 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
 
       <g className={`us-state-${state} ${family === 'building' || family === 'spell' ? 'rig-fixed' : ''}`}>
         <g transform={`translate(80, 88) scale(${fit})`}>
-          {team && (
+          {team && mode !== 'sprite' && (
             <g>
               <ellipse cy="34" rx="30" ry="9" fill={teamColor} opacity="0.16" />
               <ellipse cy="34" rx="30" ry="9" fill="none" stroke={teamColor} strokeWidth="1.8" opacity="0.75" />
