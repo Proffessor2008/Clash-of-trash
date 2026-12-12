@@ -60,12 +60,13 @@ function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
     spawnInterval: def.spawnInterval ?? 0,
     spawnPulse: 0,
     chargeRatio: 0,
-    aimX: state.x,
-    aimY: state.y,
+    aimX: mirror ? ARENA_W - state.x : state.x,
+    aimY: mirror ? ARENA_H - state.y : state.y,
     hasAimLock: false,
     lockedTargetKey: null,
     lockedEngagedKey: null,
-    preferredLane: state.x < ARENA_W / 2 ? 'left' : 'right',
+    preferredLane:
+      mirror ? (state.x < ARENA_W / 2 ? 'right' : 'left') : state.x < ARENA_W / 2 ? 'left' : 'right',
     stealthed: state.s === 1,
     stealthCooldown: 0,
     healCooldown: 0,
@@ -73,17 +74,24 @@ function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
 }
 
 function toTower(state: MatchState['towers'][number], mirror: boolean): Tower {
-  const slot = state.sl as TowerSlot;
+  const rawSlot = state.sl as TowerSlot;
   const team = mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm;
-  const position = TOWER_POSITIONS[team][slot] ?? TOWER_POSITIONS[team].left;
+  const slot = mirror
+    ? rawSlot === 'left'
+      ? 'right'
+      : rawSlot === 'right'
+        ? 'left'
+        : rawSlot
+    : rawSlot;
+  const base = TOWER_POSITIONS[state.tm][rawSlot] ?? TOWER_POSITIONS[state.tm].left;
   const config = slot === 'citadel' ? TOWER_CONFIG.citadel : TOWER_CONFIG.lane;
   return {
     id: state.id,
     team,
     slot,
     level: state.lv,
-    x: position.x,
-    y: position.y,
+    x: mirror ? ARENA_W - base.x : base.x,
+    y: mirror ? ARENA_H - base.y : base.y,
     radius: config.radius,
     hp: state.hp,
     displayHp: state.hp,
