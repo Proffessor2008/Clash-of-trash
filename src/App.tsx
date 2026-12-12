@@ -12,6 +12,7 @@ import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { ShopPanel } from './components/ShopPanel';
 import { ProfilePanel } from './components/ProfilePanel';
+import { SettingsPanel } from './components/SettingsPanel';
 import { PlayerTray } from './components/PlayerTray';
 import { ARENAS, getArenaForTrophies, getArenaProgress } from './game/arenas';
 import { sound } from './game/audio';
@@ -71,6 +72,22 @@ const CrownCores: React.FC<{ count: number; team: Team; size?: 'sm' | 'md' | 'lg
     </div>
   );
 };
+
+const GearIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.1"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="3.2" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+  </svg>
+);
 
 const SoundIcon: React.FC<{ muted: boolean; className?: string }> = ({ muted, className = 'w-4 h-4' }) =>
   muted ? (
@@ -146,6 +163,7 @@ export function App() {
   const [flipP2, setFlipP2] = useState<boolean>(true);
   const [showDeck, setShowDeck] = useState<boolean>(false);
   const [showUnits, setShowUnits] = useState<boolean>(false);
+  const [showSettings, setShowSettings] = useState<boolean>(false);
   const [menuTab, setMenuTab] = useState<MenuTab>('battle');
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
@@ -1285,27 +1303,40 @@ export function App() {
                 {menuTab === 'battle' && (
                 <div className="grid justify-center gap-3 lg:grid-cols-[minmax(0,540px)_minmax(300px,340px)] lg:items-start">
                 <div className="flex flex-col rounded-3xl border border-cyan-400/30 bg-[#071022]/90 backdrop-blur-md px-4 sm:px-5 py-5 shadow-[0_24px_80px_rgba(0,0,0,0.78)]">
-                  <div className="flex items-center gap-3">
-                    <svg viewBox="0 0 80 80" className="w-12 h-12 shrink-0 drop-shadow-[0_0_18px_rgba(56,189,248,0.6)]">
-                      <defs>
-                        <linearGradient id="crestGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#fb7185" />
-                          <stop offset="50%" stopColor="#e879f9" />
-                          <stop offset="100%" stopColor="#22d3ee" />
-                        </linearGradient>
-                      </defs>
-                      <polygon points="40,5 70,22 70,58 40,75 10,58 10,22" fill="#0b152b" stroke="url(#crestGrad2)" strokeWidth="3.2" />
-                      <polygon points="40,18 54,40 40,62 26,40" fill="url(#crestGrad2)" />
-                      <polygon points="40,25 47,40 40,54 33,40" fill="#ffffff" fillOpacity="0.72" />
-                    </svg>
-                    <div className="min-w-0">
-                      <div className="text-[9px] font-black uppercase tracking-[0.24em] text-cyan-300/90">
-                        Кибер-Фэнтези Арена
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <svg viewBox="0 0 80 80" className="w-12 h-12 shrink-0 drop-shadow-[0_0_18px_rgba(56,189,248,0.6)]">
+                        <defs>
+                          <linearGradient id="crestGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#fb7185" />
+                            <stop offset="50%" stopColor="#e879f9" />
+                            <stop offset="100%" stopColor="#22d3ee" />
+                          </linearGradient>
+                        </defs>
+                        <polygon points="40,5 70,22 70,58 40,75 10,58 10,22" fill="#0b152b" stroke="url(#crestGrad2)" strokeWidth="3.2" />
+                        <polygon points="40,18 54,40 40,62 26,40" fill="url(#crestGrad2)" />
+                        <polygon points="40,25 47,40 40,54 33,40" fill="#ffffff" fillOpacity="0.72" />
+                      </svg>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-black uppercase tracking-[0.24em] text-cyan-300/90">
+                          Кибер-Фэнтези Арена
+                        </div>
+                        <h1 className="text-[22px] font-black tracking-tight text-white leading-none sm:text-2xl">
+                          TRASH <span className="bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">MANAL</span>
+                        </h1>
                       </div>
-                      <h1 className="text-2xl font-black tracking-tight text-white leading-none">
-                        TRASH <span className="bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">MANAL</span>
-                      </h1>
                     </div>
+
+                    {/* Settings hub: history, leaderboards and graphics */}
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings(true)}
+                      className="group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#062246] bg-gradient-to-b from-[#5bcaff] via-[#1e93f2] to-[#0a58b8] text-white shadow-[0_4px_0_#062246,inset_0_2px_0_rgba(255,255,255,0.5)] transition-[filter,transform] duration-100 hover:brightness-110 active:translate-y-[3px] active:shadow-[0_1px_0_#062246] cursor-pointer"
+                      aria-label="Настройки"
+                      title="Настройки"
+                    >
+                      <GearIcon className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" />
+                    </button>
                   </div>
 
                   <button
@@ -1539,8 +1570,6 @@ export function App() {
                   account={account}
                   profile={hud.profile}
                   deck={hud.decks.blue}
-                  quality={quality}
-                  onQualityChange={setQuality}
                   onRequireAuth={() => setPlayFlow('login')}
                   onLogout={() => {
                     clearStoredSession();
@@ -1973,6 +2002,25 @@ export function App() {
           }}
           onBattleStart={handleOnlineBattleStart}
           onSession={applyServerProfile}
+        />
+      )}
+
+      {showSettings && hud.phase === 'menu' && (
+        <SettingsPanel
+          api={accountRef.current?.api ?? null}
+          apiBase={ONLINE_API_BASE}
+          quality={quality}
+          onQualityChange={setQuality}
+          muted={hud.muted}
+          onToggleMute={() => engineRef.current?.toggleMute()}
+          fullscreenSupported={fullscreenSupported}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+          onRequireAuth={() => {
+            setShowSettings(false);
+            setPlayFlow('login');
+          }}
+          onClose={() => setShowSettings(false)}
         />
       )}
 

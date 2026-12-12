@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CARDS } from '../game/constants';
-import type { ArenaApi, FriendWire, FriendsWire, HistoryEntryWire, PublicProfileWire } from '../net/api';
+import type { ArenaApi, FriendWire, FriendsWire, PublicProfileWire } from '../net/api';
 
 interface FriendsPanelProps {
   api: ArenaApi | null;
@@ -16,7 +16,6 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   onInvite,
 }) => {
   const [friends, setFriends] = useState<FriendsWire | null>(null);
-  const [history, setHistory] = useState<HistoryEntryWire[]>([]);
   const [code, setCode] = useState('');
   const [link, setLink] = useState('');
   const [input, setInput] = useState('');
@@ -30,9 +29,8 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   const load = useCallback(async () => {
     if (!api) return;
     try {
-      const [friendsData, historyData, codeData] = await Promise.all([api.friends(), api.history(), api.friendCode()]);
+      const [friendsData, codeData] = await Promise.all([api.friends(), api.friendCode()]);
       setFriends(friendsData);
-      setHistory(historyData.matches);
       setCode(codeData.code);
       setLink(`${window.location.origin}/?friend=${codeData.code}`);
       setError(null);
@@ -78,8 +76,8 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
     return (
       <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-700/70 bg-slate-950/70 p-5 text-center">
         <div className="text-3xl mb-2">👥</div>
-        <h3 className="text-lg font-black text-white">Друзья и история</h3>
-        <p className="text-xs text-slate-400 mt-1">Войдите в аккаунт, чтобы добавлять друзей и видеть историю боёв.</p>
+        <h3 className="text-lg font-black text-white">Друзья</h3>
+        <p className="text-xs text-slate-400 mt-1">Войдите в аккаунт, чтобы добавлять друзей и приглашать их в бой.</p>
         <button
           type="button"
           onClick={onRequireAuth}
@@ -250,39 +248,6 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
         </div>
       </div>
 
-      {/* History */}
-      <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-3">
-        <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">История боёв</div>
-        {history.length === 0 && <p className="text-[11px] text-slate-500">Боёв пока нет.</p>}
-        <div className="flex flex-col divide-y divide-slate-800/70">
-          {history.slice(0, 20).map((match) => {
-            const won = match.winner === match.mySide;
-            const draw = match.winner === 'draw';
-            return (
-              <div key={match.id} className="flex items-center justify-between gap-2 py-1.5">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-200 truncate">
-                    {match.opponent ? match.opponent.nick : 'Бот'}
-                    <span className="ml-1.5 text-[9px] font-black uppercase text-slate-500">
-                      {match.mode === 'bot' ? 'ИИ' : match.mode === 'friendly' ? 'дружеский' : 'рейтинг'}
-                    </span>
-                  </div>
-                  <div className="text-[9.5px] text-slate-500">
-                    {new Date(match.startedAt).toLocaleDateString('ru-RU')} · {match.blueCrowns}:{match.redCrowns}
-                  </div>
-                </div>
-                <span
-                  className={`text-[10px] font-black uppercase ${
-                    draw ? 'text-slate-400' : won ? 'text-emerald-300' : 'text-rose-300'
-                  }`}
-                >
-                  {draw ? 'Ничья' : won ? 'Победа' : 'Поражение'}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
       {selectedFriend && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4"

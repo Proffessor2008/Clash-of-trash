@@ -178,16 +178,21 @@ export class Hub implements RealtimeNotifier {
       if (set.size === 0) this.clients.delete(client.userId);
     }
     this.sockets.delete(client.socket);
-    this.matchmaker.leave(client.userId);
 
-    if ((this.clients.get(client.userId)?.size ?? 0) === 0 && this.battleByUser.has(client.userId)) {
+    // Only the player's last socket may cancel the search. A background lobby /
+    // second-tab socket closing must not silently remove the player that
+    // another socket is currently queuing with.
+    const stillOnline = (this.clients.get(client.userId)?.size ?? 0) > 0;
+    if (!stillOnline) this.matchmaker.leave(client.userId);
+
+    if (!stillOnline && this.battleByUser.has(client.userId)) {
       const matchId = this.battleByUser.get(client.userId)!;
       if (this.battles.has(matchId)) this.startDisconnect(client.userId, matchId);
       else this.leaveBattle(client.userId);
     }
     // Bot matches have no server Battle: closing the tab must not leave the
     // player stuck in the "in battle" presence state.
-    if ((this.clients.get(client.userId)?.size ?? 0) === 0 && this.inBattle.has(client.userId)) {
+    if (!stillOnline && this.inBattle.has(client.userId)) {
       const matchId = this.battleByUser.get(client.userId);
       if (matchId === undefined || !this.battles.has(matchId)) {
         this.battleByUser.delete(client.userId);
@@ -270,14 +275,14 @@ export class Hub implements RealtimeNotifier {
     }
     const profile = await this.repo.getProfile(client.userId);
     this.matchmaker.join(client.userId, profile.trophies);
-    this.send(client, {
-      t: 'queue.status',
-      searching: true,
-      secondsLeft: Math.ceil(this.config.matchWindowMs / 1000),
-    });
+    this.sendQueueStatus(client);
   }
 
-  /** Repeat query without creating a new matchmaking window. */
+  /**
+   * Repeat query without creating a new matchmaking window.
+   * Never creates a match: the matchmaker is the only owner of match creation,
+   * so a poll can not race a PvP match and replace it with a bot.
+   */
   private async pollQueue(client: Client): Promise<void> {
     const bot = this.botMatches.get(client.userId);
     if (bot) {
@@ -285,35 +290,69 @@ export class Hub implements RealtimeNotifier {
       return;
     }
     const activeId = this.battleByUser.get(client.userId);
-    if (activeId !== undefined && this.battles.has(activeId)) {
-      this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
+    if (activeId !== undefined) {
+      const battle = this.battles.get(activeId);
+      if (battle) {
+        // Recover a lost match.start packet instead of failing the poll.
+        const me = battle.participants().find((player) => player.userId === client.userId);
+        const opponent = battle.participants().find((player) => player.userId !== client.userId);
+        this.send(client, {
+          t: 'match.resume',
+          matchId: activeId,
+          mode: battle.mode,
+          ranked: battle.ranked,
+          side: me?.team ?? 'blue',
+          opponent: opponent ? await this.publicUser(opponent.userId) : null,
+        });
+        return;
+      }
+    }
+    // Both players of a PvP match are reserved while it is being created, so
+    // they are briefly absent from queue.waiting(). Do not mistake that for a
+    // finished search and hand out a bot.
+    if (this.matchmaker.isReserved(client.userId)) {
+      this.sendQueueStatus(client, 1);
       return;
     }
-    const entry = this.matchmaker.waiting().find((item) => item.userId === client.userId);
-    if (entry) {
-      const leftMs = Math.max(0, this.config.matchWindowMs - (this.config.now() - entry.joinedAt));
-      this.send(client, {
-        t: 'queue.status',
-        searching: true,
-        secondsLeft: Math.ceil(leftMs / 1000),
-      });
+    if (this.matchmaker.has(client.userId)) {
+      this.sendQueueStatus(client);
       return;
     }
-    // The window has passed and no match exists: start a bot right away.
+    // The queue entry was lost (reconnect, server restart). Re-enter with the
+    // original deadline and let the matchmaker decide: a live opponent that is
+    // already waiting is always preferred over a bot.
     const profile = await this.repo.getProfile(client.userId);
-    this.matchmaker.join(client.userId, profile.trophies);
-    this.matchmaker.startBotNow(client.userId);
+    this.matchmaker.join(client.userId, profile.trophies, { keepDeadline: true });
+    this.sendQueueStatus(client);
+  }
+
+  private sendQueueStatus(client: Client, secondsOverride?: number): void {
+    const entry = this.matchmaker.waiting().find((item) => item.userId === client.userId);
+    const leftMs = entry
+      ? Math.max(0, this.config.matchWindowMs - (this.config.now() - entry.joinedAt))
+      : 0;
+    this.send(client, {
+      t: 'queue.status',
+      searching: true,
+      secondsLeft: secondsOverride ?? Math.max(1, Math.ceil(leftMs / 1000)),
+    });
   }
 
   private tickQueue(): void {
     void this.matchmaker.tick().catch((error) => console.error('[arena] matchmaker tick failed', error));
     const now = this.config.now();
     for (const entry of this.matchmaker.waiting()) {
+      // A search can not outlive the player's last socket: a ghost entry would
+      // otherwise be paired with a real opponent and instantly forfeit.
+      if (!this.isOnline(entry.userId)) {
+        this.matchmaker.leave(entry.userId);
+        continue;
+      }
       const leftMs = Math.max(0, this.config.matchWindowMs - (now - entry.joinedAt));
       this.notifyUser(entry.userId, {
         t: 'queue.status',
         searching: true,
-        secondsLeft: Math.ceil(leftMs / 1000),
+        secondsLeft: Math.max(1, Math.ceil(leftMs / 1000)),
       });
     }
   }
@@ -363,6 +402,11 @@ export class Hub implements RealtimeNotifier {
       this.send(client, { t: 'error', code: 'in_battle', message: 'Кто-то уже в бою' });
       return;
     }
+
+    // A player who accepts a friendly battle must not stay in ranked queue:
+    // the matchmaker could otherwise pair them into a second, simultaneous battle.
+    this.matchmaker.leave(invite.fromId);
+    this.matchmaker.leave(invite.toId);
 
     const matchId = await this.repo.createMatch({
       mode: 'friendly',

@@ -161,6 +161,33 @@ test('PostgreSQL: награды за бой с ботом сохраняютс�
   assert.equal(history.body.matches[0].mode, 'bot');
 });
 
+test('PostgreSQL: лидерборд и место игрока', async () => {
+  const player = await register();
+  const win = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 100 },
+    player.token
+  );
+  assert.equal(win.status, 200);
+
+  const board = await api('GET', '/api/leaderboard?limit=100', undefined, player.token);
+  assert.equal(board.status, 200);
+  assert.ok(board.body.entries.length > 0);
+  assert.equal(board.body.entries[0].rank, 1);
+  for (let i = 1; i < board.body.entries.length; i += 1) {
+    assert.ok(board.body.entries[i - 1].trophies >= board.body.entries[i].trophies, 'кубки по убыванию');
+  }
+  const mine = board.body.entries.find((entry: { userId: number }) => entry.userId === player.user.id);
+  assert.ok(mine, 'игрок должен попасть в топ-100');
+  assert.equal(board.body.me.userId, player.user.id);
+  assert.equal(board.body.me.rank, mine.rank);
+
+  const anon = await api('GET', '/api/leaderboard');
+  assert.equal(anon.status, 200);
+  assert.equal(anon.body.me, null);
+});
+
 test('PostgreSQL: телеметрия карт пишется и агрегируется', async () => {
   const store = new PostgresStore('postgres://memory/arena', pool);
   const now = Date.now();

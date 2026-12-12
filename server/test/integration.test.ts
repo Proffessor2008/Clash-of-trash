@@ -246,6 +246,128 @@ test('очередь: одинокий игрок получает бота со
   client.close();
 });
 
+test('очередь: живой соперник важнее бота при большой разнице кубков', async () => {
+  const a = await register();
+  const b = await register();
+  // A fresh account and an experienced one must still meet in PvP: the trophy
+  // window decides who is the best opponent, never whether a human gets a bot.
+  await app.store.saveProfileState(a.user.id, {
+    coins: 0,
+    trophies: 0,
+    bestTrophies: 0,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    streak: 0,
+  });
+  await app.store.saveProfileState(b.user.id, {
+    coins: 0,
+    trophies: 4000,
+    bestTrophies: 4000,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    streak: 0,
+  });
+
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+
+  const [startA, startB] = await Promise.all([ca.next('match.start', 5000), cb.next('match.start', 5000)]);
+  assert.equal(startA.mode, 'ranked', 'живой соперник должен дать PvP-матч, а не бота');
+  assert.equal(startB.mode, 'ranked');
+  assert.equal(startA.matchId, startB.matchId);
+  assert.equal(startA.opponent.id, b.user.id);
+
+  ca.close();
+  cb.close();
+});
+
+test('очередь: queue.poll во время создания PvP не подменяет бой ботом', async () => {
+  const a = await register();
+  const b = await register();
+  const store = app.store as any;
+  const original = Object.getPrototypeOf(store).createMatch;
+  const gate = { release: null as null | (() => void), delayed: true };
+  // Hold the ranked match creation so both clients poll while the matchmaker
+  // has already claimed them but has not sent match.start yet.
+  store.createMatch = async (input: { mode: string }) => {
+    if (gate.delayed && input.mode === 'ranked') {
+      gate.delayed = false;
+      await new Promise<void>((resolve) => {
+        gate.release = resolve;
+      });
+    }
+    return original.call(store, input);
+  };
+
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  try {
+    await ca.next('hello');
+    await cb.next('hello');
+    ca.send({ t: 'queue.join' });
+    cb.send({ t: 'queue.join' });
+
+    const deadline = Date.now() + 3000;
+    while (!gate.release && Date.now() < deadline) await sleep(10);
+    assert.ok(gate.release, 'создание PvP-матча должно было начаться');
+
+    ca.send({ t: 'queue.poll' });
+    cb.send({ t: 'queue.poll' });
+    await sleep(120);
+    gate.release?.();
+
+    const [startA, startB] = await Promise.all([ca.next('match.start', 5000), cb.next('match.start', 5000)]);
+    assert.equal(startA.mode, 'ranked');
+    assert.equal(startB.mode, 'ranked');
+    assert.equal(startA.matchId, startB.matchId);
+    await ca.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+    await cb.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+    // A poll must never produce a second (bot) match for the same player.
+    await sleep(150);
+    assert.equal(ca.messages.filter((msg) => msg.t === 'match.start').length, 0);
+    assert.equal(cb.messages.filter((msg) => msg.t === 'match.start').length, 0);
+  } finally {
+    delete store.createMatch;
+    ca.close();
+    cb.close();
+  }
+});
+
+test('очередь: закрытие второго сокета не отменяет поиск', async () => {
+  const a = await register();
+  const b = await register();
+  const searching = await TestClient.open(a.token);
+  const lobby = await TestClient.open(a.token);
+  const opponent = await TestClient.open(b.token);
+  await searching.next('hello');
+  await lobby.next('hello');
+  await opponent.next('hello');
+
+  searching.send({ t: 'queue.join' });
+  await sleep(120);
+  // A background/lobby socket going away must not silently drop the search
+  // that the active socket owns.
+  lobby.close();
+  await sleep(120);
+  opponent.send({ t: 'queue.join' });
+
+  const [startA, startB] = await Promise.all([searching.next('match.start', 5000), opponent.next('match.start', 5000)]);
+  assert.equal(startA.mode, 'ranked');
+  assert.equal(startB.mode, 'ranked');
+  assert.equal(startA.matchId, startB.matchId);
+
+  searching.close();
+  opponent.close();
+});
+
 test('дружеский бой: приглашение, принятие и отсутствие рейтинга', async () => {
   const a = await register();
   const b = await register();
@@ -453,6 +575,33 @@ test('награды за бой с ботом считает сервер', asy
   const botMatch = history.body.matches.find((match: { mode: string }) => match.mode === 'bot');
   assert.equal(botMatch.mySide, 'blue');
   assert.equal(botMatch.winner, 'red');
+});
+
+test('лидерборд: кубки, места и текущий игрок', async () => {
+  const player = await register();
+  const win = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 100 },
+    player.token
+  );
+  assert.equal(win.status, 200);
+
+  const board = await api('GET', '/api/leaderboard?limit=100', undefined, player.token);
+  assert.equal(board.status, 200);
+  assert.ok(board.body.entries.length > 0);
+  assert.equal(board.body.entries[0].rank, 1);
+  for (let i = 1; i < board.body.entries.length; i += 1) {
+    assert.ok(board.body.entries[i - 1].trophies >= board.body.entries[i].trophies, 'кубки по убыванию');
+  }
+  const mine = board.body.entries.find((entry: { userId: number }) => entry.userId === player.user.id);
+  assert.ok(mine, 'игрок должен попасть в топ-100');
+  assert.equal(board.body.me.userId, player.user.id);
+  assert.equal(board.body.me.rank, mine.rank);
+
+  const anon = await api('GET', '/api/leaderboard');
+  assert.equal(anon.status, 200);
+  assert.equal(anon.body.me, null);
 });
 
 test('PvP: реконнект сохраняет место в бою', async () => {

@@ -6,6 +6,7 @@ import type {
   DeckRecord,
   FriendEntry,
   InviteRecord,
+  LeaderboardRecord,
   MatchRecord,
   ProfileRecord,
   UserRecord,
@@ -529,6 +530,61 @@ export class PostgresStore implements DataStore {
   public async getMainDeck(userId: number): Promise<DeckRecord | null> {
     const decks = await this.listDecks(userId);
     return decks.find((deck) => deck.isMain) ?? decks[0] ?? null;
+  }
+
+  // ---------------------------------------------------------- leaderboard
+
+  private toLeaderboard(row: Row, rank: number): LeaderboardRecord {
+    return {
+      rank,
+      userId: Number(row.user_id),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar),
+      trophies: Number(row.trophies ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      level: Number(row.level ?? 1),
+    };
+  }
+
+  public async getLeaderboard(limit: number): Promise<LeaderboardRecord[]> {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+    const result = await this.pool.query(
+      `SELECT u.id AS user_id, u.nick, u.tag, u.avatar,
+              p.trophies, p.wins, p.losses, p.level
+       FROM users u
+       JOIN profiles p ON p.user_id = u.id
+       ORDER BY p.trophies DESC, p.wins DESC, u.id ASC
+       LIMIT $1`,
+      [safeLimit]
+    );
+    return (result.rows as Row[]).map((row, index) => this.toLeaderboard(row, index + 1));
+  }
+
+  public async getLeaderboardEntry(userId: number): Promise<LeaderboardRecord | null> {
+    const result = await this.pool.query(
+      `SELECT u.id AS user_id, u.nick, u.tag, u.avatar,
+              p.trophies, p.wins, p.losses, p.level
+       FROM users u
+       JOIN profiles p ON p.user_id = u.id
+       WHERE u.id = $1`,
+      [userId]
+    );
+    const row = result.rows[0] as Row | undefined;
+    if (!row) return null;
+    const trophies = Number(row.trophies ?? 0);
+    const wins = Number(row.wins ?? 0);
+    const ahead = await this.pool.query(
+      `SELECT COUNT(*) AS ahead
+       FROM profiles p2
+       JOIN users u2 ON u2.id = p2.user_id
+       WHERE p2.trophies > $1
+          OR (p2.trophies = $2 AND (p2.wins > $3 OR (p2.wins = $4 AND u2.id < $5)))`,
+      [trophies, trophies, wins, wins, userId]
+    );
+    const aheadRow = ahead.rows[0] as Row | undefined;
+    return this.toLeaderboard(row, Number(aheadRow?.ahead ?? 0) + 1);
   }
 
   // -------------------------------------------------------------- friends

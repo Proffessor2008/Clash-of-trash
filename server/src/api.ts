@@ -421,6 +421,16 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     });
   });
 
+  router.add('GET', '/api/leaderboard', async ({ res, url, userId }) => {
+    const rawLimit = Number(url.searchParams.get('limit') ?? 50);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.floor(rawLimit))) : 50;
+    const [entries, me] = await Promise.all([
+      repo.getLeaderboard(limit),
+      userId ? repo.getLeaderboardEntry(userId) : Promise.resolve(null),
+    ]);
+    json(res, 200, { entries, me });
+  });
+
   router.add(
     'GET',
     '/api/history',

@@ -39,6 +39,18 @@ export interface ProfileRecord {
   level: number;
 }
 
+export interface LeaderboardRecord {
+  rank: number;
+  userId: number;
+  nick: string;
+  tag: string;
+  avatar: string;
+  trophies: number;
+  wins: number;
+  losses: number;
+  level: number;
+}
+
 export interface DeckRecord {
   slot: number;
   name: string;
@@ -479,6 +491,62 @@ export class Repo {
 
   public getMainDeck(userId: number): DeckRecord | null {
     return this.listDecks(userId).find((deck) => deck.isMain) ?? this.listDecks(userId)[0] ?? null;
+  }
+
+  // ---------------------------------------------------------- leaderboard
+
+  private toLeaderboard(row: Row, rank: number): LeaderboardRecord {
+    return {
+      rank,
+      userId: Number(row.user_id),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar),
+      trophies: Number(row.trophies ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      level: Number(row.level ?? 1),
+    };
+  }
+
+  public getLeaderboard(limit: number): LeaderboardRecord[] {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+    const rows = this.db
+      .prepare(
+        `SELECT u.id AS user_id, u.nick, u.tag, u.avatar,
+                p.trophies, p.wins, p.losses, p.level
+         FROM users u
+         JOIN profiles p ON p.user_id = u.id
+         ORDER BY p.trophies DESC, p.wins DESC, u.id ASC
+         LIMIT ?`
+      )
+      .all(safeLimit) as Row[];
+    return rows.map((row, index) => this.toLeaderboard(row, index + 1));
+  }
+
+  public getLeaderboardEntry(userId: number): LeaderboardRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT u.id AS user_id, u.nick, u.tag, u.avatar,
+                p.trophies, p.wins, p.losses, p.level
+         FROM users u
+         JOIN profiles p ON p.user_id = u.id
+         WHERE u.id = ?`
+      )
+      .get(userId) as Row | undefined;
+    if (!row) return null;
+    const trophies = Number(row.trophies ?? 0);
+    const wins = Number(row.wins ?? 0);
+    const ahead = this.db
+      .prepare(
+        `SELECT COUNT(*) AS ahead
+         FROM profiles p2
+         JOIN users u2 ON u2.id = p2.user_id
+         WHERE p2.trophies > ?
+            OR (p2.trophies = ? AND (p2.wins > ? OR (p2.wins = ? AND u2.id < ?)))`
+      )
+      .get(trophies, trophies, wins, wins, userId) as Row | undefined;
+    return this.toLeaderboard(row, Number(ahead?.ahead ?? 0) + 1);
   }
 
   // -------------------------------------------------------------- friends

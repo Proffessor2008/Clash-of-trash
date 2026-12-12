@@ -2,6 +2,7 @@ import type {
   DeckRecord,
   FriendEntry,
   InviteRecord,
+  LeaderboardRecord,
   MatchRecord,
   ProfileRecord,
   Repo,
@@ -48,6 +49,9 @@ export interface DataStore {
   saveDeck(userId: number, slot: number, name: string, cards: CardId[]): Promise<DeckRecord>;
   setMainDeck(userId: number, slot: number): Promise<DeckRecord | null>;
   getMainDeck(userId: number): Promise<DeckRecord | null>;
+
+  getLeaderboard(limit: number): Promise<LeaderboardRecord[]>;
+  getLeaderboardEntry(userId: number): Promise<LeaderboardRecord | null>;
 
   findUserByTag(tag: string): Promise<UserRecord | null>;
   addFriendByCode(userId: number, targetId: number, now: number): Promise<'added' | 'already' | 'self'>;
@@ -209,6 +213,12 @@ export class SqliteStore implements DataStore {
   }
   public async getMainDeck(userId: number): Promise<DeckRecord | null> {
     return this.repo.getMainDeck(userId);
+  }
+  public async getLeaderboard(limit: number): Promise<LeaderboardRecord[]> {
+    return this.repo.getLeaderboard(limit);
+  }
+  public async getLeaderboardEntry(userId: number): Promise<LeaderboardRecord | null> {
+    return this.repo.getLeaderboardEntry(userId);
   }
   public async findUserByTag(tag: string): Promise<UserRecord | null> {
     return this.repo.findUserByTag(tag);

@@ -82,6 +82,23 @@ export interface BotResultWire {
   cardProgress: Record<string, { level: number; copies: number }>;
 }
 
+export interface LeaderboardEntryWire {
+  rank: number;
+  userId: number;
+  nick: string;
+  tag: string;
+  avatar: string;
+  trophies: number;
+  wins: number;
+  losses: number;
+  level: number;
+}
+
+export interface LeaderboardWire {
+  entries: LeaderboardEntryWire[];
+  me: LeaderboardEntryWire | null;
+}
+
 export interface HistoryEntryWire {
   id: number;
   mode: string;
@@ -238,6 +255,10 @@ export class ArenaApi {
 
   public history(): Promise<{ matches: HistoryEntryWire[] }> {
     return this.request('GET', '/api/history');
+  }
+
+  public leaderboard(limit = 50): Promise<LeaderboardWire> {
+    return this.request('GET', `/api/leaderboard?limit=${limit}`);
   }
 
   public reportBotResult(input: {
