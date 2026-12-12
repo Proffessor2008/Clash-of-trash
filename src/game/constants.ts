@@ -635,7 +635,7 @@ export const CARDS: Record<CardId, CardDef> = {
     role: 'troop',
     rarity: 'core',
     isNew: true,
-    count: 1,
+    count: 2,
     hp: 180,
     damage: 0,
     attackInterval: 1,

@@ -136,7 +136,6 @@ export function App() {
   const [inviteTarget, setInviteTarget] = useState<number | null>(null);
   const [deckSlots, setDeckSlots] = useState<DeckWire[]>([]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
-  const [onlineSide, setOnlineSide] = useState<Team | null>(null);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
   const [onlineEnd, setOnlineEnd] = useState<MatchEndWire | null>(null);
@@ -712,7 +711,6 @@ export function App() {
     botMatchRef.current = null;
     setOpponentAway(false);
     setSocketOnline(true);
-    setOnlineSide(null);
     setOnlineOpponent(null);
     setOnlineOpponentAvatar(undefined);
     setOnlineEnd(null);
@@ -750,7 +748,6 @@ export function App() {
       baseHud: engine.getSnapshot(),
     };
     onlineStateRef.current = null;
-    setOnlineSide(info.side);
     setOnlineOpponent(info.opponent?.nick ?? 'Соперник');
     setOnlineOpponentAvatar(info.opponent?.avatar);
     setOnlineEnd(null);
@@ -1095,7 +1092,6 @@ export function App() {
               hoverRef.current.active = false;
             }}
             className="block w-full h-full touch-none cursor-crosshair"
-            style={onlineSide === 'red' ? { transform: 'rotate(180deg)' } : undefined}
           />
 
           {/* Compact desktop hotkey legend subtly floating outside the bridge lanes only when PC 2P upright mode is chosen */}

@@ -1,4 +1,4 @@
-import { ARENA_W, CARDS, TOWER_CONFIG, TOWER_POSITIONS } from '../game/constants';
+import { ARENA_H, ARENA_W, CARDS, TOWER_CONFIG, TOWER_POSITIONS } from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import type { MatchEndWire, MatchState, PlayerStateWire } from '../game/net-protocol';
 import type {
@@ -18,16 +18,16 @@ import type {
 const EMPTY_STATS: PlayerStats = { cardsPlayed: 0, energySpent: 0, towerDamage: 0, unitsDestroyed: 0 };
 
 /** Snapshot units are far lighter than engine units; rebuild what the renderer needs. */
-function toUnit(state: MatchState['units'][number]): Unit {
+function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
   const def = CARDS[state.c];
   return {
     id: state.id,
-    team: state.tm,
+    team: mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm,
     cardId: state.c,
     level: state.lv,
     isBuilding: state.b === 1,
-    x: state.x,
-    y: state.y,
+    x: mirror ? ARENA_W - state.x : state.x,
+    y: mirror ? ARENA_H - state.y : state.y,
     vx: 0,
     vy: 0,
     kbX: 0,
@@ -44,7 +44,7 @@ function toUnit(state: MatchState['units'][number]): Unit {
     attackInterval: def.attackInterval ?? 1,
     attackCooldown: 0,
     speed: def.speed ?? 0,
-    angle: state.a,
+    angle: mirror ? state.a + Math.PI : state.a,
     deployTimer: state.d,
     deployDuration: def.deployTime ?? 0.55,
     lifeTimer: 0,
@@ -72,13 +72,14 @@ function toUnit(state: MatchState['units'][number]): Unit {
   };
 }
 
-function toTower(state: MatchState['towers'][number]): Tower {
+function toTower(state: MatchState['towers'][number], mirror: boolean): Tower {
   const slot = state.sl as TowerSlot;
-  const position = TOWER_POSITIONS[state.tm][slot] ?? TOWER_POSITIONS[state.tm].left;
+  const team = mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm;
+  const position = TOWER_POSITIONS[team][slot] ?? TOWER_POSITIONS[team].left;
   const config = slot === 'citadel' ? TOWER_CONFIG.citadel : TOWER_CONFIG.lane;
   return {
     id: state.id,
-    team: state.tm,
+    team,
     slot,
     level: state.lv,
     x: position.x,
@@ -94,7 +95,7 @@ function toTower(state: MatchState['towers'][number]): Tower {
     active: state.ac === 1,
     awakenProgress: state.ac === 1 ? 1 : 0,
     destroyed: state.ds === 1,
-    aimAngle: state.a,
+    aimAngle: mirror ? state.a + Math.PI : state.a,
     recoil: 0,
     hitFlash: 0,
     hasteTimer: 0,
@@ -105,17 +106,19 @@ function toTower(state: MatchState['towers'][number]): Tower {
   };
 }
 
-function toProjectile(state: MatchState['projectiles'][number]): Projectile {
+function toProjectile(state: MatchState['projectiles'][number], mirror: boolean): Projectile {
+  const x = mirror ? ARENA_W - state.x : state.x;
+  const y = mirror ? ARENA_H - state.y : state.y;
   return {
     id: state.id,
-    team: state.tm,
+    team: mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm,
     kind: state.k as ProjectileKind,
-    x: state.x,
-    y: state.y,
-    startX: state.x,
-    startY: state.y,
-    targetX: state.x,
-    targetY: state.y,
+    x,
+    y,
+    startX: x,
+    startY: y,
+    targetX: x,
+    targetY: y,
     targetKey: null,
     speed: 0,
     progress: 0,
@@ -126,7 +129,7 @@ function toProjectile(state: MatchState['projectiles'][number]): Projectile {
     splashRadius: 0,
     slowDuration: 0,
     knockback: 0,
-    angle: state.a,
+    angle: mirror ? state.a + Math.PI : state.a,
     trail: [],
   };
 }
@@ -143,9 +146,12 @@ function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerSta
  * so the existing renderer, previews and HUD keep working unchanged.
  */
 export function syncEngineFromState(engine: GameEngine, state: MatchState, localSide: Team): void {
-  engine.units = state.units.map(toUnit);
-  engine.towers = state.towers.map(toTower);
-  engine.projectiles = state.projectiles.map(toProjectile);
+  // For the red player the whole world is mirrored so the local side is always
+  // rendered as blue at the bottom of the screen.
+  const mirror = localSide === 'red';
+  engine.units = state.units.map((unit) => toUnit(unit, mirror));
+  engine.towers = state.towers.map((tower) => toTower(tower, mirror));
+  engine.projectiles = state.projectiles.map((projectile) => toProjectile(projectile, mirror));
   engine.phase = state.phase as ScreenPhase;
   engine.doubleEnergy = state.doubleEnergy;
   engine.timeLeft = state.timeLeft;

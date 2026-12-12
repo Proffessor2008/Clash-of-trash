@@ -1002,7 +1002,15 @@ export class GameEngine {
     }
 
     const count = def.count ?? 1;
-    const offsets = count === 4 ? SWARM_OFFSETS : [{ dx: 0, dy: 0 }];
+    const offsets =
+      count === 4
+        ? SWARM_OFFSETS
+        : count === 2
+          ? [
+              { dx: -13, dy: 2 },
+              { dx: 13, dy: -2 },
+            ]
+          : [{ dx: 0, dy: 0 }];
     for (const off of offsets) {
       this.spawnSingleUnit(team, cardId, x + off.dx, y + off.dy);
     }
@@ -2249,7 +2257,8 @@ export class GameEngine {
                 }
                 const onLeftBridge = Math.abs(u.x - BRIDGE_LEFT_X) <= BRIDGE_HALF_W - u.radius;
                 const onRightBridge = Math.abs(u.x - BRIDGE_RIGHT_X) <= BRIDGE_HALF_W - u.radius;
-                if (!onLeftBridge && !onRightBridge) {
+                const canFord = CARDS[u.cardId].riverCrossing === 'ford';
+                if (!onLeftBridge && !onRightBridge && !canFord) {
                     if (u.y > RIVER_TOP - u.radius && u.y < RIVER_BOTTOM + u.radius) {
                         const dLeft = Math.abs(u.x - BRIDGE_LEFT_X);
                         const dRight = Math.abs(u.x - BRIDGE_RIGHT_X);

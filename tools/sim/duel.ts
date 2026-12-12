@@ -76,7 +76,7 @@ const cases: Case[] = [
   { a: 'mortar', b: 'sniper', expect: 'b', note: 'railgun out-ranges and out-damages the shell' },
   { a: 'leviathan', b: 'fighter', expect: 'a', note: 'bruiser out-trades a swordsman' },
   { a: 'leviathan', b: 'interceptor', expect: 'b', note: 'air is the beast weakness' },
-  { a: 'imp', b: 'archer', expect: 'b', note: 'bomber trades ~2/3 of archer HP, does not kill it' },
+  { a: 'imp', b: 'archer', expect: 'draw', note: 'two bombers trade into the archer: both sides die' },
   { a: 'imp', b: 'pylon', expect: 'b', note: 'turret shoots the bomber before contact' },
   { a: 'medic', b: 'fighter', expect: 'b', note: 'support alone loses' },
   { a: 'cryomage', b: 'stalker', expect: 'b', note: 'assassin kills the caster' },
