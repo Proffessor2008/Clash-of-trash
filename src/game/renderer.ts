@@ -2214,6 +2214,9 @@ export class ArenaRenderer {
       ctx.lineTo(0, -r * 2.2);
       ctx.stroke();
       ctx.restore();
+      // Restore the function-level transform as well: without this every frame
+      // left the canvas translated to the crossbow, hiding the rest of the arena.
+      ctx.restore();
       return;
     }
 
