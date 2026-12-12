@@ -181,6 +181,15 @@ export class Hub implements RealtimeNotifier {
       if (this.battles.has(matchId)) this.startDisconnect(client.userId, matchId);
       else this.leaveBattle(client.userId);
     }
+    // Bot matches have no server Battle: closing the tab must not leave the
+    // player stuck in the "in battle" presence state.
+    if ((this.clients.get(client.userId)?.size ?? 0) === 0 && this.inBattle.has(client.userId)) {
+      const matchId = this.battleByUser.get(client.userId);
+      if (matchId === undefined || !this.battles.has(matchId)) {
+        this.battleByUser.delete(client.userId);
+        this.inBattle.delete(client.userId);
+      }
+    }
     void this.broadcastPresence(client.userId);
   }
 

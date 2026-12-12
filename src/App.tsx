@@ -762,6 +762,34 @@ export function App() {
     }
   }, []);
 
+  const leaveMatchToMenu = useCallback(() => {
+    const online = onlineRef.current;
+    const bot = botMatchRef.current;
+    if (online) {
+      online.socket.send({ t: 'match.input', action: 'forfeit' });
+      online.socket.close();
+    }
+    if (bot) {
+      // Tell the server the bot match is over so presence returns to "online"
+      bot.socket.send({ t: 'match.finished', matchId: bot.matchId });
+      bot.socket.close();
+    }
+    onlineRef.current = null;
+    botMatchRef.current = null;
+    onlineStateRef.current = null;
+    setOpponentAway(false);
+    setSocketOnline(true);
+    setOnlineOpponent(null);
+    setOnlineOpponentAvatar(undefined);
+    setOnlineEnd(null);
+    const engine = engineRef.current;
+    if (engine) {
+      engine.setLocalRewards(true);
+      engine.returnToMenu();
+      setHud(engine.getSnapshot());
+    }
+  }, []);
+
   const handleOnlineBattleStart = useCallback((handoff: OnlineHandoff) => {
     setPlayFlow(null);
     setIncomingInvite(null);
@@ -1423,7 +1451,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => engineRef.current?.returnToMenu()}
+                onClick={() => leaveMatchToMenu()}
                 className="w-full py-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 hover:bg-rose-950/60 text-rose-200 font-bold text-sm cursor-pointer"
               >
                 В главное меню
@@ -1626,7 +1654,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (onlineRef.current) exitOnline();
+                  if (onlineRef.current || botMatchRef.current) leaveMatchToMenu();
                   else engineRef.current?.returnToMenu();
                 }}
                 className="flex-1 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
