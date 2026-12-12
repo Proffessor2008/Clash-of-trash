@@ -235,7 +235,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
             {selectedSlot !== null ? `Слот ${selectedSlot + 1} выбран` : 'Кликните слот, чтобы выбрать'}
           </span>
         </div>
-        <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+        <div className="mx-auto grid w-full max-w-2xl grid-cols-4 gap-2 sm:gap-2.5">
           {draft.map((id, index) => {
             const card = id ? CARDS[id] : null;
             return (
@@ -262,7 +262,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                   if (dragId) assign(dragId, index);
                   setDragId(null);
                 }}
-                className={`relative aspect-[4/5] rounded-xl border-2 flex flex-col items-center justify-center transition-all cursor-pointer select-none ${
+                className={`relative h-24 sm:h-28 rounded-xl border-2 flex flex-col items-center justify-center transition-all cursor-pointer select-none ${
                   dropSlot === index
                     ? 'border-fuchsia-400 bg-fuchsia-500/20 scale-[1.03]'
                     : selectedSlot === index
@@ -276,11 +276,11 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               >
                 {card ? (
                   <>
-                    <CardArt cardId={card.id} team={team} className="w-[88%] h-[66%]" />
-                    <span className="text-[10px] sm:text-[11px] font-extrabold text-slate-100 leading-tight text-center px-0.5 truncate w-full">
+                    <CardArt cardId={card.id} team={team} className="w-14 h-12" />
+                    <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-slate-100 leading-tight text-center px-0.5 truncate w-full">
                       {card.name}
                     </span>
-                    <span className="absolute -top-1 -left-1 w-4.5 h-4.5 rounded bg-slate-900 border border-slate-600 text-[9px] font-black text-amber-200 flex items-center justify-center">
+                    <span className="absolute -top-1 -left-1 w-4 h-4 rounded bg-slate-900 border border-slate-600 text-[8px] font-black text-amber-200 flex items-center justify-center">
                       {card.cost}
                     </span>
                     <button
@@ -289,7 +289,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                         e.stopPropagation();
                         removeAt(index);
                       }}
-                      className="absolute -top-1 -right-1 w-4.5 h-4.5 rounded-full bg-slate-900 border border-rose-400/70 text-rose-300 text-[10px] font-black flex items-center justify-center hover:bg-rose-950"
+                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-slate-900 border border-rose-400/70 text-rose-300 text-[9px] font-black flex items-center justify-center hover:bg-rose-950"
                       aria-label="Убрать карту"
                     >
                       ×
@@ -305,7 +305,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       </div>
 
       {/* Collection */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 touch-auto">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 touch-auto">
         {CARD_ORDER.map((id) => {
           const c = CARDS[id];
           const inDeck = draft.includes(id);
@@ -355,7 +355,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                     backgroundImage: `radial-gradient(circle at 50% 48%, ${c.accent}33, #020617 75%)`,
                   }}
                 >
-                  <CardArt cardId={id} team={team} className="w-12 h-12" />
+                  <CardArt cardId={id} team={team} className="w-11 h-11" />
                   <span
                     className={`absolute -top-1.5 -left-1.5 w-5.5 h-5.5 rounded-md text-slate-950 text-xs font-black flex items-center justify-center shadow ${
                       c.rarity === 'epic'
@@ -506,7 +506,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                     assign(dragId, index);
                     setDragId(null);
                   }}
-                  className={`relative aspect-[4/5] rounded-lg border-2 flex items-center justify-center cursor-pointer select-none ${
+                  className={`relative h-16 rounded-lg border-2 flex items-center justify-center cursor-pointer select-none ${
                     dropSlot === index
                       ? 'border-fuchsia-400 bg-fuchsia-500/25'
                       : selectedSlot === index

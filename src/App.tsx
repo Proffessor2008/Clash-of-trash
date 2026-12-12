@@ -1083,7 +1083,7 @@ export function App() {
       {/* MAIN MENU — bottom-tab screen */}
       {hud.phase === 'menu' && (
         <div className="fixed inset-0 z-30 flex flex-col bg-[radial-gradient(circle_at_50%_38%,rgba(5,10,24,0.32)_0%,rgba(3,6,15,0.9)_100%)] backdrop-blur-[2px]">
-          <div className="flex-1 overflow-y-auto px-3 pt-3 pb-24 sm:px-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-24 sm:px-4">
             <div className={`mx-auto w-full ${menuTab === 'decks' ? 'max-w-5xl' : 'max-w-[430px]'}`}>
               {menuTab === 'battle' && (
                 <div className="flex flex-col rounded-3xl border border-cyan-400/30 bg-[#071022]/90 backdrop-blur-md px-4 sm:px-5 py-5 shadow-[0_24px_80px_rgba(0,0,0,0.78)]">
