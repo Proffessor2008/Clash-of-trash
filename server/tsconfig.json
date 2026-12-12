@@ -23,6 +23,7 @@
     "src/**/*.ts",
     "test/**/*.ts",
     "../src/game/types.ts",
-    "../src/game/constants.ts"
+    "../src/game/constants.ts",
+    "../src/net/remoteMatch.ts"
   ]
 }

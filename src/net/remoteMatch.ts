@@ -197,7 +197,12 @@ export function syncEngineFromState(engine: GameEngine, state: MatchState, local
     radius: bomb.r,
     damage: bomb.d,
   }));
-  engine.phase = state.phase as ScreenPhase;
+  // A late snapshot must not resurrect a finished battle: the terminal
+  // game-over state comes from match.over/match.end and stays until the player
+  // returns to the menu.
+  if (engine.phase !== 'gameover' || state.phase === 'gameover') {
+    engine.phase = state.phase as ScreenPhase;
+  }
   engine.doubleEnergy = state.doubleEnergy;
   engine.timeLeft = state.timeLeft;
   // The local player always sits in the blue seat so the existing HUD/tray stay usable;
@@ -247,7 +252,9 @@ export function hudFromState(
   return {
     ...base,
     mode: 'online',
-    phase: state.phase as ScreenPhase,
+    // Once a result exists the game-over screen is terminal until the player
+    // leaves the match, even if a delayed snapshot still says "playing".
+    phase: previous?.result ? 'gameover' : (state.phase as ScreenPhase),
     tripleEnergy: state.overtime,
     timeLeft: state.timeLeft,
     doubleEnergy: state.doubleEnergy,

@@ -880,6 +880,12 @@ export function App() {
     setOnlineEnd(null);
     engine.mode = 'online';
     engine.phase = 'playing';
+    // The engine drives every HUD snapshot: clear any result from a previous
+    // match so a late snapshot can not show a stale game-over screen.
+    engine.result = null;
+    // Drop the previous result from the HUD too: otherwise the first snapshot
+    // of the new battle would inherit the old game-over phase.
+    setHud((prev) => (prev ? { ...prev, phase: 'playing', result: null } : engine.getSnapshot()));
     engine.clearBattlefield();
     engine.players.blue.selectedSlot = null;
     engine.players.red.selectedSlot = null;
@@ -894,12 +900,19 @@ export function App() {
         const localSelected = engine.players.blue.selectedSlot;
         setHud((prev) => (prev ? hudFromState(msg, online.side, online.baseHud, prev, localSelected) : prev));
       } else if (msg.t === 'match.over') {
-        setHud((prev) =>
-          prev ? { ...prev, phase: 'gameover', result: resultFromOver(msg, online.side) } : prev
-        );
+        const result = resultFromOver(msg, online.side);
+        // The engine is the source of every HUD snapshot; it must own the final
+        // result too. Otherwise applyServerProfile()/emitHud() after match.end
+        // replaces the game-over screen with a result-less snapshot.
+        engine.phase = 'gameover';
+        engine.result = result;
+        setHud((prev) => (prev ? { ...prev, phase: 'gameover', result } : engine.getSnapshot()));
         return;
       } else if (msg.t === 'match.end') {
-        setHud((prev) => (prev ? { ...prev, phase: 'gameover', result: resultFromEnd(msg, online.side) } : prev));
+        const result = resultFromEnd(msg, online.side);
+        engine.phase = 'gameover';
+        engine.result = result;
+        setHud((prev) => (prev ? { ...prev, phase: 'gameover', result } : engine.getSnapshot()));
         setOnlineEnd(msg);
         setOpponentAway(false);
         void online.api
