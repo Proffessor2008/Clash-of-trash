@@ -1154,7 +1154,7 @@ export function App() {
                         Кибер-Фэнтези Арена
                       </div>
                       <h1 className="text-2xl font-black tracking-tight text-white leading-none">
-                        РЕАКТОРНАЯ <span className="bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">АРЕНА</span>
+                        TRASH <span className="bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">MANAL</span>
                       </h1>
                     </div>
                   </div>
