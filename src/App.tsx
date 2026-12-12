@@ -25,7 +25,7 @@ import type { Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Tea
 import type { ArenaApi, DeckWire, SessionWire } from './net/api';
 import { clearStoredSession } from './net/session';
 import { ONLINE_API_BASE, onlineSocketUrl } from './net/config';
-import { extrapolateOnline, hudFromState, resultFromEnd, syncEngineFromState } from './net/remoteMatch';
+import { extrapolateOnline, hudFromState, resultFromEnd, resultFromOver, syncEngineFromState } from './net/remoteMatch';
 
 interface DragSession {
   pointerId: number;
@@ -875,6 +875,11 @@ export function App() {
         syncEngineFromState(engine, msg, online.side);
         const localSelected = engine.players.blue.selectedSlot;
         setHud((prev) => (prev ? hudFromState(msg, online.side, online.baseHud, prev, localSelected) : prev));
+      } else if (msg.t === 'match.over') {
+        setHud((prev) =>
+          prev ? { ...prev, phase: 'gameover', result: resultFromOver(msg, online.side) } : prev
+        );
+        return;
       } else if (msg.t === 'match.end') {
         setHud((prev) => (prev ? { ...prev, phase: 'gameover', result: resultFromEnd(msg, online.side) } : prev));
         setOnlineEnd(msg);

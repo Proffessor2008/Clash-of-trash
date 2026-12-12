@@ -303,6 +303,30 @@ export function extrapolateOnline(engine: GameEngine, dt: number): void {
   }
 }
 
+export function resultFromOver(
+  end: {
+    winner: Team | 'draw';
+    blueCrowns: number;
+    redCrowns: number;
+    byForfeit: boolean;
+    duration: number;
+  },
+  side: Team
+): MatchResult {
+  const won = end.winner === side;
+  const localBlue = side === 'blue';
+  return {
+    winner: end.winner === 'draw' ? 'draw' : won ? 'blue' : 'red',
+    reason: 'Бой завершён',
+    blueCrowns: localBlue ? end.blueCrowns : end.redCrowns,
+    redCrowns: localBlue ? end.redCrowns : end.blueCrowns,
+    blueStats: EMPTY_STATS,
+    redStats: EMPTY_STATS,
+    durationPlayed: end.duration,
+    reward: null,
+  };
+}
+
 export function resultFromEnd(end: MatchEndWire, side: Team): MatchResult {
   // The HUD always treats the local player as blue, so translate the server's
   // absolute teams into the local perspective (red players were seeing wins as losses).

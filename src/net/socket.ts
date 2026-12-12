@@ -2,6 +2,7 @@ import type {
   MatchEndWire,
   MatchResumeWire,
   MatchStartWire,
+  MatchOverWire,
   MatchState,
   OpponentDisconnectedWire,
   OpponentReconnectedWire,
@@ -59,6 +60,7 @@ export type ServerMessage =
   | MatchState
   | MatchStartWire
   | MatchEndWire
+  | MatchOverWire
   | MatchResumeWire
   | OpponentDisconnectedWire
   | OpponentReconnectedWire

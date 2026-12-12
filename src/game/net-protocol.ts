@@ -1,4 +1,4 @@
-import type { CardId, Team } from './types';
+import type { CardId, PlayerStats, Team } from './types';
 
 /**
  * Wire protocol shared by the browser client and the match server.
@@ -102,6 +102,19 @@ export interface MatchStartWire {
   side: Team;
   opponent: OpponentWire | null;
   difficulty?: 'normal' | 'tactician';
+}
+
+export interface MatchOverWire {
+  t: 'match.over';
+  matchId: number;
+  winner: Team | 'draw';
+  blueCrowns: number;
+  redCrowns: number;
+  duration: number;
+  ranked: boolean;
+  byForfeit: boolean;
+  blueStats?: PlayerStats;
+  redStats?: PlayerStats;
 }
 
 export interface MatchEndWire {

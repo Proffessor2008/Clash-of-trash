@@ -455,7 +455,7 @@ export class Hub implements RealtimeNotifier {
       this.inBattle.delete(participant.userId);
       this.battleByUser.delete(participant.userId);
       this.notifyUser(participant.userId, {
-        t: 'match.end',
+        t: 'match.over',
         matchId: result.matchId,
         winner: result.winner,
         blueCrowns: result.blueCrowns,
@@ -463,12 +463,8 @@ export class Hub implements RealtimeNotifier {
         duration: result.duration,
         ranked: result.ranked,
         byForfeit: result.byForfeit,
-        trophyDelta: 0,
-        coins: 0,
-        cards: [],
         blueStats: result.blueStats,
         redStats: result.redStats,
-        profile: null,
       });
     }
 
