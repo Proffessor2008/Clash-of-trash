@@ -4,6 +4,8 @@ import { CardArt } from './components/CardArt';
 import { DeckModal } from './components/DeckModal';
 import { Avatar } from './components/Avatar';
 import { PlayFlow } from './components/PlayFlow';
+import { ArenaSocket } from './net/socket';
+import { loadStoredSession } from './net/session';
 import { loadQuality, saveQuality, type GraphicsQuality } from './game/quality';
 import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
@@ -23,7 +25,6 @@ import type { ArenaApi, DeckWire, SessionWire } from './net/api';
 import { clearStoredSession } from './net/session';
 import { ONLINE_API_BASE, onlineSocketUrl } from './net/config';
 import { hudFromState, resultFromEnd, syncEngineFromState } from './net/remoteMatch';
-import type { ArenaSocket } from './net/socket';
 
 interface DragSession {
   pointerId: number;
@@ -135,6 +136,13 @@ export function App() {
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [playFlow, setPlayFlow] = useState<'battle' | 'login' | null>(null);
   const [inviteTarget, setInviteTarget] = useState<number | null>(null);
+  const [acceptInviteId, setAcceptInviteId] = useState<number | null>(null);
+  const [incomingInvite, setIncomingInvite] = useState<{
+    inviteId: number;
+    from: { nick: string; tag: string } | null;
+    expiresAt: number;
+  } | null>(null);
+  const lobbySocketRef = useRef<ArenaSocket | null>(null);
   const [quality, setQuality] = useState<GraphicsQuality>(() => loadQuality());
   const [deckSlots, setDeckSlots] = useState<DeckWire[]>([]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
@@ -614,6 +622,29 @@ export function App() {
     engine.emitHud(true);
   }, []);
 
+  // Lobby socket: shows friendly invites and keeps the roster connected while in the menu.
+  useEffect(() => {
+    setIncomingInvite(null);
+    if (!account) return;
+    const stored = loadStoredSession();
+    if (!stored) return;
+    const socket = new ArenaSocket(onlineSocketUrl());
+    lobbySocketRef.current = socket;
+    const off = socket.onMessage((msg) => {
+      if (msg.t === 'battle.invite') {
+        if (onlineRef.current || botMatchRef.current) return;
+        setIncomingInvite({ inviteId: msg.inviteId, from: msg.from ?? null, expiresAt: msg.expiresAt });
+      }
+    });
+    socket.onStatus(() => undefined);
+    void socket.connect(stored.token).catch(() => undefined);
+    return () => {
+      off();
+      socket.close();
+      if (lobbySocketRef.current === socket) lobbySocketRef.current = null;
+    };
+  }, [account]);
+
   useEffect(() => {
     rendererRef.current?.setQuality(quality);
     if (engineRef.current) engineRef.current.quality = quality;
@@ -733,6 +764,7 @@ export function App() {
 
   const handleOnlineBattleStart = useCallback((handoff: OnlineHandoff) => {
     setPlayFlow(null);
+    setIncomingInvite(null);
     const engine = engineRef.current;
     if (!engine) return;
     const { info, socket } = handoff;
@@ -1639,15 +1671,52 @@ export function App() {
         </div>
       )}
 
+      {incomingInvite && (
+        <div className="fixed inset-x-2 top-2 z-[70] mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-fuchsia-400/60 bg-[#081124]/98 p-3 shadow-[0_18px_60px_rgba(0,0,0,0.75)]">
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300">
+              Приглашение на дружеский бой
+            </div>
+            <div className="text-sm font-black text-white truncate">
+              {incomingInvite.from ? `${incomingInvite.from.nick} #${incomingInvite.from.tag}` : 'Друг'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setInviteTarget(null);
+              setAcceptInviteId(incomingInvite.inviteId);
+              setIncomingInvite(null);
+              setPlayFlow('battle');
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-400 text-slate-950 text-[10px] font-black uppercase cursor-pointer"
+          >
+            Принять
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              lobbySocketRef.current?.send({ t: 'battle.decline', inviteId: incomingInvite.inviteId });
+              setIncomingInvite(null);
+            }}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-[10px] font-black uppercase cursor-pointer"
+          >
+            Отклонить
+          </button>
+        </div>
+      )}
+
       {playFlow && (
         <PlayFlow
           apiBase={ONLINE_API_BASE}
           socketUrl={onlineSocketUrl()}
           mode={playFlow}
           inviteTo={inviteTarget ?? undefined}
+          acceptInviteId={acceptInviteId ?? undefined}
           onClose={() => {
             setPlayFlow(null);
             setInviteTarget(null);
+            setAcceptInviteId(null);
           }}
           onBattleStart={handleOnlineBattleStart}
           onSession={applyServerProfile}

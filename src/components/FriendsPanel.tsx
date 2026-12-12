@@ -43,6 +43,11 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
 
   useEffect(() => {
     void load();
+    // Presence changes over time; refresh the roster while the tab is open.
+    const timer = window.setInterval(() => {
+      void load();
+    }, 10000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const act = async (run: () => Promise<unknown>, message: string) => {
@@ -215,10 +220,20 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
                   <div className="text-sm font-bold text-slate-100 truncate">{friend.nick}</div>
                   <div className="text-[10px] text-slate-500">
                     #{friend.tag} · 🏆 {friend.trophies}
-                    {friend.presence === 'in_battle' ? ' · в бою' : friend.online ? ' · в сети' : ''}
                   </div>
                 </div>
               </div>
+              <span
+                className={`shrink-0 px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase ${
+                  friend.presence === 'in_battle'
+                    ? 'bg-amber-400/20 text-amber-200 border border-amber-300/40'
+                    : friend.online
+                      ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/40'
+                      : 'bg-slate-800 text-slate-400 border border-slate-600/50'
+                }`}
+              >
+                {friend.presence === 'in_battle' ? 'В бою' : friend.online ? 'В сети' : 'Офлайн'}
+              </span>
               <button
                 type="button"
                 disabled={busy}

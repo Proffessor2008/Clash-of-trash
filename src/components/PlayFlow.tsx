@@ -9,6 +9,7 @@ interface PlayFlowProps {
   socketUrl: string;
   mode: 'battle' | 'login';
   inviteTo?: number;
+  acceptInviteId?: number;
   onClose: () => void;
   onBattleStart: (handoff: OnlineHandoff) => void;
   onSession: (session: SessionWire, api: ArenaApi) => void;
@@ -27,6 +28,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   socketUrl,
   mode,
   inviteTo,
+  acceptInviteId,
   onClose,
   onBattleStart,
   onSession,
@@ -105,7 +107,13 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       try {
         await socket.connect(next.token);
         if (handoffRef.current) return;
-        socket.send(inviteTo ? { t: 'battle.invite', toUserId: inviteTo } : { t: 'queue.join' });
+        socket.send(
+          acceptInviteId
+            ? { t: 'battle.accept', inviteId: acceptInviteId }
+            : inviteTo
+              ? { t: 'battle.invite', toUserId: inviteTo }
+              : { t: 'queue.join' }
+        );
       } catch {
         setError('Не удалось подключиться к серверу матчей');
       }
@@ -273,7 +281,11 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         {stage === 'searching' && (
           <div className="mt-4 text-center">
             <div className="text-2xl font-black text-cyan-200 tabular-nums">
-              {inviteTo ? 'Приглашение отправлено…' : `Поиск боя… ${queue.secondsLeft}с`}
+              {acceptInviteId
+                ? 'Принимаем приглашение…'
+                : inviteTo
+                  ? 'Приглашение отправлено…'
+                  : `Поиск боя… ${queue.secondsLeft}с`}
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-slate-400">
               {inviteTo
