@@ -21,7 +21,7 @@ export class Matchmaker {
   constructor(
     private readonly repo: Repo,
     private readonly config: ServerConfig,
-    private readonly onStart: (match: MatchStart) => void
+    private readonly onStart: (match: MatchStart) => void | Promise<void>
   ) {}
 
   public join(userId: number, trophies: number): void {
@@ -99,7 +99,7 @@ export class Matchmaker {
       redId: b.userId,
       now,
     });
-    this.onStart({
+    await this.onStart({
       matchId,
       mode: 'ranked',
       ranked: true,
@@ -119,7 +119,7 @@ export class Matchmaker {
       redId: null,
       now,
     });
-    this.onStart({
+    await this.onStart({
       matchId,
       mode: 'bot',
       ranked: true,

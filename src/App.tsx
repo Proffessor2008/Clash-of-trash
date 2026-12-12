@@ -258,6 +258,7 @@ export function App() {
         if (engine.mode === 'online') {
           engine.worldTime += dt;
           extrapolateOnline(engine, dt);
+          engine.updateVisualEffects(dt);
         } else {
           engine.step(dt);
         }
@@ -763,8 +764,6 @@ export function App() {
       // drop back to the authoritative (unmirrored) server coordinates.
       const serverX = online.side === 'red' ? ARENA_W - x : x;
       const serverY = online.side === 'red' ? ARENA_H - y : y;
-      // Immediate local flash so the drop feels responsive before the server snapshot
-      engine.showLocalDeploy(team, x, y);
       online.socket.send({ t: 'match.input', action: 'play', slot, x: serverX, y: serverY });
       engine.players.blue.selectedSlot = null;
       return;

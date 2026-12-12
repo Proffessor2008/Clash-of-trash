@@ -184,6 +184,9 @@ export function syncEngineFromState(engine: GameEngine, state: MatchState, local
   });
   engine.towers = state.towers.map((tower) => toTower(tower, mirror));
   engine.projectiles = state.projectiles.map((projectile) => toProjectile(projectile, mirror));
+  for (const event of state.events ?? []) {
+    engine.applyEffectEvent(mirror ? mirrorEffect(event) : event);
+  }
   engine.bombs = (state.bombs ?? []).map((bomb) => ({
     id: bomb.id,
     team: mirror ? (bomb.tm === 'blue' ? 'red' : 'blue') : bomb.tm,
@@ -248,7 +251,26 @@ export function hudFromState(
     tripleEnergy: state.overtime,
     timeLeft: state.timeLeft,
     doubleEnergy: state.doubleEnergy,
-    result: null,
+    // Never drop the game-over screen while waiting for the final match.end
+    result:
+      previous?.result ??
+      (state.phase === 'gameover'
+        ? {
+            winner:
+              state.blue.crowns === state.red.crowns
+                ? ('draw' as const)
+                : state.blue.crowns > state.red.crowns
+                  ? ('blue' as const)
+                  : ('red' as const),
+            reason: 'Бой завершён',
+            blueCrowns: side === 'blue' ? state.blue.crowns : state.red.crowns,
+            redCrowns: side === 'blue' ? state.red.crowns : state.blue.crowns,
+            blueStats: EMPTY_STATS,
+            redStats: EMPTY_STATS,
+            durationPlayed: Math.round(180 - state.timeLeft),
+            reward: null,
+          }
+        : null),
     blue: {
       ...playerSnapshot(my, state.towers, side, previous?.blue ?? null, base.profile),
       selectedSlot: localSelected,
@@ -261,6 +283,17 @@ export function hudFromState(
  * Visual-only extrapolation between authoritative snapshots. Gameplay stays on
  * the server; this just keeps units moving smoothly at 60 fps.
  */
+function mirrorEffect(event: import('../game/types').EffectEvent): import('../game/types').EffectEvent {
+  const flipX = (value: number) => ARENA_W - value;
+  const flipY = (value: number) => ARENA_H - value;
+  switch (event.k) {
+    case 'm':
+      return { ...event, x: flipX(event.x), y: flipY(event.y), angle: event.angle + Math.PI };
+    default:
+      return { ...event, x: flipX(event.x), y: flipY(event.y) };
+  }
+}
+
 export function extrapolateOnline(engine: GameEngine, dt: number): void {
   for (const unit of engine.units) {
     if (unit.isBuilding || unit.deployTimer > 0) continue;

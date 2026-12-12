@@ -43,9 +43,7 @@ export class Hub implements RealtimeNotifier {
     private readonly repo: Repo,
     private readonly config: ServerConfig
   ) {
-    this.matchmaker = new Matchmaker(repo, config, (match) => {
-      void this.onMatchStart(match);
-    });
+    this.matchmaker = new Matchmaker(repo, config, (match) => this.onMatchStart(match));
     this.queueTimer = setInterval(() => this.tickQueue(), config.queueTickMs);
     this.presenceTimer = setInterval(() => this.checkAlive(), 30_000);
   }
@@ -264,15 +262,11 @@ export class Hub implements RealtimeNotifier {
         this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
         return;
       }
-      // A bot match has no server Battle. If it was already created, resend the
-      // start instead of making the player wait through another 10s window.
-      const bot = this.botMatches.get(client.userId);
-      if (bot) {
-        this.sendBotStart(client.userId, bot.matchId, bot.difficulty);
-        return;
-      }
+      // An explicit queue.join means a fresh search: drop any stale bot match.
+      // Lost start packets are recovered with queue.poll, not by rejoining.
       this.inBattle.delete(client.userId);
       this.battleByUser.delete(client.userId);
+      this.botMatches.delete(client.userId);
     }
     const profile = await this.repo.getProfile(client.userId);
     this.matchmaker.join(client.userId, profile.trophies);

@@ -83,6 +83,7 @@ export interface MatchState {
   towers: TowerState[];
   projectiles: ProjectileState[];
   bombs?: TimedBombState[];
+  events?: import('./types').EffectEvent[];
 }
 
 export interface OpponentWire {

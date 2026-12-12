@@ -80,6 +80,7 @@ export class Battle {
     if (!blue || !red) throw new Error('battle requires both teams');
 
     this.engine = new GameEngine(() => {}, undefined, { audio: null });
+    this.engine.recordEffectEvents = true;
     this.engine.startPvpMatch(
       blue.deck,
       red.deck,
@@ -193,6 +194,7 @@ export class Battle {
         a: round1(t.aimAngle),
         st: round1(t.stunTimer),
       })),
+      events: this.engine.effectEvents.splice(0, 40),
       bombs: this.engine.bombs.map((bomb) => ({
         id: bomb.id,
         tm: bomb.team,

@@ -246,6 +246,35 @@ export interface Projectile {
   hitTowerIds?: string[];
 }
 
+export type EffectEvent =
+  | {
+      k: 'b';
+      x: number;
+      y: number;
+      count: number;
+      colors: string[];
+      speedMin: number;
+      speedMax: number;
+      sizeMin: number;
+      sizeMax: number;
+      lifeMin: number;
+      lifeMax: number;
+      shape: Particle['shape'];
+      additive: boolean;
+    }
+  | {
+      k: 'r';
+      x: number;
+      y: number;
+      startSize: number;
+      endSize: number;
+      color: string;
+      maxLife: number;
+      additive: boolean;
+    }
+  | { k: 'm'; x: number; y: number; angle: number; size: number; color: string }
+  | { k: 't'; x: number; y: number; text: string; color: string; bold: boolean; scale: number };
+
 export interface TimedBomb {
   id: number;
   team: Team;

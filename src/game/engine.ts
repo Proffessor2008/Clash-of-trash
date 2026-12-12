@@ -57,6 +57,7 @@ import {
 } from './progression';
 import type {
   ArenaTheme,
+  EffectEvent,
   BannerEvent,
   BeamEffect,
   CardId,
@@ -228,6 +229,9 @@ export class GameEngine {
   public projectiles: Projectile[] = [];
   public hasteZones: HasteZone[] = [];
   public bombs: TimedBomb[] = [];
+  /** When true (server battles), transient effects are queued for clients. */
+  public recordEffectEvents = false;
+  public effectEvents: EffectEvent[] = [];
   public particles: Particle[] = [];
   public beams: BeamEffect[] = [];
   public muzzleFlashes: MuzzleFlash[] = [];
@@ -507,11 +511,51 @@ export class GameEngine {
   }
 
   /** Removes every transient effect, projectile and text from the battlefield. */
-  /** Instant local feedback for a card played online (no gameplay effect). */
-  public showLocalDeploy(team: Team, x: number, y: number): void {
-    const pal = TEAM_PALETTE[team];
-    this.spawnRing(x, y, 6, 30, pal.bright, 0.26, true);
-    this.spawnBurst(x, y, 6, [pal.core, pal.bright], 20, 70, 2, 4, 0.16, 0.3, 'spark', true);
+  /** Applies a compact visual event received from the authoritative server. */
+  public applyEffectEvent(event: EffectEvent): void {
+    switch (event.k) {
+      case 'b':
+        this.spawnBurst(
+          event.x,
+          event.y,
+          event.count,
+          event.colors,
+          event.speedMin,
+          event.speedMax,
+          event.sizeMin,
+          event.sizeMax,
+          event.lifeMin,
+          event.lifeMax,
+          event.shape,
+          event.additive
+        );
+        break;
+      case 'r':
+        this.spawnRing(event.x, event.y, event.startSize, event.endSize, event.color, event.maxLife, event.additive);
+        break;
+      case 'm':
+        this.spawnMuzzleFlash(event.x, event.y, event.angle, event.size, event.color);
+        break;
+      case 't':
+        this.spawnFloatingText(event.x, event.y, event.text, event.color, event.bold, event.scale);
+        break;
+    }
+  }
+
+  /** Ages visual-only arrays while the online client is not running the full sim. */
+  public updateVisualEffects(dt: number): void {
+    this.updateParticles(dt);
+    this.updateBeams(dt);
+    this.updateMuzzleFlashes(dt);
+    this.updateSlashes(dt);
+    this.updateDecals(dt);
+    this.updateTexts(dt);
+  }
+
+  private recordEffect(event: EffectEvent): void {
+    if (!this.recordEffectEvents) return;
+    if (this.effectEvents.length >= 120) return;
+    this.effectEvents.push(event);
   }
 
   public clearBattlefield(): void {
@@ -1286,6 +1330,7 @@ export class GameEngine {
   }
 
   private spawnMuzzleFlash(x: number, y: number, angle: number, size: number, color: string): void {
+    this.recordEffect({ k: 'm', x, y, angle, size, color });
     this.muzzleFlashes.push({
       x,
       y,
@@ -1306,6 +1351,7 @@ export class GameEngine {
     maxLife: number,
     additive = false
   ): void {
+    this.recordEffect({ k: 'r', x, y, startSize, endSize, color, maxLife, additive });
     this.particles.push({
       x,
       y,
@@ -1339,6 +1385,21 @@ export class GameEngine {
     shape: Particle['shape'] = 'shard',
     additive = false
   ): void {
+    this.recordEffect({
+      k: 'b',
+      x,
+      y,
+      count,
+      colors: [...colors],
+      speedMin,
+      speedMax,
+      sizeMin,
+      sizeMax,
+      lifeMin,
+      lifeMax,
+      shape,
+      additive,
+    });
     const preset = QUALITY_PRESETS[this.quality];
     count = Math.max(1, Math.round(count * preset.particleFactor));
     for (let i = 0; i < count; i++) {
@@ -1392,6 +1453,7 @@ export class GameEngine {
     scale = 1
   ): void {
     if (this.phase === 'menu') return;
+    this.recordEffect({ k: 't', x, y, text, color, bold, scale });
     if (this.texts.length > 48) {
       this.texts.shift();
     }
