@@ -10,6 +10,34 @@ import { WAVE_RIG_IDS, WaveAttackFx, WaveFigure } from './WaveRigs';
  * превью в коллекции, карточке и витрине выглядят одинаково. Анимации — CSS-классы
  * us-* из index.css; SVG не перерисовывается при смене состояния.
  */
+/** Second accent per old card: armor plates and weapons use it, so models read as two-tone. */
+const TRIM: Partial<Record<CardId, string>> = {
+  fighter: '#facc15',
+  archer: '#f0abfc',
+  bulwark: '#e2e8f0',
+  swarm: '#a3e635',
+  medic: '#ffffff',
+  valkyrie: '#facc15',
+  stalker: '#e879f9',
+  cryomage: '#22d3ee',
+  mortar: '#fbbf24',
+  interceptor: '#22d3ee',
+  sniper: '#c084fc',
+  golem: '#fbbf24',
+  golemite: '#fbbf24',
+  leviathan: '#2dd4bf',
+  dreadnought: '#facc15',
+  imp: '#fb923c',
+  pylon: '#22d3ee',
+  crossbow: '#fbbf24',
+  drill: '#facc15',
+  reactor: '#34d399',
+  orb: '#fdba74',
+  frost: '#7dd3fc',
+  log: '#d97706',
+  haste: '#f0abfc',
+};
+
 export type RigState = 'idle' | 'move' | 'attack';
 export type RigMode = 'stage' | 'thumb' | 'sprite';
 
@@ -92,13 +120,16 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
   const light = lightOf(accent);
   const family = familyOf(cardId);
   const isWave = WAVE_SET.has(cardId);
+  const trim = TRIM[cardId] ?? accent;
+  const trimLight = lightOf(trim);
+  const trimDark = darkOf(trim);
 
   const inner = isWave ? (
     <g transform="scale(0.62)">
       <WaveFigure cardId={cardId} uid={uid} />
     </g>
   ) : (
-    <RigBody cardId={cardId} uid={uid} accent={accent} dark={dark} light={light} />
+    <RigBody cardId={cardId} uid={uid} accent={accent} dark={dark} light={light} trim={trim} />
   );
 
   const viewBox = mode === 'thumb' ? '24 34 112 112' : '0 0 160 160';
@@ -127,6 +158,11 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
           <stop offset="0%" stopColor={accent} />
           <stop offset="100%" stopColor={dark} />
         </linearGradient>
+        <linearGradient id={`${uid}-trim`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={trimLight} />
+          <stop offset="55%" stopColor={trim} />
+          <stop offset="100%" stopColor={trimDark} />
+        </linearGradient>
         <linearGradient id={`${uid}-metal`} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#f8fafc" />
           <stop offset="45%" stopColor="#cbd5e1" />
@@ -150,7 +186,7 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
       {mode === 'stage' && (
         <rect x="0" y="0" width="160" height="160" fill={`url(#${uid}-halo)`} opacity="0.55" />
       )}
-      {mode === 'stage' && <ellipse cx="80" cy="136" rx="42" ry="12" fill="#020617" opacity="0.55" />}
+      {mode === 'stage' && <ellipse cx="80" cy="136" rx="42" ry="12" fill="#020617" opacity="0.14" />}
 
       <g className={`us-state-${state} ${family === 'building' || family === 'spell' ? 'rig-fixed' : ''}`}>
         <g transform={`translate(80, 88) scale(${fit})`}>
@@ -357,9 +393,10 @@ const RigBody: React.FC<{
   accent: string;
   dark: string;
   light: string;
+  trim: string;
 }> = ({ cardId, uid, accent, dark, light }) => {
   const bodyFill = `url(#${uid}-body)`;
-  const plateFill = `url(#${uid}-plate)`;
+  const plateFill = TRIM[cardId] ? `url(#${uid}-trim)` : `url(#${uid}-plate)`;
   const coreFill = `url(#${uid}-core)`;
 
   if (cardId === 'fighter') {
@@ -448,13 +485,17 @@ const RigBody: React.FC<{
           <rect x="6" y="-23" width="4" height="2.4" rx="1.2" fill={light} />
           <g transform="translate(6, -2)">
             <g className="us-wand">
-              <path d="M12,-20 C30,-8 30,8 12,20" fill="none" stroke={accent} strokeWidth="4" strokeLinecap="round" />
-              <path d="M12,-20 C32,-6 32,6 12,20" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.8" />
+              <g className="us-bowflex">
+                <path d="M12,-20 C30,-8 30,8 12,20" fill="none" stroke={accent} strokeWidth="4" strokeLinecap="round" />
+                <path d="M12,-20 C32,-6 32,6 12,20" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.8" />
+              </g>
               <line x1="12" y1="-20" x2="-2" y2="0" stroke={light} strokeWidth="1" />
               <line x1="12" y1="20" x2="-2" y2="0" stroke={light} strokeWidth="1" />
-              <line x1="-12" y1="0" x2="36" y2="0" stroke={light} strokeWidth="2.2" strokeLinecap="round" />
-              <polygon points="40,0 32,-3.4 32,3.4" fill={light} />
-              <circle cx="32" cy="0" r="2.2" fill="#ffffff" />
+              <g className="us-draw">
+                <line x1="4" y1="0" x2="34" y2="0" stroke={light} strokeWidth="1.7" strokeLinecap="round" />
+                <polygon points="38,0 33.4,-2.6 33.4,2.6" fill={light} />
+                <circle cx="34" cy="0" r="1.6" fill="#ffffff" />
+              </g>
             </g>
           </g>
           <path d="M-16,10 L-24,18" stroke={dark} strokeWidth="3" strokeLinecap="round" />

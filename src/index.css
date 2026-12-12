@@ -473,14 +473,51 @@ body,
 .us-swing {
   transform-box: fill-box;
   transform-origin: 18% 50%;
-  animation: us-swing 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Weapon only swings when the unit actually attacks (or makes a short march swing). */
+.us-state-attack .us-swing {
+  animation: us-swing 0.78s cubic-bezier(0.3, 0.9, 0.2, 1) both;
+}
+.us-state-move .us-swing {
+  animation: us-swing-march 1.05s ease-in-out infinite;
+}
+@keyframes us-swing-march {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(6deg); }
 }
 @keyframes us-swing {
   0% { transform: rotate(0deg); }
-  26% { transform: rotate(-26deg); }
-  46% { transform: rotate(54deg); }
-  70% { transform: rotate(40deg); }
+  18% { transform: rotate(-38deg); }
+  42% { transform: rotate(66deg); }
+  58% { transform: rotate(52deg); }
   100% { transform: rotate(0deg); }
+}
+/* Bow draw: the arrow is pulled back, released and flies forward. */
+.us-draw {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.us-state-attack .us-draw {
+  animation: us-draw 0.62s cubic-bezier(0.25, 0.9, 0.3, 1) both;
+}
+@keyframes us-draw {
+  0% { transform: translateX(0); opacity: 0; }
+  22% { transform: translateX(-13px); opacity: 1; }
+  46% { transform: translateX(-13px); opacity: 1; }
+  62% { transform: translateX(10px); opacity: 1; }
+  100% { transform: translateX(26px); opacity: 0; }
+}
+.us-bowflex {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.us-state-attack .us-bowflex {
+  animation: us-bowflex 0.62s ease-out both;
+}
+@keyframes us-bowflex {
+  0%, 100% { transform: scaleX(1); }
+  30% { transform: scaleX(0.9); }
+  55% { transform: scaleX(1.05); }
 }
 /* Wave 3: pyromancer wand, colossus legs and exhaust */
 .us-wand {
@@ -488,23 +525,26 @@ body,
   transform-origin: 12% 92%;
 }
 .us-state-attack .us-wand {
-  animation: us-wand 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: us-wand 0.86s cubic-bezier(0.3, 0.9, 0.2, 1) both;
 }
 @keyframes us-wand {
   0% { transform: rotate(0deg); }
-  24% { transform: rotate(-16deg); }
-  46% { transform: rotate(30deg); }
-  70% { transform: rotate(20deg); }
+  22% { transform: rotate(-22deg); }
+  48% { transform: rotate(42deg); }
+  66% { transform: rotate(30deg); }
   100% { transform: rotate(0deg); }
 }
 
 .us-leg {
   transform-box: fill-box;
   transform-origin: 50% 0%;
-  animation: us-step 1.7s ease-in-out infinite;
 }
+/* Legs stay planted while idle; they only step while the unit walks. */
 .us-state-move .us-leg {
-  animation-duration: 0.62s;
+  animation: us-step 0.62s ease-in-out infinite;
+}
+.us-state-attack .us-leg {
+  animation: us-step 0.9s ease-in-out 1;
 }
 @keyframes us-step {
   0%, 100% { transform: rotate(-3.2deg); }

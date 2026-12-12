@@ -229,6 +229,8 @@ export class ArenaRenderer {
   private bgCache: HTMLCanvasElement | null = null;
   private cachedArenaId: ArenaId | null = null;
   private hatchPattern: CanvasPattern | null = null;
+  /** Smoothed facing so a unit turns its head/body instead of snapping. */
+  private faceAngles = new Map<number, number>();
 
   private ensureCache(ctx: CanvasRenderingContext2D, arena: ArenaTheme): void {
     if (!this.hatchPattern) {
@@ -2120,9 +2122,19 @@ export class ArenaRenderer {
     const sprite = getRigSprite(u.cardId, u.team);
     if (!sprite) return false;
     const size = this.rigSpriteSize(u) * scale;
+    // Smooth turn: interpolate toward the aim direction so the model never snaps.
+    let target = angle;
+    let cur = this.faceAngles.get(u.id) ?? target;
+    let diff = target - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    cur += diff * 0.22;
+    this.faceAngles.set(u.id, cur);
+    if (this.faceAngles.size > 500) this.faceAngles.clear();
     ctx.save();
     ctx.globalAlpha = alpha;
-    if (u.hitFlash > 0.12) ctx.filter = `brightness(${1 + Math.min(0.55, u.hitFlash * 0.6)})`;
+    if (u.stealthed) ctx.filter = 'saturate(0.45) brightness(1.06)';
+    else if (u.hitFlash > 0.12) ctx.filter = `brightness(${1 + Math.min(0.55, u.hitFlash * 0.6)})`;
     ctx.translate(x, y);
     if (!u.isBuilding && rotate) {
       const punch = Math.sin(Math.min(1, u.attackAnim) * Math.PI);
@@ -2133,10 +2145,11 @@ export class ArenaRenderer {
           ctx.translate(punch * 4, 0);
           ctx.scale(1 + punch * 0.05, 1 - punch * 0.03);
         }
-        ctx.rotate(angle);
+        ctx.rotate(cur);
       } else {
         // Infantry keeps the card pose and mirrors left/right.
-        const facing = Math.cos(angle) < -0.01 ? -1 : 1;
+        const facing = Math.cos(cur) < -0.01 ? -1 : 1;
+        ctx.rotate(Math.max(-0.18, Math.min(0.18, Math.sin(cur) * 0.18)));
         if (punch > 0) {
           ctx.translate(facing * punch * 5.2, -punch * 1.2);
           ctx.rotate(facing * punch * (u.cardId === 'valkyrie' ? 0.16 : 0.07));
@@ -2220,6 +2233,14 @@ export class ArenaRenderer {
             ? 5 + Math.sin(t * (u.cardId === 'pyromancer' ? 3.6 : 4.8) + u.id) * 2.6
             : Math.abs(Math.sin(u.walkPhase)) *
               (u.cardId === 'golem' ? 2.1 : u.cardId === 'colossus' ? 1.8 : 2.8);
+    // Soft ground shadow: the unit must sit on the arena, not float above it.
+    const shadowR = this.rigSpriteSize(u) * (u.isBuilding ? 0.3 : 0.24);
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.12)';
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + u.radius * 0.45, shadowR, shadowR * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     const stunJx = u.stunTimer > 0 ? Math.sin(t * 72 + u.id * 3.1) * 1.8 : 0;
     const stunJy = u.stunTimer > 0 ? Math.cos(t * 63 + u.id * 1.7) * 1.2 : 0;
     const drawY = u.y - alt - hover + stunJy;
@@ -2271,7 +2292,7 @@ export class ArenaRenderer {
       const veil = u.stealthed;
       if (veil) {
         ctx.save();
-        ctx.globalAlpha = 0.26 + Math.sin(t * 3.4 + u.id) * 0.07;
+        ctx.globalAlpha = 0.3 + Math.sin(t * 3.4 + u.id) * 0.05;
         if (!this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
           this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
         }
