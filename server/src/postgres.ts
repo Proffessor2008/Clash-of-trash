@@ -418,11 +418,26 @@ export class PostgresStore implements DataStore {
       streak: number;
     }
   ): Promise<void> {
-    await this.pool.query(
-      `UPDATE profiles SET coins = $1, trophies = $2, best_trophies = $3, wins = $4, losses = $5, draws = $6, streak = $7
-        WHERE user_id = $8`,
-      [state.coins, state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId]
-    );
+    const sql = `UPDATE profiles SET coins = $1, trophies = $2, best_trophies = $3, wins = $4, losses = $5, draws = $6, streak = $7
+        WHERE user_id = $8`;
+    const params = [
+      state.coins,
+      state.trophies,
+      state.bestTrophies,
+      state.wins,
+      state.losses,
+      state.draws,
+      state.streak,
+      userId,
+    ];
+    try {
+      await this.pool.query(sql, params);
+    } catch (error) {
+      // Older databases predate the coins column; add it and retry once.
+      if (!/coins/i.test(error instanceof Error ? error.message : String(error))) throw error;
+      await this.pool.query('ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0');
+      await this.pool.query(sql, params);
+    }
   }
 
   public async saveCardProgress(

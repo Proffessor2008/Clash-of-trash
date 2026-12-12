@@ -355,12 +355,25 @@ export class Repo {
       streak: number;
     }
   ): void {
-    this.db
-      .prepare(
-        `UPDATE profiles SET coins = ?, trophies = ?, best_trophies = ?, wins = ?, losses = ?, draws = ?, streak = ?
-         WHERE user_id = ?`
-      )
-      .run(state.coins, state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId);
+    const sql = `UPDATE profiles SET coins = ?, trophies = ?, best_trophies = ?, wins = ?, losses = ?, draws = ?, streak = ?
+         WHERE user_id = ?`;
+    const params = [
+      state.coins,
+      state.trophies,
+      state.bestTrophies,
+      state.wins,
+      state.losses,
+      state.draws,
+      state.streak,
+      userId,
+    ];
+    try {
+      this.db.prepare(sql).run(...params);
+    } catch (error) {
+      if (!/coins/i.test(error instanceof Error ? error.message : String(error))) throw error;
+      this.db.exec("ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0");
+      this.db.prepare(sql).run(...params);
+    }
   }
 
   public saveCardProgress(userId: number, cards: Record<string, { level: number; copies: number }>): void {
