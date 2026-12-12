@@ -264,6 +264,11 @@ export class Hub implements RealtimeNotifier {
       searching: true,
       secondsLeft: Math.ceil(this.config.matchWindowMs / 1000),
     });
+    // Nobody else is connected: don't make the player wait out the PvP window.
+    const otherHumans = [...this.clients.keys()].some((id) => id !== client.userId);
+    if (!otherHumans && this.matchmaker.waiting().length === 1) {
+      this.matchmaker.startBotNow(client.userId);
+    }
   }
 
   private tickQueue(): void {

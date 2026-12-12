@@ -41,6 +41,16 @@ export class Matchmaker {
     return [...this.queue.values()];
   }
 
+  /** Immediately starts a bot match for a lone player (no other humans online). */
+  public startBotNow(userId: number): void {
+    const entry = this.queue.get(userId);
+    if (!entry) return;
+    void this.startBot(entry, this.config.now()).catch((error) => {
+      console.error('[matchmaker] immediate bot start failed', error);
+      this.requeue(entry, this.config.now());
+    });
+  }
+
   public async tick(): Promise<void> {
     const now = this.config.now();
     const entries = [...this.queue.values()].sort((a, b) => a.joinedAt - b.joinedAt);
