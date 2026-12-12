@@ -35,7 +35,8 @@ const STATEMENTS = [
     draws INTEGER NOT NULL DEFAULT 0,
     streak INTEGER NOT NULL DEFAULT 0,
     level INTEGER NOT NULL DEFAULT 1,
-    claimed_milestones TEXT NOT NULL DEFAULT '[]'
+    claimed_milestones TEXT NOT NULL DEFAULT '[]',
+    coins INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS card_progress (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -85,6 +86,12 @@ const STATEMENTS = [
     match_id INTEGER,
     expires_at BIGINT NOT NULL,
     created_at BIGINT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS shop_lot_purchases (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    slot INTEGER NOT NULL,
+    PRIMARY KEY (user_id, day, slot)
   )`,
   `CREATE TABLE IF NOT EXISTS shop_claims (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -201,6 +208,11 @@ export class PostgresStore implements DataStore {
         console.log('[schema]', index + 1, statement.replace(/\s+/g, ' ').slice(0, 70));
       }
       await pool.query(statement);
+    }
+    try {
+      await pool.query('ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0');
+    } catch {
+      // column already exists
     }
   }
 
@@ -324,6 +336,7 @@ export class PostgresStore implements DataStore {
     }
     return {
       user_id: userId,
+      coins: Number(row?.coins ?? 0),
       trophies: Number(row?.trophies ?? 0),
       best_trophies: Number(row?.best_trophies ?? 0),
       wins: Number(row?.wins ?? 0),
@@ -395,12 +408,20 @@ export class PostgresStore implements DataStore {
 
   public async saveProfileState(
     userId: number,
-    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+    state: {
+      coins: number;
+      trophies: number;
+      bestTrophies: number;
+      wins: number;
+      losses: number;
+      draws: number;
+      streak: number;
+    }
   ): Promise<void> {
     await this.pool.query(
-      `UPDATE profiles SET trophies = $1, best_trophies = $2, wins = $3, losses = $4, draws = $5, streak = $6
-        WHERE user_id = $7`,
-      [state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId]
+      `UPDATE profiles SET coins = $1, trophies = $2, best_trophies = $3, wins = $4, losses = $5, draws = $6, streak = $7
+        WHERE user_id = $8`,
+      [state.coins, state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId]
     );
   }
 
@@ -542,6 +563,21 @@ export class PostgresStore implements DataStore {
       [userId, targetId, now, now]
     );
     return 'added';
+  }
+
+  public async getShopLotPurchases(userId: number, day: string): Promise<number[]> {
+    const result = await this.pool.query('SELECT slot FROM shop_lot_purchases WHERE user_id = $1 AND day = $2', [
+      userId,
+      day,
+    ]);
+    return result.rows.map((row) => Number((row as Row).slot));
+  }
+
+  public async saveShopLotPurchase(userId: number, day: string, slot: number): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO shop_lot_purchases (user_id, day, slot) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [userId, day, slot]
+    );
   }
 
   public async getShopClaim(userId: number, day: string): Promise<CardId[] | null> {

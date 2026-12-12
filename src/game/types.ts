@@ -440,6 +440,7 @@ export interface CardProgress {
 }
 
 export interface ProfileState {
+  coins: number;
   trophies: number;
   bestTrophies: number;
   wins: number;
@@ -458,6 +459,7 @@ export interface CardReward {
 
 export interface MatchReward {
   trophyDelta: number;
+  coins: number;
   streakBonus: number;
   previousTrophies: number;
   newTrophies: number;

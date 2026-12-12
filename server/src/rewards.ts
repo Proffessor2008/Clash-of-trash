@@ -12,6 +12,7 @@ export async function loadProfileState(repo: DataStore, userId: number): Promise
     cards[id as CardId] = progress[id] ?? { level: 1, copies: 0 };
   }
   return {
+    coins: profile.coins,
     trophies: profile.trophies,
     bestTrophies: profile.best_trophies,
     wins: profile.wins,
@@ -26,6 +27,7 @@ export async function loadProfileState(repo: DataStore, userId: number): Promise
 /** Writes the mutated profile back: trophies, win record and card duplicates/levels. */
 export async function persistProfileState(repo: DataStore, userId: number, profile: ProfileState): Promise<void> {
   await repo.saveProfileState(userId, {
+    coins: profile.coins,
     trophies: profile.trophies,
     bestTrophies: profile.bestTrophies,
     wins: profile.wins,

@@ -15,6 +15,7 @@ export interface UserWire {
 
 export interface ProfileWire {
   user_id: number;
+  coins: number;
   trophies: number;
   best_trophies: number;
   wins: number;
@@ -73,6 +74,7 @@ export interface CardRewardWire {
 export interface BotResultWire {
   matchId: number;
   trophyDelta: number;
+  coins: number;
   streakBonus: number;
   arenaChanged: 'up' | 'down' | 'none';
   cards: CardRewardWire[];
@@ -165,8 +167,11 @@ export class ArenaApi {
     return this.request('POST', `/api/decks/${slot}/main`, {});
   }
 
-  public saveCards(cards: Record<string, { level: number; copies: number }>): Promise<{ ok: boolean }> {
-    return this.request('PUT', '/api/cards', { cards });
+  public saveCards(
+    cards: Record<string, { level: number; copies: number }>,
+    coins?: number
+  ): Promise<{ ok: boolean }> {
+    return this.request('PUT', '/api/cards', { cards, coins });
   }
 
   public friends(): Promise<FriendsWire> {
@@ -181,7 +186,14 @@ export class ArenaApi {
     return this.request('POST', '/api/friends/claim', { code });
   }
 
-  public shop(): Promise<{ day: string; cards: CardId[]; claimed: boolean; resetAt: number }> {
+  public shop(): Promise<{
+    day: string;
+    cards: CardId[];
+    claimed: boolean;
+    resetAt: number;
+    coins: number;
+    lots: Array<{ slot: number; cardId: CardId; price: number; bought: boolean }>;
+  }> {
     return this.request('GET', '/api/shop');
   }
 
@@ -192,6 +204,16 @@ export class ArenaApi {
     resetAt: number;
   }> {
     return this.request('POST', '/api/shop/claim', {});
+  }
+
+  public buyShopLot(slot: number): Promise<{
+    ok: boolean;
+    cardId: CardId;
+    coins: number;
+    profile: ProfileWire;
+    cardProgress: Record<string, { level: number; copies: number }>;
+  }> {
+    return this.request('POST', '/api/shop/buy', { slot });
   }
 
   public requestFriend(userId: number): Promise<{ friendshipId: number; autoAccepted: boolean }> {

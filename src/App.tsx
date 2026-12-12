@@ -151,7 +151,7 @@ export function App() {
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
   const [onlineEnd, setOnlineEnd] = useState<MatchEndWire | null>(null);
-  const [botReport, setBotReport] = useState<{ trophyDelta: number; cards: number } | null>(null);
+  const [botReport, setBotReport] = useState<{ trophyDelta: number; cards: number; coins: number } | null>(null);
   const [opponentAway, setOpponentAway] = useState<boolean>(false);
   const [socketOnline, setSocketOnline] = useState<boolean>(true);
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({ w: 420, h: 638 });
@@ -608,6 +608,7 @@ export function App() {
       cards[id] = wire ? { level: wire.level, copies: wire.copies } : { level: 1, copies: 0 };
     }
     engine.profile = {
+      coins: Number(session.profile.coins ?? 0),
       trophies: session.profile.trophies,
       bestTrophies: session.profile.best_trophies,
       wins: session.profile.wins,
@@ -718,7 +719,7 @@ export function App() {
       const entry = engine.profile.cards[id];
       if (entry) cards[id] = { level: entry.level, copies: entry.copies };
     }
-    void api.saveCards(cards).catch(() => undefined);
+    void api.saveCards(cards, engine.profile.coins).catch(() => undefined);
   }, []);
 
   // Friend invite links: /?friend=CODE adds the player automatically after sign-in
@@ -859,6 +860,10 @@ export function App() {
         setHud((prev) => (prev ? { ...prev, phase: 'gameover', result: resultFromEnd(msg, online.side) } : prev));
         setOnlineEnd(msg);
         setOpponentAway(false);
+        void online.api
+          .me()
+          .then((session) => applyServerProfile(session, online.api))
+          .catch(() => undefined);
       } else if (msg.t === 'match.opponent_disconnected') {
         setOpponentAway(true);
       } else if (msg.t === 'match.opponent_reconnected') {
@@ -889,7 +894,7 @@ export function App() {
           redCrowns: result.redCrowns,
           duration: result.durationPlayed,
         });
-        setBotReport({ trophyDelta: response.trophyDelta, cards: response.cards.length });
+        setBotReport({ trophyDelta: response.trophyDelta, cards: response.cards.length, coins: response.coins });
         const session = await bot.api.me();
         applyServerProfile(session, bot.api);
       } catch {
@@ -1700,14 +1705,14 @@ export function App() {
             {botReport && (
               <div className="mt-3 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-center text-xs font-bold text-emerald-100">
                 Кубки: {botReport.trophyDelta >= 0 ? '+' : ''}
-                {botReport.trophyDelta} · новых карт: {botReport.cards}
+                {botReport.trophyDelta} · 🪙 +{botReport.coins} · новых карт: {botReport.cards}
               </div>
             )}
 
             {onlineEnd && (
               <div className="mt-3 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-2 text-center text-xs font-bold text-cyan-100">
                 {onlineEnd.ranked
-                  ? `Рейтинг: ${onlineEnd.trophyDelta >= 0 ? '+' : ''}${onlineEnd.trophyDelta} кубков`
+                  ? `Рейтинг: ${onlineEnd.trophyDelta >= 0 ? '+' : ''}${onlineEnd.trophyDelta} кубков · 🪙 +${onlineEnd.coins ?? 0}`
                   : 'Дружеский бой · рейтинг не изменился'}
                 {onlineEnd.byForfeit ? ' · бой завершён досрочно' : ''}
               </div>

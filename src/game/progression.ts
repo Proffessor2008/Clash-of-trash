@@ -33,6 +33,7 @@ function createDefaultCards(): Record<CardId, CardProgress> {
 
 export function createDefaultProfile(): ProfileState {
   return {
+    coins: 0,
     trophies: 0,
     bestTrophies: 0,
     wins: 0,
@@ -100,6 +101,10 @@ export function loadProfile(): ProfileState {
       : [];
 
     return {
+      coins:
+        typeof parsed.coins === 'number' && Number.isFinite(parsed.coins)
+          ? Math.max(0, Math.floor(parsed.coins))
+          : 0,
       trophies,
       bestTrophies,
       wins: typeof parsed.wins === 'number' ? Math.max(0, Math.floor(parsed.wins)) : 0,
@@ -128,10 +133,21 @@ export function getRequiredCopies(cardId: CardId, level: number): number | null 
   return table[Math.max(0, Math.min(table.length - 1, level - 1))];
 }
 
+export function getUpgradeCoinCost(cardId: CardId, level: number): number {
+  const rarity = CARDS[cardId].rarity;
+  const base = rarity === 'epic' ? 180 : rarity === 'rare' ? 120 : 80;
+  return Math.round((base * Math.max(1, level)) / 10) * 10;
+}
+
+/** Arena multiplier for coins earned per battle. */
+export function getCoinMultiplier(trophies: number): number {
+  return 1 + getArenaForTrophies(trophies).index * 0.42;
+}
+
 export function canUpgradeCard(profile: ProfileState, cardId: CardId): boolean {
   const prog = profile.cards[cardId];
   const req = getRequiredCopies(cardId, prog.level);
-  return req !== null && prog.copies >= req;
+  return req !== null && prog.copies >= req && profile.coins >= getUpgradeCoinCost(cardId, prog.level);
 }
 
 export function countUpgradableCards(profile: ProfileState): number {
@@ -236,6 +252,9 @@ export function applyCardUpgrade(profile: ProfileState, cardId: CardId): boolean
   const prog = profile.cards[cardId];
   const req = getRequiredCopies(cardId, prog.level);
   if (req === null || prog.copies < req) return false;
+  const cost = getUpgradeCoinCost(cardId, prog.level);
+  if (profile.coins < cost) return false;
+  profile.coins -= cost;
   prog.copies -= req;
   prog.level += 1;
   saveProfile(profile);
@@ -365,6 +384,10 @@ export function settleRankedMatch(
   const diffBonus = difficulty === 'tactician' ? 1.18 : 1.0;
   const crownBonus = blueCrowns * 0.42;
 
+  const coinsBase = winner === 'blue' ? 55 : winner === 'draw' ? 30 : 15;
+  const coins = Math.round(coinsBase * arenaFactor * diffBonus);
+  profile.coins += coins;
+
   const cards =
     winner === 'blue'
       ? rollCardDrops(
@@ -382,6 +405,7 @@ export function settleRankedMatch(
 
   return {
     trophyDelta,
+    coins,
     streakBonus,
     previousTrophies: prevTrophies,
     newTrophies,

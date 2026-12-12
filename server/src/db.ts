@@ -19,6 +19,7 @@ export interface UserWithSecret extends UserRecord {
 
 export interface ProfileRecord {
   user_id: number;
+  coins: number;
   trophies: number;
   best_trophies: number;
   wins: number;
@@ -89,7 +90,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   draws INTEGER NOT NULL DEFAULT 0,
   streak INTEGER NOT NULL DEFAULT 0,
   level INTEGER NOT NULL DEFAULT 1,
-  claimed_milestones TEXT NOT NULL DEFAULT '[]'
+  claimed_milestones TEXT NOT NULL DEFAULT '[]',
+  coins INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS card_progress (
   user_id INTEGER NOT NULL,
@@ -144,6 +146,12 @@ CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status);
 CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status);
+CREATE TABLE IF NOT EXISTS shop_lot_purchases (
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  slot INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day, slot)
+);
 CREATE TABLE IF NOT EXISTS shop_claims (
   user_id INTEGER NOT NULL,
   day TEXT NOT NULL,
@@ -166,6 +174,11 @@ export class Repo {
     // Lightweight migration for databases created before milestones were tracked
     try {
       this.db.exec("ALTER TABLE profiles ADD COLUMN claimed_milestones TEXT NOT NULL DEFAULT '[]'");
+    } catch {
+      // column already exists
+    }
+    try {
+      this.db.exec("ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0");
     } catch {
       // column already exists
     }
@@ -268,6 +281,7 @@ export class Repo {
       this.db.prepare('INSERT INTO profiles (user_id) VALUES (?)').run(userId);
       return {
         user_id: userId,
+        coins: 0,
         trophies: 0,
         best_trophies: 0,
         wins: 0,
@@ -279,6 +293,7 @@ export class Repo {
     }
     return {
       user_id: Number(row.user_id),
+      coins: Number(row.coins ?? 0),
       trophies: Number(row.trophies),
       best_trophies: Number(row.best_trophies),
       wins: Number(row.wins),
@@ -330,14 +345,22 @@ export class Repo {
 
   public saveProfileState(
     userId: number,
-    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+    state: {
+      coins: number;
+      trophies: number;
+      bestTrophies: number;
+      wins: number;
+      losses: number;
+      draws: number;
+      streak: number;
+    }
   ): void {
     this.db
       .prepare(
-        `UPDATE profiles SET trophies = ?, best_trophies = ?, wins = ?, losses = ?, draws = ?, streak = ?
+        `UPDATE profiles SET coins = ?, trophies = ?, best_trophies = ?, wins = ?, losses = ?, draws = ?, streak = ?
          WHERE user_id = ?`
       )
-      .run(state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId);
+      .run(state.coins, state.trophies, state.bestTrophies, state.wins, state.losses, state.draws, state.streak, userId);
   }
 
   public saveCardProgress(userId: number, cards: Record<string, { level: number; copies: number }>): void {
@@ -349,6 +372,19 @@ export class Repo {
       const changed = update.run(progress.level, progress.copies, userId, cardId);
       if (Number(changed.changes) === 0) insert.run(userId, cardId, progress.level, progress.copies);
     }
+  }
+
+  public getShopLotPurchases(userId: number, day: string): number[] {
+    const rows = this.db
+      .prepare('SELECT slot FROM shop_lot_purchases WHERE user_id = ? AND day = ?')
+      .all(userId, day) as Row[];
+    return rows.map((row) => Number(row.slot));
+  }
+
+  public saveShopLotPurchase(userId: number, day: string, slot: number): void {
+    this.db
+      .prepare('INSERT INTO shop_lot_purchases (user_id, day, slot) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(userId, day, slot);
   }
 
   public getCardProgress(userId: number): Record<string, { level: number; copies: number }> {

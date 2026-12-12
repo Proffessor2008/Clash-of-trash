@@ -445,6 +445,7 @@ export class Hub implements RealtimeNotifier {
         ranked: result.ranked,
         byForfeit: result.byForfeit,
         trophyDelta,
+        coins: reward?.coins ?? 0,
         cards: reward?.cards ?? [],
         blueStats: result.blueStats,
         redStats: result.redStats,
@@ -523,6 +524,7 @@ export class Hub implements RealtimeNotifier {
       cards[id as CardId] = progress[id] ?? { level: 1, copies: 0 };
     }
     return {
+      coins: profile.coins,
       trophies: profile.trophies,
       bestTrophies: profile.best_trophies,
       wins: profile.wins,

@@ -4,8 +4,9 @@ import type { DataStore as Repo } from './store';
 import type { ServerConfig } from './config';
 import { HttpError, json, type Router } from './http';
 import { settleBotMatch, loadProfileState, persistProfileState } from './rewards';
-import { dailyOffer, moscowDay, nextMoscowMidnight } from './daily';
+import { dailyOffer, lotPrice, moscowDay, nextMoscowMidnight, paidDailyOffer } from './daily';
 import { MAX_CARD_LEVEL } from '../../src/game/progression';
+import type { CardId } from '../../src/game/types';
 import {
   normalizeCosmetics,
   normalizeDeck,
@@ -303,6 +304,12 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
         };
       }
       await repo.saveCardProgress(userId!, clean);
+      const coins = Number(input.coins);
+      if (Number.isFinite(coins)) {
+        const profile = await loadProfileState(repo, userId!);
+        profile.coins = Math.max(0, Math.floor(coins));
+        await persistProfileState(repo, userId!, profile);
+      }
       json(res, 200, { ok: true });
     },
     { auth: true }
@@ -316,11 +323,56 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     async ({ res, userId }) => {
       const day = moscowDay(config.now());
       const claim = await repo.getShopClaim(userId!, day);
+      const purchases = await repo.getShopLotPurchases(userId!, day);
+      const profile = await loadProfileState(repo, userId!);
       json(res, 200, {
         day,
         cards: dailyOffer(userId!, day),
         claimed: Boolean(claim),
         resetAt: nextMoscowMidnight(config.now()),
+        coins: profile.coins,
+        lots: paidDailyOffer(userId!, day).map((cardId: CardId, slot: number) => ({
+          slot,
+          cardId,
+          price: lotPrice(cardId),
+          bought: purchases.includes(slot),
+        })),
+      });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/shop/buy',
+    async ({ res, body, userId }) => {
+      const day = moscowDay(config.now());
+      const slot = Number((body as Record<string, unknown> | undefined)?.slot);
+      if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
+        throw new HttpError(400, 'invalid_slot', 'Некорректный лот');
+      }
+      const cardId = paidDailyOffer(userId!, day)[slot];
+      if (!cardId) throw new HttpError(400, 'invalid_slot', 'Некорректный лот');
+      const purchases = await repo.getShopLotPurchases(userId!, day);
+      if (purchases.includes(slot)) {
+        throw new HttpError(409, 'already_bought', 'Этот лот уже куплен сегодня');
+      }
+      const price = lotPrice(cardId);
+      const profile = await loadProfileState(repo, userId!);
+      if (profile.coins < price) {
+        throw new HttpError(400, 'not_enough_coins', 'Недостаточно монет');
+      }
+      profile.coins -= price;
+      const entry = profile.cards[cardId];
+      if (entry) entry.copies += 3;
+      await persistProfileState(repo, userId!, profile);
+      await repo.saveShopLotPurchase(userId!, day, slot);
+      json(res, 200, {
+        ok: true,
+        cardId,
+        profile: await repo.getProfile(userId!),
+        cardProgress: profile.cards,
+        coins: profile.coins,
       });
     },
     { auth: true }
@@ -420,6 +472,7 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       json(res, 200, {
         matchId,
         trophyDelta: reward.trophyDelta,
+        coins: reward.coins,
         streakBonus: reward.streakBonus,
         arenaChanged: reward.arenaChanged,
         cards: reward.cards,

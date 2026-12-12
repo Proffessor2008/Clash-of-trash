@@ -111,6 +111,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
           <div className="text-right shrink-0">
             <div className="text-2xl font-black text-amber-200 tabular-nums">🏆 {profile.trophies}</div>
             <div className="text-[10px] text-slate-400">рекорд {profile.bestTrophies}</div>
+            <div className="mt-1 text-[11px] font-black text-amber-300 tabular-nums">🪙 {profile.coins}</div>
           </div>
         </div>
 

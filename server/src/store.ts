@@ -26,7 +26,15 @@ export interface DataStore {
   saveClaimedMilestones(userId: number, milestones: number[]): Promise<void>;
   saveProfileState(
     userId: number,
-    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+    state: {
+      coins: number;
+      trophies: number;
+      bestTrophies: number;
+      wins: number;
+      losses: number;
+      draws: number;
+      streak: number;
+    }
   ): Promise<void>;
   saveCardProgress(userId: number, cards: Record<string, { level: number; copies: number }>): Promise<void>;
 
@@ -39,6 +47,8 @@ export interface DataStore {
   addFriendByCode(userId: number, targetId: number, now: number): Promise<'added' | 'already' | 'self'>;
   getShopClaim(userId: number, day: string): Promise<CardId[] | null>;
   saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void>;
+  getShopLotPurchases(userId: number, day: string): Promise<number[]>;
+  saveShopLotPurchase(userId: number, day: string, slot: number): Promise<void>;
 
   listFriends(userId: number): Promise<FriendEntry[]>;
   findFriendship(a: number, b: number): Promise<{ id: number; status: string; requesterId: number } | null>;
@@ -154,7 +164,15 @@ export class SqliteStore implements DataStore {
   }
   public async saveProfileState(
     userId: number,
-    state: { trophies: number; bestTrophies: number; wins: number; losses: number; draws: number; streak: number }
+    state: {
+      coins: number;
+      trophies: number;
+      bestTrophies: number;
+      wins: number;
+      losses: number;
+      draws: number;
+      streak: number;
+    }
   ): Promise<void> {
     return this.repo.saveProfileState(userId, state);
   }
@@ -188,6 +206,12 @@ export class SqliteStore implements DataStore {
   }
   public async getShopClaim(userId: number, day: string): Promise<CardId[] | null> {
     return this.repo.getShopClaim(userId, day);
+  }
+  public async getShopLotPurchases(userId: number, day: string): Promise<number[]> {
+    return this.repo.getShopLotPurchases(userId, day);
+  }
+  public async saveShopLotPurchase(userId: number, day: string, slot: number): Promise<void> {
+    this.repo.saveShopLotPurchase(userId, day, slot);
   }
   public async saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void> {
     this.repo.saveShopClaim(userId, day, cards, now);

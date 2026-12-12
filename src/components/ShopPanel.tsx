@@ -15,6 +15,8 @@ interface ShopState {
   cards: CardId[];
   claimed: boolean;
   resetAt: number;
+  coins: number;
+  lots: Array<{ slot: number; cardId: CardId; price: number; bought: boolean }>;
 }
 
 function formatLeft(ms: number): string {
@@ -78,9 +80,14 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
               2 случайные карты каждые сутки. Сброс в 00:00 МСК.
             </p>
           </div>
-          <span className="px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-[11px] font-black tabular-nums text-amber-200">
-            {state ? formatLeft(state.resetAt - now) : '—'}
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className="px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-700 text-[11px] font-black tabular-nums text-amber-200">
+              {state ? formatLeft(state.resetAt - now) : '—'}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/40 text-[10px] font-black text-amber-200">
+              🪙 {state?.coins ?? 0}
+            </span>
+          </div>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -137,9 +144,80 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
         {error && <div className="mt-2 text-[11px] font-bold text-rose-300">{error}</div>}
       </div>
 
+      <div className="rounded-2xl border border-fuchsia-400/35 bg-gradient-to-br from-fuchsia-950/25 via-slate-950/60 to-slate-950/60 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-black uppercase tracking-wide text-fuchsia-200">Лоты дня</h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">4 карты за монеты. Обновляются в 00:00 МСК.</p>
+          </div>
+          <span className="px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/40 text-[10px] font-black text-amber-200">
+            🪙 {state?.coins ?? 0}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          {(state?.lots ?? []).map((lot) => {
+            const card = CARDS[lot.cardId];
+            const cheap = (state?.coins ?? 0) >= lot.price;
+            return (
+              <div
+                key={lot.slot}
+                className="rounded-xl border border-fuchsia-300/30 bg-slate-950/80 p-2.5 flex flex-col items-center text-center"
+              >
+                <div
+                  className="w-14 h-14 rounded-xl border border-white/15 flex items-center justify-center"
+                  style={{ backgroundImage: `radial-gradient(circle at 50% 48%, ${card.accent}33, #020617 75%)` }}
+                >
+                  <CardArt cardId={lot.cardId} team="blue" className="w-12 h-12" />
+                </div>
+                <div className="mt-1 text-[11px] font-black text-slate-100 leading-tight">{card.name}</div>
+                <div className="text-[9px] font-bold text-fuchsia-300/90 uppercase tracking-wide">+3 карты</div>
+                <button
+                  type="button"
+                  disabled={busy || lot.bought}
+                  onClick={() => {
+                    setBusy(true);
+                    setError(null);
+                    void api
+                      .buyShopLot(lot.slot)
+                      .then((result) => {
+                        setState((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                coins: result.coins,
+                                lots: prev.lots.map((entry) =>
+                                  entry.slot === lot.slot ? { ...entry, bought: true } : entry
+                                ),
+                              }
+                            : prev
+                        );
+                        setNotice(`Куплено: ${CARDS[result.cardId].name} (+3 копии)`);
+                        onSessionRefresh();
+                      })
+                      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось купить лот'))
+                      .finally(() => setBusy(false));
+                  }}
+                  className={`mt-1.5 w-full py-1.5 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-colors ${
+                    lot.bought
+                      ? 'border-slate-700 bg-slate-900 text-slate-500'
+                      : cheap
+                        ? 'border-amber-300/60 bg-amber-400/20 text-amber-100 hover:bg-amber-400/30'
+                        : 'border-rose-400/40 bg-rose-500/10 text-rose-200'
+                  }`}
+                >
+                  {lot.bought ? 'Куплено' : `🪙 ${lot.price}`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {notice && <div className="mt-2 text-[11px] font-bold text-emerald-300">{notice}</div>}
+        {error && <div className="mt-2 text-[11px] font-bold text-rose-300">{error}</div>}
+      </div>
+
       <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-3 text-[11px] text-slate-400">
-        Карты добавляются к вашему прогрессу: 2 копии каждой. Уровень повышается в разделе «Колоды», когда
-        накопится достаточно копий.
+        Карты добавляются к прогрессу: 2 копии из бесплатного набора и 3 из платного лота. Монеты начисляются
+        за каждый бой; улучшения стоят копии и монеты.
       </div>
     </div>
   );

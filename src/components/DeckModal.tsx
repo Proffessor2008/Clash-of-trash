@@ -3,6 +3,7 @@ import { CARDS, CARD_ORDER, DECK_SIZE, getAverageCost } from '../game/constants'
 import {
   MAX_CARD_LEVEL,
   canUpgradeCard,
+  getUpgradeCoinCost,
   getRequiredCopies,
   getScaledCardStats,
   getTowerLevelForTrophies,
@@ -709,6 +710,20 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                       : `${detailProg.copies} / ${getRequiredCopies(detail, detailProg.level)} карт`}
                   </span>
                 </div>
+                {!isMaxLevel(detailProg.level) && (
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-bold">
+                    <span className="text-slate-400">Стоимость улучшения</span>
+                    <span
+                      className={
+                        profile.coins >= getUpgradeCoinCost(detail, detailProg.level)
+                          ? 'text-amber-200'
+                          : 'text-rose-300'
+                      }
+                    >
+                      🪙 {getUpgradeCoinCost(detail, detailProg.level)} · монет {profile.coins}
+                    </span>
+                  </div>
+                )}
                 {canUpgradeCard(profile, detail) && (
                   <button
                     type="button"
