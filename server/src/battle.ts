@@ -208,7 +208,8 @@ export class Battle {
     this.engine.step(dt);
     this.tick += 1;
 
-    if (this.tick % 3 === 0) this.broadcast();
+    // ~31 snapshots per second instead of ~21: lower input-to-screen latency
+    if (this.tick % 2 === 0) this.broadcast();
 
     if (this.engine.phase === 'gameover' && this.engine.result) {
       this.finish(this.fromMatchResult(this.engine.result));
