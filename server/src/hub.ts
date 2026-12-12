@@ -448,6 +448,30 @@ export class Hub implements RealtimeNotifier {
     this.battles.delete(result.matchId);
     const participants = battle?.participants() ?? [];
     battle?.stop();
+
+    // Show the game-over screen to both players right away; rewards follow.
+    for (const participant of participants) {
+      this.cancelDisconnect(participant.userId);
+      this.inBattle.delete(participant.userId);
+      this.battleByUser.delete(participant.userId);
+      this.notifyUser(participant.userId, {
+        t: 'match.end',
+        matchId: result.matchId,
+        winner: result.winner,
+        blueCrowns: result.blueCrowns,
+        redCrowns: result.redCrowns,
+        duration: result.duration,
+        ranked: result.ranked,
+        byForfeit: result.byForfeit,
+        trophyDelta: 0,
+        coins: 0,
+        cards: [],
+        blueStats: result.blueStats,
+        redStats: result.redStats,
+        profile: null,
+      });
+    }
+
     const finishedAt = this.config.now();
 
     try {

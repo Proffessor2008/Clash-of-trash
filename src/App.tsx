@@ -158,6 +158,7 @@ export function App() {
     expiresAt: number;
   } | null>(null);
   const lobbySocketRef = useRef<ArenaSocket | null>(null);
+  const lastOnlineStateAtRef = useRef(0);
   const [quality, setQuality] = useState<GraphicsQuality>(() => loadQuality());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
@@ -257,7 +258,10 @@ export function App() {
       if (!document.hidden) {
         if (engine.mode === 'online') {
           engine.worldTime += dt;
-          extrapolateOnline(engine, dt);
+          const fresh = Date.now() - lastOnlineStateAtRef.current < 600;
+          if (engine.phase === 'playing' && fresh && onlineRef.current?.socket.isOpen()) {
+            extrapolateOnline(engine, dt);
+          }
           engine.updateVisualEffects(dt);
         } else {
           engine.step(dt);
@@ -866,6 +870,7 @@ export function App() {
       const online = onlineRef.current;
       if (!online) return;
       if (msg.t === 'match.state') {
+        lastOnlineStateAtRef.current = Date.now();
         onlineStateRef.current = msg;
         syncEngineFromState(engine, msg, online.side);
         const localSelected = engine.players.blue.selectedSlot;

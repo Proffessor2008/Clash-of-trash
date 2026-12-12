@@ -90,7 +90,18 @@ export class Battle {
       red.towerLevel
     );
 
-    this.timer = setInterval(() => this.loop(), options.tickMs ?? 16);
+    this.timer = setInterval(() => {
+      try {
+        this.loop();
+      } catch (error) {
+        console.error('[battle] loop failed', this.matchId, error);
+        try {
+          this.finish(this.fromMatchResult(this.engine.result!));
+        } catch (finishError) {
+          console.error('[battle] forced finish failed', this.matchId, finishError);
+        }
+      }
+    }, options.tickMs ?? 16);
     this.broadcast();
   }
 
@@ -260,7 +271,11 @@ export class Battle {
     if (this.ended) return;
     this.ended = true;
     clearInterval(this.timer);
-    this.broadcast();
+    try {
+      this.broadcast();
+    } catch (error) {
+      console.error('[battle] final broadcast failed', this.matchId, error);
+    }
     this.options.onEnd(result);
   }
 
