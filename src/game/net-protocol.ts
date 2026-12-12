@@ -61,6 +61,7 @@ export interface MatchState {
   tick: number;
   timeLeft: number;
   doubleEnergy: boolean;
+  overtime: boolean;
   phase: string;
   blue: PlayerStateWire;
   red: PlayerStateWire;

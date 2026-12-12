@@ -212,6 +212,7 @@ export function hudFromState(
     ...base,
     mode: 'online',
     phase: state.phase as ScreenPhase,
+    tripleEnergy: state.overtime,
     timeLeft: state.timeLeft,
     doubleEnergy: state.doubleEnergy,
     result: null,

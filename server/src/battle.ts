@@ -156,6 +156,7 @@ export class Battle {
       tick: this.tick,
       timeLeft: round1(this.engine.timeLeft),
       doubleEnergy: this.engine.doubleEnergy,
+      overtime: this.engine.overtime,
       phase: this.engine.phase,
       blue: wire('blue'),
       red: wire('red'),
