@@ -388,7 +388,9 @@ export class Hub implements RealtimeNotifier {
       now: this.config.now,
       onState: (userId, state) => this.notifyUser(userId, state),
       onEnd: (result) => {
-        void this.endBattle(result);
+        void this.endBattle(result).catch((error) => {
+          console.error('[arena] endBattle failed', error);
+        });
       },
     });
     this.battles.set(matchId, battle);
@@ -415,26 +417,43 @@ export class Hub implements RealtimeNotifier {
     const participants = battle?.participants() ?? [];
     battle?.stop();
 
-    await this.repo.finishMatch(result.matchId, {
-      winner: result.winner,
-      blueCrowns: result.blueCrowns,
-      redCrowns: result.redCrowns,
-      duration: result.duration,
-      now: this.config.now(),
-    });
+    try {
+      await this.repo.finishMatch(result.matchId, {
+        winner: result.winner,
+        blueCrowns: result.blueCrowns,
+        redCrowns: result.redCrowns,
+        duration: result.duration,
+        now: this.config.now(),
+      });
+    } catch (error) {
+      console.error('[arena] finishMatch failed', error);
+    }
 
     for (const participant of participants) {
       this.cancelDisconnect(participant.userId);
-      const profileState = await loadProfileState(this.repo, participant.userId);
-      const deck = (await this.repo.getMainDeck(participant.userId))?.cards ?? [];
-      const perspective =
-        result.winner === 'draw' ? 'draw' : result.winner === participant.team ? 'blue' : 'red';
-      const crowns = participant.team === 'blue' ? result.blueCrowns : result.redCrowns;
-      const reward = result.ranked ? settleRankedMatch(profileState, perspective, 'normal', crowns, deck) : null;
-      if (reward) await persistProfileState(this.repo, participant.userId, profileState);
-      const trophyDelta = reward?.trophyDelta ?? 0;
+      let reward = null;
+      let trophyDelta = 0;
+      let profile = null as Awaited<ReturnType<Repo['getProfile']>> | null;
+      try {
+        const profileState = await loadProfileState(this.repo, participant.userId);
+        const deck = (await this.repo.getMainDeck(participant.userId))?.cards ?? [];
+        const perspective =
+          result.winner === 'draw' ? 'draw' : result.winner === participant.team ? 'blue' : 'red';
+        const crowns = participant.team === 'blue' ? result.blueCrowns : result.redCrowns;
+        reward = result.ranked ? settleRankedMatch(profileState, perspective, 'normal', crowns, deck) : null;
+        if (reward) await persistProfileState(this.repo, participant.userId, profileState);
+        trophyDelta = reward?.trophyDelta ?? 0;
+      } catch (error) {
+        // A storage hiccup must never block the game-over screen
+        console.error('[arena] reward settlement failed', participant.userId, error);
+      }
       this.inBattle.delete(participant.userId);
       this.battleByUser.delete(participant.userId);
+      try {
+        profile = await this.repo.getProfile(participant.userId);
+      } catch {
+        profile = null;
+      }
       this.notifyUser(participant.userId, {
         t: 'match.end',
         matchId: result.matchId,
@@ -449,7 +468,7 @@ export class Hub implements RealtimeNotifier {
         cards: reward?.cards ?? [],
         blueStats: result.blueStats,
         redStats: result.redStats,
-        profile: await this.repo.getProfile(participant.userId),
+        profile,
       });
       void this.broadcastPresence(participant.userId);
     }
