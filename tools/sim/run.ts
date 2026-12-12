@@ -28,7 +28,21 @@ interface MatchOutcome {
   errors: string[];
 }
 
-const NEW_CARDS: CardId[] = ['bulwark', 'medic', 'stalker', 'mortar', 'leviathan', 'imp'];
+const NEW_CARDS: CardId[] = [
+  'bulwark',
+  'medic',
+  'stalker',
+  'mortar',
+  'leviathan',
+  'imp',
+  'shards',
+  'wasps',
+  'flak',
+  'raider',
+  'duelist',
+  'pyromancer',
+  'colossus',
+];
 
 /**
  * Both sides are driven by the exact same policy and cadence, so the only variable
@@ -38,7 +52,7 @@ export function runMatch(
   blueDeck: CardId[],
   redDeck: CardId[],
   difficulty: Difficulty = 'tactician',
-  maxSeconds = 240,
+  maxSeconds = 250,
   redDifficulty: Difficulty = difficulty
 ): MatchOutcome {
   const engine = new GameEngine(() => {}, undefined, { audio: null });
@@ -145,58 +159,124 @@ function main(): void {
   const decks = DECK_PRESETS.map((p) => ({ name: p.name, cards: p.cards }));
   const seen = new Set<CardId>();
   const allErrors = new Set<string>();
-  const rows: Array<{ a: string; b: string; aWins: number; bWins: number; draws: number; avgSec: number }> = [];
+  interface Row {
+    a: string;
+    b: string;
+    games: number;
+    aWins: number;
+    bWins: number;
+    draws: number;
+    aCrowns: number;
+    bCrowns: number;
+    avgSec: number;
+  }
+  const rows: Row[] = [];
 
+  // Every other game swaps sides, so the matrix measures decks, not the blue half.
   for (let i = 0; i < decks.length; i++) {
     for (let j = 0; j < decks.length; j++) {
       let aWins = 0;
       let bWins = 0;
       let draws = 0;
+      let aCrowns = 0;
+      let bCrowns = 0;
       let totalSec = 0;
       for (let k = 0; k < runs; k++) {
-        const r = runMatch(decks[i].cards, decks[j].cards, 'tactician');
+        const swapped = k % 2 === 1;
+        const r = swapped
+          ? runMatch(decks[j].cards, decks[i].cards, 'tactician')
+          : runMatch(decks[i].cards, decks[j].cards, 'tactician');
         totalSec += r.seconds;
         for (const c of r.seen) seen.add(c);
         for (const e of r.errors) allErrors.add(e);
-        if (r.winner === 'blue') aWins++;
-        else if (r.winner === 'red') bWins++;
+        const blueDeck = swapped ? decks[j] : decks[i];
+        const redDeck = swapped ? decks[i] : decks[j];
+        const winnerName =
+          r.winner === 'blue' ? blueDeck.name : r.winner === 'red' ? redDeck.name : null;
+        if (winnerName === decks[i].name) aWins++;
+        else if (winnerName === decks[j].name) bWins++;
         else draws++;
+        if (swapped) {
+          aCrowns += r.redCrowns;
+          bCrowns += r.blueCrowns;
+        } else {
+          aCrowns += r.blueCrowns;
+          bCrowns += r.redCrowns;
+        }
       }
-      rows.push({ a: decks[i].name, b: decks[j].name, aWins, bWins, draws, avgSec: Math.round(totalSec / runs) });
+      rows.push({
+        a: decks[i].name,
+        b: decks[j].name,
+        games: runs,
+        aWins,
+        bWins,
+        draws,
+        aCrowns,
+        bCrowns,
+        avgSec: Math.round(totalSec / Math.max(1, runs)),
+      });
     }
   }
 
-  const stats = new Map<string, { wins: number; losses: number; draws: number }>();
+  interface Stat {
+    games: number;
+    wins: number;
+    losses: number;
+    draws: number;
+    crowns: number;
+    conceded: number;
+  }
+  const stats = new Map<string, Stat>();
+  const stat = (name: string): Stat => {
+    const existing = stats.get(name);
+    if (existing) return existing;
+    const created: Stat = { games: 0, wins: 0, losses: 0, draws: 0, crowns: 0, conceded: 0 };
+    stats.set(name, created);
+    return created;
+  };
   for (const r of rows) {
     if (r.a === r.b) continue; // mirror games say nothing about deck strength
-    const a = stats.get(r.a) ?? { wins: 0, losses: 0, draws: 0 };
+    const a = stat(r.a);
+    a.games += r.games;
     a.wins += r.aWins;
     a.losses += r.bWins;
     a.draws += r.draws;
-    stats.set(r.a, a);
-    const b = stats.get(r.b) ?? { wins: 0, losses: 0, draws: 0 };
-    b.losses += r.aWins;
+    a.crowns += r.aCrowns;
+    a.conceded += r.bCrowns;
+    const b = stat(r.b);
+    b.games += r.games;
     b.wins += r.bWins;
+    b.losses += r.aWins;
     b.draws += r.draws;
-    stats.set(r.b, b);
+    b.crowns += r.bCrowns;
+    b.conceded += r.aCrowns;
   }
 
-  console.log('deck\twinrate\twins\tlosses\tdraws');
+  console.log('deck\tpoints\twinrate\tcrown%\tgames\twins\tlosses\tdraws');
   for (const [name, s] of stats) {
     const decided = s.wins + s.losses;
     const wr = decided > 0 ? ((s.wins / decided) * 100).toFixed(1) : 'n/a';
-    console.log(name + '\t' + wr + '%\t' + s.wins + '\t' + s.losses + '\t' + s.draws);
+    const points = s.games > 0 ? (((s.wins + s.draws * 0.5) / s.games) * 100).toFixed(1) : 'n/a';
+    const crownShare =
+      s.crowns + s.conceded > 0 ? ((s.crowns / (s.crowns + s.conceded)) * 100).toFixed(1) : 'n/a';
+    console.log(
+      name + '\t' + points + '%\t' + wr + '%\t' + crownShare + '%\t' + s.games + '\t' + s.wins + '\t' + s.losses + '\t' + s.draws
+    );
   }
 
-  console.log('\nhead-to-head (row deck A winrate vs column, mirrors excluded):');
+  console.log('\nhead-to-head (row deck A points vs column, mirrors excluded):');
   const names = decks.map((d) => d.name);
   console.log(['A\\B', ...names].join('\t'));
   for (let i = 0; i < decks.length; i++) {
     const cells = [names[i]];
     for (let j = 0; j < decks.length; j++) {
+      if (i === j) {
+        cells.push('—');
+        continue;
+      }
       const r = rows.find((x) => x.a === names[i] && x.b === names[j])!;
-      const decided = r.aWins + r.bWins;
-      cells.push(decided ? Math.round((r.aWins / decided) * 100) + '%' : '-');
+      const points = ((r.aWins + r.draws * 0.5) / Math.max(1, r.games)) * 100;
+      cells.push(Math.round(points) + '%');
     }
     console.log(cells.join('\t'));
   }

@@ -7,6 +7,7 @@ import { settleBotMatch, loadProfileState, persistProfileState } from './rewards
 import { dailyOffer, lotPrice, moscowDay, nextMoscowMidnight, paidDailyOffer } from './daily';
 import { MAX_CARD_LEVEL } from '../../src/game/progression';
 import type { CardId } from '../../src/game/types';
+import type { TelemetryQueryMode } from './telemetry';
 import {
   normalizeCosmetics,
   normalizeDeck,
@@ -435,6 +436,20 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     },
     { auth: true }
   );
+
+  // ------------------------------------------------------- balance telemetry
+
+  // Aggregated card audit data. No PII: counts and rates only.
+  router.add('GET', '/api/balance/cards', async ({ res, url }) => {
+    const rawMode = url.searchParams.get('mode') ?? 'ranked';
+    const mode: TelemetryQueryMode =
+      rawMode === 'all' || rawMode === 'friendly' || rawMode === 'bot' || rawMode === 'ranked'
+        ? rawMode
+        : 'ranked';
+    const rawDays = Number(url.searchParams.get('days') ?? 7);
+    const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(90, Math.floor(rawDays))) : 7;
+    json(res, 200, await repo.getCardTelemetryReport({ mode, days, now: config.now() }));
+  });
 
   // ------------------------------------------------------- bot results
 

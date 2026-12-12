@@ -2,6 +2,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
 import { generateTag } from './auth';
+import {
+  buildCardTelemetryReport,
+  telemetrySince,
+  type CardTelemetryReport,
+  type CardTelemetryRow,
+  type CardTelemetrySample,
+  type CardTelemetryTotals,
+  type TelemetryMode,
+  type TelemetryQueryMode,
+} from './telemetry';
 
 export interface UserRecord {
   id: number;
@@ -142,10 +152,34 @@ CREATE TABLE IF NOT EXISTS invites (
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS card_telemetry (
+  card_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  matches INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  draws INTEGER NOT NULL DEFAULT 0,
+  plays INTEGER NOT NULL DEFAULT 0,
+  elixir INTEGER NOT NULL DEFAULT 0,
+  crowns INTEGER NOT NULL DEFAULT 0,
+  opponent_crowns INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (card_id, day, mode)
+);
+CREATE TABLE IF NOT EXISTS balance_samples (
+  day TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  matches INTEGER NOT NULL DEFAULT 0,
+  side_decks INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (day, mode)
+);
 CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status);
 CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status);
+CREATE INDEX IF NOT EXISTS idx_card_telemetry_day ON card_telemetry (day, mode);
 CREATE TABLE IF NOT EXISTS shop_lot_purchases (
   user_id INTEGER NOT NULL,
   day TEXT NOT NULL,
@@ -631,6 +665,108 @@ export class Repo {
     this.db
       .prepare('UPDATE matches SET winner = ?, blue_crowns = ?, red_crowns = ?, duration = ?, ended_at = ? WHERE id = ?')
       .run(input.winner, input.blueCrowns, input.redCrowns, input.duration, input.now, id);
+  }
+
+  /** Upserts one match worth of card telemetry and its sample counters atomically. */
+  public recordCardTelemetry(
+    rows: CardTelemetryRow[],
+    sample: { day: string; mode: TelemetryMode; matches: number; sideDecks: number },
+    now: number
+  ): void {
+    if (rows.length === 0) return;
+    const upsertCard = this.db.prepare(
+      `INSERT INTO card_telemetry
+         (card_id, day, mode, matches, wins, losses, draws, plays, elixir, crowns, opponent_crowns, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (card_id, day, mode) DO UPDATE SET
+         matches = matches + excluded.matches,
+         wins = wins + excluded.wins,
+         losses = losses + excluded.losses,
+         draws = draws + excluded.draws,
+         plays = plays + excluded.plays,
+         elixir = elixir + excluded.elixir,
+         crowns = crowns + excluded.crowns,
+         opponent_crowns = opponent_crowns + excluded.opponent_crowns,
+         updated_at = excluded.updated_at`
+    );
+    const upsertSample = this.db.prepare(
+      `INSERT INTO balance_samples (day, mode, matches, side_decks, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (day, mode) DO UPDATE SET
+         matches = matches + excluded.matches,
+         side_decks = side_decks + excluded.side_decks,
+         updated_at = excluded.updated_at`
+    );
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const row of rows) {
+        upsertCard.run(
+          row.cardId,
+          row.day,
+          row.mode,
+          row.matches,
+          row.wins,
+          row.losses,
+          row.draws,
+          row.plays,
+          row.elixir,
+          row.crowns,
+          row.opponentCrowns,
+          now
+        );
+      }
+      upsertSample.run(sample.day, sample.mode, sample.matches, sample.sideDecks, now);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /** Aggregated card audit report for a rolling UTC window. */
+  public getCardTelemetryReport(input: {
+    mode: TelemetryQueryMode;
+    days: number;
+    now: number;
+  }): CardTelemetryReport {
+    const days = Math.max(1, Math.min(90, Math.floor(input.days)));
+    const since = telemetrySince(input.now, days);
+    const params: Array<string | number> = [since];
+    let where = 'day >= ?';
+    if (input.mode !== 'all') {
+      where += ' AND mode = ?';
+      params.push(input.mode);
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT card_id, SUM(matches) AS matches, SUM(wins) AS wins, SUM(losses) AS losses,
+                SUM(draws) AS draws, SUM(plays) AS plays, SUM(elixir) AS elixir,
+                SUM(crowns) AS crowns, SUM(opponent_crowns) AS opponent_crowns
+           FROM card_telemetry WHERE ${where} GROUP BY card_id`
+      )
+      .all(...params) as Row[];
+    const sampleRow = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(matches), 0) AS matches, COALESCE(SUM(side_decks), 0) AS side_decks
+           FROM balance_samples WHERE ${where}`
+      )
+      .get(...params) as Row | undefined;
+    const totals: CardTelemetryTotals[] = rows.map((row) => ({
+      cardId: String(row.card_id) as CardId,
+      matches: Number(row.matches ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+      plays: Number(row.plays ?? 0),
+      elixir: Number(row.elixir ?? 0),
+      crowns: Number(row.crowns ?? 0),
+      opponentCrowns: Number(row.opponent_crowns ?? 0),
+    }));
+    const sample: CardTelemetrySample = {
+      matches: Number(sampleRow?.matches ?? 0),
+      sideDecks: Number(sampleRow?.side_decks ?? 0),
+    };
+    return buildCardTelemetryReport(totals, sample, input.mode, days, since);
   }
 
   public listHistory(userId: number, limit = 30): Array<Record<string, unknown>> {

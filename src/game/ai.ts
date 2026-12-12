@@ -101,6 +101,18 @@ function unitWeight(cardId: CardId): number {
       return 3.1;
     case 'imp':
       return 2.2;
+    case 'raider':
+      return 4.9;
+    case 'colossus':
+      return 5.1;
+    case 'duelist':
+      return 4.4;
+    case 'pyromancer':
+      return 4.3;
+    case 'wasps':
+      return 3.2;
+    case 'shards':
+      return 2.0;
     default:
       return 0.9;
   }
@@ -135,7 +147,7 @@ function analyzeLane(
       enemies.push(u);
       const proximity = Math.max(0.25, 1.48 - baseDist / 560);
       threatScore += unitWeight(u.cardId) * (0.4 + 0.6 * (u.hp / u.maxHp)) * proximity;
-      if (u.cardId === 'golem' || u.cardId === 'dreadnought') {
+      if (u.cardId === 'golem' || u.cardId === 'dreadnought' || u.cardId === 'colossus') {
         if (!hasHeavyTank || baseDist < distToMyBase(team, hasHeavyTank.y)) {
           hasHeavyTank = u;
         }
@@ -145,7 +157,7 @@ function analyzeLane(
         hasAir = u;
       }
       if (u.moveLayer === 'ground') groundCount++;
-      if (u.cardId === 'swarm') hasSwarmCount++;
+      if (u.cardId === 'swarm' || u.cardId === 'shards') hasSwarmCount++;
       if (!frontEnemy || baseDist < distToMyBase(team, frontEnemy.y)) {
         frontEnemy = u;
       }
@@ -295,6 +307,61 @@ function findBestFrostTarget(
   return null;
 }
 
+function findBestFlakTarget(
+  team: Team,
+  units: Unit[],
+  towers: Tower[],
+  difficulty: Difficulty
+): { x: number; y: number; value: number } | null {
+  const enemy = getEnemyTeam(team);
+  const def = CARDS.flak;
+  const radius = def.spellRadius ?? 100;
+  const dmg = def.damage ?? 130;
+  const towerDmg = dmg * (def.towerDamageMultiplier ?? 0.5);
+  const lead = difficulty === 'tactician' ? 0.5 : 0.28;
+
+  // Chip a tower that the burst can finish on its own
+  for (const t of towers) {
+    if (t.team === enemy && !t.destroyed && t.hp <= towerDmg) {
+      return { x: t.x, y: t.y, value: t.slot === 'citadel' ? 100 : 24 };
+    }
+  }
+
+  const targets = units.filter((u) => u.team === enemy && u.hp > 0);
+  if (targets.length === 0) return null;
+
+  let best: { x: number; y: number; value: number } | null = null;
+  for (const anchor of targets) {
+    const cx = anchor.x + anchor.vx * lead;
+    const cy = anchor.y + anchor.vy * lead;
+    let value = 0;
+    let kills = 0;
+
+    for (const u of targets) {
+      const px = u.x + u.vx * lead;
+      const py = u.y + u.vy * lead;
+      if (Math.hypot(px - cx, py - cy) <= radius + u.radius * 0.45) {
+        const perUnit = CARDS[u.cardId].cost / (CARDS[u.cardId].count ?? 1);
+        if (u.hp <= dmg) {
+          kills += 1;
+          value += perUnit * 1.6;
+        } else {
+          // Flak is an anti-swarm spell: chipping a healthy tank is a waste of 3 elixir
+          value += perUnit * 0.3;
+        }
+      }
+    }
+    // Only clusters of kills are worth a cast; singleton chip never pays for itself.
+    const score = kills >= 2 ? value + kills * 0.9 : value * 0.55;
+    if (!best || score > best.value) {
+      best = { x: cx, y: cy, value: score };
+    }
+  }
+
+  const threshold = difficulty === 'tactician' ? 3.4 : 4.2;
+  return best && best.value >= threshold ? best : null;
+}
+
 export function decideAiMove(
   team: Team,
   player: PlayerState,
@@ -335,6 +402,19 @@ export function decideAiMove(
         slot: orbSlot,
         x: Math.max(46, Math.min(ARENA_W - 46, orbPick.x + jitter(difficulty === 'tactician' ? 6 : 16))),
         y: Math.max(46, Math.min(774, orbPick.y + jitter(difficulty === 'tactician' ? 6 : 16))),
+      };
+    }
+  }
+
+  // 1b. Flak cluster: the cheap answer to a ground + air swarm
+  const flakSlot = findCardSlot(player, 'flak');
+  if (flakSlot !== -1) {
+    const flakPick = findBestFlakTarget(team, units, towers, difficulty);
+    if (flakPick && (flakPick.value >= 6.4 || (flakPick.value >= 3.4 && player.energy >= 7.4))) {
+      return {
+        slot: flakSlot,
+        x: Math.max(46, Math.min(ARENA_W - 46, flakPick.x + jitter(difficulty === 'tactician' ? 8 : 20))),
+        y: Math.max(46, Math.min(774, flakPick.y + jitter(difficulty === 'tactician' ? 8 : 20))),
       };
     }
   }
@@ -447,6 +527,8 @@ export function decideAiMove(
 
       const pick =
         (urgentLane.hasDreadnought ? tryPlace('sniper', safeX, farY) : null) ??
+        tryPlace('wasps', air.x + towardCenter * 16, clampDefenseY(team, air.y - dir * 46)) ??
+        tryPlace('pyromancer', safeX, clampDefenseY(team, air.y - dir * 104)) ??
         tryPlace('cryomage', safeX, midY) ??
         tryPlace('archer', safeX, midY) ??
         (!myActivePylon
@@ -468,6 +550,8 @@ export function decideAiMove(
         (urgentLane.hasSwarmCount >= 3
           ? tryPlace('imp', groundTarget.x, clampDefenseY(team, groundTarget.y - dir * 18))
           : null) ??
+        tryPlace('shards', groundTarget.x + jitter(8), clampDefenseY(team, groundTarget.y - dir * 14)) ??
+        tryPlace('pyromancer', urgentLane.bridgeX - towardCenter * 28, clampDefenseY(team, groundTarget.y - dir * 118)) ??
         tryPlace('valkyrie', groundTarget.x + towardCenter * 10, clampDefenseY(team, groundTarget.y - dir * 24)) ??
         tryPlace('cryomage', urgentLane.bridgeX - towardCenter * 28, clampDefenseY(team, groundTarget.y - dir * 130)) ??
         tryPlace('fighter', groundTarget.x + towardCenter * 22, clampDefenseY(team, groundTarget.y - dir * 48)) ??
@@ -480,6 +564,8 @@ export function decideAiMove(
       const g = urgentLane.hasHeavyTank;
       const pick =
         tryPlace('swarm', g.x + towardCenter * 18, clampDefenseY(team, g.y - dir * 24)) ??
+        tryPlace('duelist', g.x + towardCenter * 12, clampDefenseY(team, g.y - dir * 30)) ??
+        tryPlace('wasps', g.x + towardCenter * 16, clampDefenseY(team, g.y - dir * 52)) ??
         tryPlace('sniper', urgentLane.bridgeX - towardCenter * 34, clampDefenseY(team, g.y - dir * 190)) ??
         tryPlace('cryomage', urgentLane.bridgeX - towardCenter * 36, clampDefenseY(team, g.y - dir * 132)) ??
         (!myActivePylon
@@ -521,6 +607,7 @@ export function decideAiMove(
 
       const generalPick =
         tryPlace('fighter', interceptX, interceptY) ??
+        tryPlace('duelist', threat.x + towardCenter * 10, clampDefenseY(team, threat.y - dir * 26)) ??
         tryPlace('valkyrie', threat.x + towardCenter * 12, clampDefenseY(team, threat.y - dir * 30)) ??
         tryPlace('swarm', threat.x + jitter(14), clampDefenseY(team, threat.y - dir * 30)) ??
         tryPlace('cryomage', urgentLane.bridgeX - towardCenter * 28, clampDefenseY(team, threat.y - dir * 134)) ??
@@ -577,6 +664,7 @@ export function decideAiMove(
             a.cardId === 'valkyrie' ||
             a.cardId === 'fighter' ||
             a.cardId === 'bulwark' ||
+            a.cardId === 'colossus' ||
             a.cardId === 'leviathan') &&
           a.hp > a.maxHp * 0.38
       );
@@ -599,7 +687,7 @@ export function decideAiMove(
   const slowSiege = units.find(
     (u) =>
       u.team === team &&
-      (u.cardId === 'golem' || u.cardId === 'dreadnought') &&
+      (u.cardId === 'golem' || u.cardId === 'dreadnought' || u.cardId === 'colossus') &&
       isOnMyHalf(team, u.y) &&
       distToMyBase(team, u.y) > 180
   );
@@ -668,6 +756,18 @@ export function decideAiMove(
     const pushChoice =
       tryPlace('dreadnought', bx, backY) ??
       tryPlace('golem', bx, backY) ??
+      // The Raider ignores troops, so it is only worth a slot when the lane is clear;
+      // otherwise the Duelist leads, because it can actually fight what meets it.
+      (targetLane.enemies.some((e) => !e.isBuilding && e.moveLayer === 'ground' && e.hp > 0)
+        ? (tryPlace('duelist', bx, bridgeY) ??
+          tryPlace('raider', bx, backY + dir * 18) ??
+          tryPlace('wasps', bx + jitter(10), bridgeY))
+        : (tryPlace('raider', bx, bridgeY) ??
+          tryPlace('duelist', bx, bridgeY) ??
+          tryPlace('wasps', bx + jitter(10), bridgeY))) ??
+      tryPlace('colossus', bx, backY + dir * 26) ??
+      tryPlace('pyromancer', bx, backY + dir * 30) ??
+      tryPlace('shards', bx - jitter(8), bridgeY) ??
       tryPlace('leviathan', bx, bridgeY) ??
       tryPlace('valkyrie', bx, bridgeY) ??
       tryPlace('bulwark', bx, bridgeY) ??

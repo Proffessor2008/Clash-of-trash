@@ -53,6 +53,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const handoffRef = useRef(false);
   const deadlineRef = useRef<number | null>(null);
   const rejoinRef = useRef(false);
+  const joinedRef = useRef(false);
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
@@ -110,18 +111,13 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       // After an automatic reconnect, re-ask the server: it either re-queues us
       // or resends the bot match that was already created.
       socket.onStatus((connected) => {
-        if (!connected || handoffRef.current) return;
-        socket.send(
-          acceptInviteId
-            ? { t: 'battle.accept', inviteId: acceptInviteId }
-            : inviteTo
-              ? { t: 'battle.invite', toUserId: inviteTo }
-              : { t: 'queue.join' }
-        );
+        if (!connected || handoffRef.current || !joinedRef.current) return;
+        if (!acceptInviteId && !inviteTo) socket.send({ t: 'queue.poll' });
       });
       try {
         await socket.connect(next.token);
         if (handoffRef.current) return;
+        joinedRef.current = true;
         socket.send(
           acceptInviteId
             ? { t: 'battle.accept', inviteId: acceptInviteId }
@@ -178,7 +174,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         // If the start packet was lost, ask again: the server resends the
         // already-created bot match instead of starting a second 10s window.
         rejoinRef.current = true;
-        window.setTimeout(() => socketRef.current?.send({ t: 'queue.join' }), 1200);
+        window.setTimeout(() => socketRef.current?.send({ t: 'queue.poll' }), 1200);
       }
     }, 250);
     return () => window.clearInterval(timer);

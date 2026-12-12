@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArenasModal } from './components/ArenasModal';
 import { CardArt } from './components/CardArt';
 import { DeckModal } from './components/DeckModal';
+import { UnitShowcase } from './components/UnitShowcase';
 import { Avatar } from './components/Avatar';
 import { PlayFlow } from './components/PlayFlow';
 import { ArenaSocket } from './net/socket';
@@ -131,6 +132,7 @@ export function App() {
   });
   const [flipP2, setFlipP2] = useState<boolean>(true);
   const [showDeck, setShowDeck] = useState<boolean>(false);
+  const [showUnits, setShowUnits] = useState<boolean>(false);
   const [menuTab, setMenuTab] = useState<'battle' | 'decks' | 'friends' | 'shop' | 'profile'>('battle');
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
@@ -1354,6 +1356,14 @@ export function App() {
                     2 игрока · один экран
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => setShowUnits(true)}
+                    className="mt-2 w-full py-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 active:scale-[0.99] text-[11px] font-black uppercase tracking-[0.12em] text-cyan-200 cursor-pointer"
+                  >
+                    Витрина юнитов · Idle / Move / Attack
+                  </button>
+
                   <div className="mt-3 flex items-center gap-2">
                     <button
                       type="button"
@@ -1842,6 +1852,8 @@ export function App() {
           onClose={() => setShowDeck(false)}
         />
       )}
+
+      {showUnits && <UnitShowcase onClose={() => setShowUnits(false)} />}
 
       {showArenas && (
         <ArenasModal

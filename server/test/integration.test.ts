@@ -4,7 +4,7 @@ import { WebSocket } from 'ws';
 import { loadConfig } from '../src/config';
 import { createApp, type AppHandle } from '../src/app';
 import type { CardId } from '../../src/game/types';
-import { CARDS as CARD_DEFS } from '../../src/game/constants';
+import { CARDS as CARD_DEFS, CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 
 const CARDS: CardId[] = [
   'bulwark', 'archer', 'medic', 'stalker', 'mortar', 'fighter', 'frost', 'orb',
@@ -509,5 +509,45 @@ test('PvP: истечение grace-периода засчитывает пор
   assert.equal(end.byForfeit, true);
   assert.equal(end.winner, startB.side);
 
+  cb.close();
+});
+
+test('телеметрия карт: серверный PvP-матч попадает в агрегаты', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  await cb.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+  ca.close();
+  const end = await cb.next('match.end', 8000);
+  assert.equal(end.matchId, startA.matchId);
+  assert.equal(end.winner, startB.side);
+
+  const report = await api('GET', '/api/balance/cards?mode=ranked&days=1');
+  assert.equal(report.status, 200, JSON.stringify(report.body));
+  assert.equal(report.body.mode, 'ranked');
+  assert.ok(report.body.sample.matches >= 1, 'должен быть хотя бы один матч');
+  assert.equal(report.body.sample.sideDecks, report.body.sample.matches * 2);
+  assert.equal(report.body.cards.length, CARD_ORDER.length);
+
+  const byId = new Map<string, any>(report.body.cards.map((row: any) => [row.cardId, row]));
+  for (const cardId of DEFAULT_BLUE_DECK) {
+    const row = byId.get(cardId);
+    assert.ok(row, 'нет строки телеметрии для ' + cardId);
+    assert.ok(row.matches >= 1, 'карта не попала в выборку: ' + cardId);
+    assert.equal(row.matches, row.wins + row.losses + row.draws);
+    assert.ok(row.useRate > 0 && row.useRate <= 100, 'use rate вне диапазона: ' + row.useRate);
+    assert.ok(
+      row.winRate === null || (row.winRate >= 0 && row.winRate <= 100),
+      'win rate вне диапазона: ' + row.winRate
+    );
+  }
   cb.close();
 });

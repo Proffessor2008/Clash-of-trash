@@ -10,6 +10,12 @@ import type {
 } from './db';
 import type { CardId } from '../../src/game/types';
 import type { ServerConfig } from './config';
+import type {
+  CardTelemetryReport,
+  CardTelemetryRow,
+  TelemetryMode,
+  TelemetryQueryMode,
+} from './telemetry';
 
 /** Everything the API needs from persistence. Both SQLite and PostgreSQL implement it. */
 export interface DataStore {
@@ -71,6 +77,16 @@ export interface DataStore {
     id: number,
     input: { winner: string; blueCrowns: number; redCrowns: number; duration: number; now: number }
   ): Promise<void>;
+  recordCardTelemetry(
+    rows: CardTelemetryRow[],
+    sample: { day: string; mode: TelemetryMode; matches: number; sideDecks: number },
+    now: number
+  ): Promise<void>;
+  getCardTelemetryReport(input: {
+    mode: TelemetryQueryMode;
+    days: number;
+    now: number;
+  }): Promise<CardTelemetryReport>;
   listHistory(userId: number, limit?: number): Promise<Array<Record<string, unknown>>>;
 
   createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord>;
@@ -242,6 +258,20 @@ export class SqliteStore implements DataStore {
   }
   public async finishMatch(id: number, input: Parameters<Repo['finishMatch']>[1]): Promise<void> {
     this.repo.finishMatch(id, input);
+  }
+  public async recordCardTelemetry(
+    rows: CardTelemetryRow[],
+    sample: { day: string; mode: TelemetryMode; matches: number; sideDecks: number },
+    now: number
+  ): Promise<void> {
+    this.repo.recordCardTelemetry(rows, sample, now);
+  }
+  public async getCardTelemetryReport(input: {
+    mode: TelemetryQueryMode;
+    days: number;
+    now: number;
+  }): Promise<CardTelemetryReport> {
+    return this.repo.getCardTelemetryReport(input);
   }
   public async listHistory(userId: number, limit?: number): Promise<Array<Record<string, unknown>>> {
     return this.repo.listHistory(userId, limit);

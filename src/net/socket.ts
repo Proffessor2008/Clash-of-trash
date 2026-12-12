@@ -73,6 +73,7 @@ export type ServerMessage =
 
 export type ClientMessage =
   | { t: 'queue.join' }
+  | { t: 'queue.poll' }
   | { t: 'queue.leave' }
   | { t: 'battle.invite'; toUserId: number }
   | { t: 'battle.accept'; inviteId: number }

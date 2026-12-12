@@ -1,6 +1,6 @@
 # Trash Manal
 
-Кибер-фэнтезийная карточная арена в реальном времени: 3-минутные дуэли, 20 карт,
+Кибер-фэнтезийная карточная арена в реальном времени: 3-минутные дуэли, 30 карт,
 башни и Цитадель, бот с двумя уровнями сложности и полноценный онлайн с аккаунтами,
 матчмейкингом и друзьями.
 
@@ -42,15 +42,26 @@ npm run server:start         # клиент + API + WebSocket на одном п
 ## Проверка
 
 ```powershell
-npm run server:test          # 13 интеграционных тестов
-node .sim-build/tools/sim/duel.js      # контракты контр (после сборки симуляторов)
+npm run server:test          # 14 интеграционных тестов
+
+# баланс: сборка и прогоны headless-симулятора
+npm run sim:audit            # эталоны, бюджеты статов, пороги, матрица контр
+npm run sim:duel             # 18 дуэльных контрактов
+npm run sim:matchups         # 1v1: все боевые карты против всех
+npm run sim:2v2              # 2v2: пары из пула архетипов
+npm run sim:matrix           # 8 колод × 20 боёв на пару
+npm run sim:live -- "http://127.0.0.1:8787/api/balance/cards?mode=ranked&days=30" 500 200
+                             # live-аудит 45–55% / 25% по серверной телеметрии
 ```
 
 ## Документация
 
 - [docs/DEPLOY.md](docs/DEPLOY.md) — деплой: один сервер, GitHub Pages, Layero, Docker, nginx.
 - [docs/ONLINE.md](docs/ONLINE.md) — архитектура онлайна, протокол, статус реализации.
-- [docs/BALANCE.md](docs/BALANCE.md) — ростер, контры, замеры и правила баланса.
+- [docs/BALANCE.md](docs/BALANCE.md) — математическая модель баланса, эталоны, пороги,
+  матрица контр и замеры симулятора.
+- [docs/TELEMETRY.md](docs/TELEMETRY.md) — серверная телеметрия карт: win rate, use rate,
+  crown share, таблица `card_telemetry` и `GET /api/balance/cards`.
 
 ## Структура
 

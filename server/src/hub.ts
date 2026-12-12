@@ -7,6 +7,7 @@ import type { MatchStart } from './matchmaking';
 import { Matchmaker } from './matchmaking';
 import type { PresenceStatus, PublicUser, RealtimeNotifier } from './api';
 import { Battle, type BattleResult } from './battle';
+import { buildCardTelemetryRows, utcDay } from './telemetry';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import {
   getProfileCardLevels,
@@ -229,6 +230,9 @@ export class Hub implements RealtimeNotifier {
           this.matchmaker.leave(client.userId);
           this.send(client, { t: 'queue.status', searching: false, secondsLeft: 0 });
           break;
+        case 'queue.poll':
+          void this.pollQueue(client);
+          break;
         case 'battle.invite':
           void this.invite(client, Number(msg.toUserId));
           break;
@@ -277,6 +281,34 @@ export class Hub implements RealtimeNotifier {
       searching: true,
       secondsLeft: Math.ceil(this.config.matchWindowMs / 1000),
     });
+  }
+
+  /** Repeat query without creating a new matchmaking window. */
+  private async pollQueue(client: Client): Promise<void> {
+    const bot = this.botMatches.get(client.userId);
+    if (bot) {
+      this.sendBotStart(client.userId, bot.matchId, bot.difficulty);
+      return;
+    }
+    const activeId = this.battleByUser.get(client.userId);
+    if (activeId !== undefined && this.battles.has(activeId)) {
+      this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
+      return;
+    }
+    const entry = this.matchmaker.waiting().find((item) => item.userId === client.userId);
+    if (entry) {
+      const leftMs = Math.max(0, this.config.matchWindowMs - (this.config.now() - entry.joinedAt));
+      this.send(client, {
+        t: 'queue.status',
+        searching: true,
+        secondsLeft: Math.ceil(leftMs / 1000),
+      });
+      return;
+    }
+    // The window has passed and no match exists: start a bot right away.
+    const profile = await this.repo.getProfile(client.userId);
+    this.matchmaker.join(client.userId, profile.trophies);
+    this.matchmaker.startBotNow(client.userId);
   }
 
   private tickQueue(): void {
@@ -422,6 +454,7 @@ export class Hub implements RealtimeNotifier {
     this.battles.delete(result.matchId);
     const participants = battle?.participants() ?? [];
     battle?.stop();
+    const finishedAt = this.config.now();
 
     try {
       await this.repo.finishMatch(result.matchId, {
@@ -429,10 +462,32 @@ export class Hub implements RealtimeNotifier {
         blueCrowns: result.blueCrowns,
         redCrowns: result.redCrowns,
         duration: result.duration,
-        now: this.config.now(),
+        now: finishedAt,
       });
     } catch (error) {
       console.error('[arena] finishMatch failed', error);
+    }
+
+    // Balance telemetry is best-effort: a storage hiccup must never block match.end.
+    try {
+      const day = utcDay(finishedAt);
+      const sides = (['blue', 'red'] as const).map((team) => ({
+        team,
+        deck: result.decks?.[team] ?? [],
+        outcome:
+          result.winner === 'draw' ? ('draw' as const) : result.winner === team ? ('win' as const) : ('loss' as const),
+        stats: team === 'blue' ? result.blueStats : result.redStats,
+        crowns: team === 'blue' ? result.blueCrowns : result.redCrowns,
+        opponentCrowns: team === 'blue' ? result.redCrowns : result.blueCrowns,
+      }));
+      const rows = buildCardTelemetryRows(sides, day, result.mode);
+      await this.repo.recordCardTelemetry(
+        rows,
+        { day, mode: result.mode, matches: 1, sideDecks: 2 },
+        finishedAt
+      );
+    } catch (error) {
+      console.error('[arena] card telemetry failed', error);
     }
 
     for (const participant of participants) {

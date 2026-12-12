@@ -112,8 +112,20 @@ export interface MatchEndWire {
   trophyDelta: number;
   coins?: number;
   cards?: Array<{ cardId: string; amount: number; canUpgradeNow: boolean }>;
-  blueStats?: { cardsPlayed: number; energySpent: number; towerDamage: number; unitsDestroyed: number };
-  redStats?: { cardsPlayed: number; energySpent: number; towerDamage: number; unitsDestroyed: number };
+  blueStats?: {
+    cardsPlayed: number;
+    energySpent: number;
+    towerDamage: number;
+    unitsDestroyed: number;
+    byCard?: Partial<Record<CardId, { plays: number; elixir: number }>>;
+  };
+  redStats?: {
+    cardsPlayed: number;
+    energySpent: number;
+    towerDamage: number;
+    unitsDestroyed: number;
+    byCard?: Partial<Record<CardId, { plays: number; elixir: number }>>;
+  };
   profile: {
     trophies: number;
     best_trophies: number;

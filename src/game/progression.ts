@@ -172,8 +172,13 @@ export function getClaimableMilestones(profile: ProfileState): number[] {
   return list;
 }
 
+/**
+ * Card progression follows the Clash Royale contract: every level adds exactly +10% HP and
+ * +10% damage. Keeping the multiplier identical for both stats preserves every breakpoint at
+ * equal levels, which is what the balance audit verifies in tools/sim/balance-audit.ts.
+ */
 export function getStatMultiplier(level: number): number {
-  return Math.pow(1.09, Math.max(0, level - 1));
+  return Math.pow(1.1, Math.max(0, level - 1));
 }
 
 export interface ScaledCardStats {

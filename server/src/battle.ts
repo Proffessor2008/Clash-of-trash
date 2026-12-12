@@ -32,6 +32,8 @@ export interface BattleResult {
   byForfeit: boolean;
   blueStats: PlayerStats;
   redStats: PlayerStats;
+  /** Decks actually used in this battle, for card-level balance telemetry. */
+  decks: Record<Team, CardId[]>;
 }
 
 export interface BattleOptions {
@@ -123,6 +125,7 @@ export class Battle {
         byForfeit: true,
         blueStats: { ...this.engine.players.blue.stats },
         redStats: { ...this.engine.players.red.stats },
+        decks: this.decks(),
       }
     );
   }
@@ -238,6 +241,14 @@ export class Battle {
       byForfeit: false,
       blueStats: { ...result.blueStats },
       redStats: { ...result.redStats },
+      decks: this.decks(),
+    };
+  }
+
+  private decks(): Record<Team, CardId[]> {
+    return {
+      blue: this.players.find((player) => player.team === 'blue')?.deck ?? [],
+      red: this.players.find((player) => player.team === 'red')?.deck ?? [],
     };
   }
 

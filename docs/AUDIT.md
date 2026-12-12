@@ -1,5 +1,9 @@
 # Аудит баланса и ИИ
 
+> **Исторический документ.** Актуальная математическая модель, эталоны, пороги и свежие
+> замеры — в [BALANCE.md](BALANCE.md). Числа карт и симулятора ниже относятся к прошлым
+> итерациям и не являются текущим контрактом.
+
 Дата: 2026-12-12. Замеры — на детерминированном headless-симуляторе (`tools/sim`), который
 крутит настоящий `GameEngine` без рендера и звука. Оба места занимает одна и та же политика
 `decideAiMove`, поэтому разница в winrate отражает **колоды**, а не удачу игрока.
@@ -11,7 +15,7 @@ node node_modules/typescript/bin/tsc tools/sim/run.ts tools/sim/duel.ts --outDir
   --module commonjs --moduleResolution node --target es2022 --esModuleInterop `
   --skipLibCheck --lib es2022,dom --types node
 node .sim-build/tools/sim/duel.js        # 18 контрактов «кто кого ломает»
-node .sim-build/tools/sim/run.js 10      # матрица 5 колод x 5 x 10 боёв
+node .sim-build/tools/sim/run.js 10      # матрица 8 колод x 8 x 10 боёв
 node .sim-build/tools/sim/run.js ai 120  # тактик против обычного, зеркальные колоды
 ```
 

@@ -679,5 +679,313 @@ export const CardArt: React.FC<CardArtProps> = ({ cardId, team, className = 'w-1
           <circle cx="30" cy="5" r="1.4" fill="#ffffff" />
         </svg>
       );
+
+    case 'shards':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="50%" r="56%">
+              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.52" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-shard`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="46%" stopColor="#7dd3fc" />
+              <stop offset="100%" stopColor="#0c4a6e" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          <polygon points="32,5 55,17 57,39 32,58 9,41 8,18" fill="none" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.34" />
+          {[
+            { x: 21, y: 22, s: 1.15, r: -16 },
+            { x: 43, y: 24, s: 1, r: 18 },
+            { x: 32, y: 43, s: 1.22, r: 5 },
+          ].map((s, i) => (
+            <g key={i} transform={`translate(${s.x}, ${s.y}) rotate(${s.r}) scale(${s.s})`}>
+              <polygon
+                points="0,-12 7,-5 4,2 9,8 1,5 -6,11 -3,0 -9,-6"
+                fill={`url(#${uid}-shard)`}
+                stroke="#f0f9ff"
+                strokeWidth="1.1"
+                strokeLinejoin="round"
+              />
+              <polygon points="0,-6 3,-1 0,4 -3,0" fill="#ffffff" />
+              <polygon points="-3,-9 -1,-4 -6,-2" fill="#bae6fd" fillOpacity="0.8" />
+            </g>
+          ))}
+          <circle cx="21" cy="22" r="13" fill="#38bdf8" fillOpacity="0.12" />
+          <circle cx="43" cy="24" r="11" fill="#38bdf8" fillOpacity="0.1" />
+          <circle cx="32" cy="43" r="14" fill="#38bdf8" fillOpacity="0.14" />
+        </svg>
+      );
+
+    case 'wasps':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="50%" r="56%">
+              <stop offset="0%" stopColor="#a3e635" stopOpacity="0.42" />
+              <stop offset="55%" stopColor="#7c3aed" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-abd`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#4c1d95" />
+              <stop offset="60%" stopColor="#7c3aed" />
+              <stop offset="100%" stopColor="#a3e635" />
+            </linearGradient>
+            <radialGradient id={`${uid}-wing`} cx="30%" cy="50%" r="70%">
+              <stop offset="0%" stopColor="#ecfccb" stopOpacity="0.75" />
+              <stop offset="100%" stopColor="#a3e635" stopOpacity="0.05" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          {[
+            { x: 22, y: 22, r: -24 },
+            { x: 43, y: 29, r: 18 },
+            { x: 28, y: 45, r: -8 },
+          ].map((d, i) => (
+            <g key={i} transform={`translate(${d.x}, ${d.y}) rotate(${d.r})`}>
+              <ellipse cx="-5" cy="-4.6" rx="9.5" ry="3.1" transform="rotate(-22 -5 -4.6)" fill={`url(#${uid}-wing)`} stroke="#f5f3ff" strokeWidth="0.8" strokeOpacity="0.7" />
+              <ellipse cx="-5" cy="4.6" rx="9.5" ry="3.1" transform="rotate(22 -5 4.6)" fill={`url(#${uid}-wing)`} stroke="#f5f3ff" strokeWidth="0.8" strokeOpacity="0.7" />
+              <line x1="-5" y1="-3" x2="-5" y2="3" stroke="#4c1d95" strokeWidth="1.2" />
+              <ellipse cx="-4" cy="0" rx="8.4" ry="4.4" fill={`url(#${uid}-abd)`} stroke="#ecfccb" strokeWidth="1" />
+              <line x1="-7.5" y1="-3.2" x2="-7.5" y2="3.2" stroke="#ecfccb" strokeWidth="1" strokeOpacity="0.8" />
+              <line x1="-0.5" y1="-3.8" x2="-0.5" y2="3.8" stroke="#ecfccb" strokeWidth="1" strokeOpacity="0.8" />
+              <circle cx="1.6" cy="0" r="1.9" fill="#a3e635" stroke="#f5f3ff" strokeWidth="0.7" />
+              <circle cx="5.8" cy="0" r="1.5" fill="#ede9fe" />
+              <line x1="7" y1="0" x2="12.4" y2="0" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" />
+              <polygon points="14.6,0 12,-1.3 12,1.3" fill="#f5f3ff" />
+            </g>
+          ))}
+        </svg>
+      );
+
+    case 'flak':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="62%" cy="38%" r="60%">
+              <stop offset="0%" stopColor="#fde047" stopOpacity="0.55" />
+              <stop offset="45%" stopColor="#f97316" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={`${uid}-burst`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="35%" stopColor="#fde047" />
+              <stop offset="75%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          <polygon points="8,56 20,48 34,52 30,62 14,62" fill="#0f172a" stroke="#f97316" strokeWidth="1.6" />
+          <polygon points="16,54 22,50 27,56 20,58" fill="#f59e0b" fillOpacity="0.7" />
+          <g stroke="#fb923c" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="4 5">
+            <line x1="24" y1="48" x2="38" y2="34" />
+            <line x1="25" y1="50" x2="43" y2="39" />
+            <line x1="23" y1="47" x2="31" y2="28" />
+          </g>
+          <circle cx="40" cy="27" r="18" fill={`url(#${uid}-burst)`} />
+          <circle cx="40" cy="27" r="19" fill="none" stroke="#fef08a" strokeWidth="1.6" strokeOpacity="0.8" strokeDasharray="7 6" />
+          <circle cx="40" cy="27" r="25" fill="none" stroke="#fb923c" strokeWidth="1.2" strokeOpacity="0.45" strokeDasharray="3 6" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <g key={deg} transform={`translate(40, 27) rotate(${deg})`}>
+              <polygon points="0,-13 3.2,-21 0,-27 -3.2,-21" fill="#fef08a" fillOpacity="0.92" />
+              <circle cx="0" cy="-16" r="1.6" fill="#ffffff" />
+            </g>
+          ))}
+          <circle cx="40" cy="27" r="6" fill="#ffffff" />
+          <circle cx="40" cy="27" r="9" fill="#fde047" fillOpacity="0.55" />
+          <g fill="#fdba74">
+            <circle cx="18" cy="20" r="2.4" />
+            <circle cx="15" cy="30" r="1.8" />
+            <circle cx="52" cy="48" r="2.1" />
+          </g>
+        </svg>
+      );
+
+    case 'raider':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="50%" r="58%">
+              <stop offset="0%" stopColor="#f97316" stopOpacity="0.5" />
+              <stop offset="60%" stopColor="#b91c1c" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-hull`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="55%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0b1220" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          <g transform="rotate(-14 32 32)">
+            <polygon points="6,42 0,34 2,26 8,32" fill="#fb923c" fillOpacity="0.85" />
+            <polygon points="8,40 4,35 6,30 10,35" fill="#fef08a" fillOpacity="0.9" />
+            <circle cx="17" cy="36" r="8.4" fill="#0f172a" stroke="#f97316" strokeWidth="2.2" />
+            <g stroke="#fb923c" strokeWidth="1.4">
+              <line x1="10.4" y1="36" x2="23.6" y2="36" />
+              <line x1="17" y1="29.4" x2="17" y2="42.6" />
+            </g>
+            <circle cx="17" cy="36" r="2.4" fill="#fbbf24" />
+            <polygon points="55,32 40,24 22,25 14,32 22,40 40,41" fill={`url(#${uid}-hull)`} stroke="#fb923c" strokeWidth="2" strokeLinejoin="round" />
+            <rect x="23" y="25.4" width="4" height="14" fill="#ef4444" />
+            <rect x="33" y="25.8" width="3" height="13.4" fill="#fb923c" fillOpacity="0.85" />
+            <polygon points="55,32 46,27 46,37" fill="#1e293b" />
+            <polygon points="45,28 57,22 48,31" fill="#f8fafc" />
+            <polygon points="45,36 57,42 48,33" fill="#f8fafc" />
+            <polygon points="30,24 36,17 42,25" fill="#7f1d1d" stroke="#fb923c" strokeWidth="1.2" />
+            <rect x="32" y="15" width="7" height="3" rx="1" fill="#f8fafc" />
+            <line x1="24" y1="21" x2="56" y2="15" stroke="#94a3b8" strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="30" y1="20" x2="55" y2="15.4" stroke="#fde68a" strokeWidth="1" strokeLinecap="round" />
+            <polygon points="60,13.8 52,14.4 53,18" fill="#ffffff" />
+            <circle cx="58" cy="15.6" r="2.6" fill="#f97316" fillOpacity="0.6" />
+          </g>
+        </svg>
+      );
+
+    case 'duelist':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="48%" r="58%">
+              <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.45" />
+              <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-plate`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="55%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#475569" />
+            </linearGradient>
+            <linearGradient id={`${uid}-blade`} x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0ea5e9" />
+              <stop offset="55%" stopColor="#bae6fd" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          <line x1="14" y1="52" x2="53" y2="11" stroke="#38bdf8" strokeWidth="7" strokeOpacity="0.24" strokeLinecap="round" />
+          <line x1="16" y1="50" x2="55" y2="9" stroke={`url(#${uid}-blade)`} strokeWidth="4.2" strokeLinecap="round" />
+          <line x1="20" y1="47" x2="52" y2="13" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" />
+          <rect x="12" y="48" width="9" height="3.4" rx="1.6" transform="rotate(-46 16 50)" fill="#0f172a" />
+          <rect x="15" y="44" width="4" height="9" rx="1" transform="rotate(-46 17 48)" fill="#facc15" />
+          {[-1, 1].map((side) => (
+            <g key={side}>
+              <polygon
+                points="32,26 43,22 46,32 37,38 28,34"
+                transform={`translate(0, ${side * 12})`}
+                fill={side < 0 ? '#e2e8f0' : '#cbd5e1'}
+                stroke="#38bdf8"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <rect x={side < 0 ? 33 : 34} y={32 + side * 12 - 1.4} width="8" height="2.8" fill="#38bdf8" />
+            </g>
+          ))}
+          <polygon points="32,15 45,24 43,45 32,53 21,45 19,24" fill={`url(#${uid}-plate)`} stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
+          <polygon points="32,26 38,33 32,41 26,33" fill="#38bdf8" stroke="#ffffff" strokeWidth="1.4" />
+          <polygon points="32,30 34.5,33 32,37 29.5,33" fill="#ffffff" />
+          <polygon points="32,16 39,22 36,30 28,30 25,22" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="27" y="24" width="10" height="2.6" rx="1.2" fill="#38bdf8" />
+          <polygon points="24,47 31,50 28,56 21,53" fill="#1e293b" />
+          <polygon points="40,47 33,50 36,56 43,53" fill="#1e293b" />
+          <polygon points="32,16 32,10 36,14" fill="#facc15" />
+        </svg>
+      );
+
+    case 'pyromancer':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="48%" r="58%">
+              <stop offset="0%" stopColor="#fb923c" stopOpacity="0.5" />
+              <stop offset="55%" stopColor="#e879f9" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-robe`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#a855f7" />
+              <stop offset="55%" stopColor="#4c1d95" />
+              <stop offset="100%" stopColor="#1e1b4b" />
+            </linearGradient>
+            <radialGradient id={`${uid}-tip`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="40%" stopColor="#fde047" />
+              <stop offset="75%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#e879f9" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          <polygon points="32,4 54,17 55,38 32,60 9,39 10,17" fill="none" stroke="#e879f9" strokeWidth="1" strokeOpacity="0.32" />
+          <path d="M32,14 C43,16 47,27 44,38 L40,52 L24,52 L20,38 C17,27 21,16 32,14 Z" fill={`url(#${uid}-robe)`} stroke="#c084fc" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M27,50 L23,57 L32,53 L41,57 L37,50 Z" fill="#2e1065" stroke="#a855f7" strokeWidth="1.2" />
+          <path d="M29,11 L32,4 L35,11 L38,18 L26,18 Z" fill="#2e1065" stroke="#c084fc" strokeWidth="1.4" />
+          <polygon points="28,17 36,17 34,23 30,23" fill="#f8fafc" fillOpacity="0.18" stroke="#e879f9" strokeWidth="1" />
+          <circle cx="30.5" cy="20" r="1.4" fill="#fdba74" />
+          <circle cx="33.5" cy="20" r="1.4" fill="#fdba74" />
+          <rect x="30" y="26" width="4" height="14" rx="1.6" fill="#f97316" fillOpacity="0.8" />
+          <line x1="17" y1="50" x2="50" y2="18" stroke="#94a3b8" strokeWidth="2.8" strokeLinecap="round" />
+          <line x1="17" y1="50" x2="50" y2="18" stroke="#e2e8f0" strokeWidth="1" strokeLinecap="round" />
+          <circle cx="51.5" cy="16.5" r="8" fill={`url(#${uid}-tip)`} />
+          <circle cx="51.5" cy="16.5" r="3" fill="#ffffff" />
+          <circle cx="51.5" cy="16.5" r="10" fill="none" stroke="#fde047" strokeWidth="1.2" strokeDasharray="3 4" strokeOpacity="0.75" />
+          {[
+            { x: 14, y: 24, r: 3.4 },
+            { x: 20, y: 12, r: 2.6 },
+            { x: 48, y: 42, r: 3 },
+            { x: 55, y: 30, r: 2.2 },
+          ].map((e, i) => (
+            <polygon
+              key={i}
+              points={`${e.x},${e.y - e.r * 1.8} ${e.x + e.r},${e.y} ${e.x},${e.y + e.r * 1.8} ${e.x - e.r},${e.y}`}
+              fill={i % 2 === 0 ? '#fdba74' : '#e879f9'}
+              opacity="0.9"
+            />
+          ))}
+        </svg>
+      );
+
+    case 'colossus':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="52%" r="58%">
+              <stop offset="0%" stopColor="#facc15" stopOpacity="0.34" />
+              <stop offset="60%" stopColor="#f59e0b" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-steel`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#94a3b8" />
+              <stop offset="50%" stopColor="#475569" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill={`url(#${uid}-bg)`} />
+          {[24, 32, 40].map((x, i) => (
+            <g key={x}>
+              <path d={`M${x - 3},42 L${x - 5},${52 + i} L${x + 1},${54 + i} L${x + 2},43`} fill="none" stroke="#334155" strokeWidth="3.4" strokeLinecap="round" />
+              <circle cx={x - 5} cy={52 + i} r="1.8" fill="#facc15" />
+              <path d={`M${x - 3},22 L${x - 5},${12 - i} L${x + 1},${10 - i} L${x + 2},21`} fill="none" stroke="#334155" strokeWidth="3.4" strokeLinecap="round" />
+              <circle cx={x - 5} cy={12 - i} r="1.8" fill="#facc15" />
+            </g>
+          ))}
+          <path d="M14,32 L18,20 L44,18 L50,26 L50,38 L44,44 L18,41 Z" fill={`url(#${uid}-steel)`} stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round" />
+          {[0, 1, 2].map((i) => (
+            <rect key={i} x={17 + i * 4} y="24" width="3" height="17" fill={i % 2 === 0 ? '#facc15' : '#0f172a'} />
+          ))}
+          <rect x="30" y="26" width="30" height="6" rx="2" fill="#0f172a" />
+          <rect x="32" y="27" width="26" height="1.6" fill="#f59e0b" />
+          <rect x="32" y="29.4" width="26" height="1.4" fill="#f59e0b" />
+          <rect x="30" y="22" width="8" height="3" fill="#334155" />
+          <rect x="30" y="33" width="8" height="3" fill="#334155" />
+          <rect x="57" y="25.6" width="4" height="6.8" fill="#fde68a" />
+          <circle cx="23" cy="32" r="3.4" fill="#f97316" />
+          <circle cx="23" cy="32" r="1.3" fill="#ffffff" />
+          <line x1="20" y1="20" x2="16" y2="12" stroke="#facc15" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="15.5" cy="11" r="2" fill="#ef4444" />
+          <circle cx="12" cy="44" r="3" fill="#94a3b8" fillOpacity="0.32" />
+          <circle cx="8" cy="37" r="2.2" fill="#94a3b8" fillOpacity="0.22" />
+        </svg>
+      );
   }
 };

@@ -7,6 +7,7 @@ import { createApp, type AppHandle } from '../src/app';
 import { PostgresStore, requiresSsl } from '../src/postgres';
 import { CARD_ORDER } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
+import { utcDay } from '../src/telemetry';
 
 const mem = newDb();
 const adapter = mem.adapters.createPg();
@@ -158,4 +159,47 @@ test('PostgreSQL: награды за бой с ботом сохраняютс�
   assert.equal(history.body.matches.length, 1);
   assert.equal(history.body.matches[0].mySide, 'blue');
   assert.equal(history.body.matches[0].mode, 'bot');
+});
+
+test('PostgreSQL: телеметрия карт пишется и агрегируется', async () => {
+  const store = new PostgresStore('postgres://memory/arena', pool);
+  const now = Date.now();
+  const day = utcDay(now);
+  const cardId = CARD_ORDER[0] as CardId;
+  const row = {
+    cardId,
+    day,
+    mode: 'ranked' as const,
+    matches: 1,
+    wins: 1,
+    losses: 0,
+    draws: 0,
+    plays: 4,
+    elixir: 12,
+    crowns: 2,
+    opponentCrowns: 1,
+  };
+  await store.recordCardTelemetry([row], { day, mode: 'ranked', matches: 1, sideDecks: 2 }, now);
+
+  const report = await store.getCardTelemetryReport({ mode: 'ranked', days: 1, now });
+  assert.equal(report.sample.matches, 1);
+  assert.equal(report.sample.sideDecks, 2);
+  assert.equal(report.cards.length, CARD_ORDER.length);
+  const entry = report.cards.find((card) => card.cardId === cardId)!;
+  assert.equal(entry.matches, 1);
+  assert.equal(entry.wins, 1);
+  assert.equal(entry.winRate, 100);
+  assert.equal(entry.useRate, 50);
+  assert.equal(entry.crownShare, 66.7);
+  assert.equal(entry.avgPlays, 4);
+  assert.equal(entry.avgElixir, 12);
+
+  // The upsert must accumulate, not overwrite.
+  await store.recordCardTelemetry([row], { day, mode: 'ranked', matches: 1, sideDecks: 2 }, now);
+  const again = await store.getCardTelemetryReport({ mode: 'ranked', days: 1, now });
+  const second = again.cards.find((card) => card.cardId === cardId)!;
+  assert.equal(again.sample.matches, 2);
+  assert.equal(second.matches, 2);
+  assert.equal(second.wins, 2);
+  assert.equal(second.avgPlays, 4);
 });

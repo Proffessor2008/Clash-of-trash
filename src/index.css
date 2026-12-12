@@ -140,3 +140,291 @@ body,
 .animate-upgrade-glow {
   animation: upgrade-ready-glow 1.5s ease-in-out infinite;
 }
+/* ── Unit showcase: pure SVG + CSS animation states (Idle / Move / Attack) ── */
+.us-stage {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.16) 0%, rgba(15, 23, 42, 0.9) 58%, #04070f 100%);
+}
+
+.us-bob {
+  animation: us-bob 2.9s ease-in-out infinite;
+}
+.us-state-move .us-bob {
+  animation: us-bob-fast 1.15s ease-in-out infinite;
+}
+@keyframes us-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes us-bob-fast {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.us-rig {
+  transform-box: fill-box;
+  transform-origin: 50% 88%;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.us-state-move .us-rig {
+  transform: rotate(-8deg) translateY(-2px);
+}
+.us-state-attack .us-rig {
+  animation: us-recoil 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes us-recoil {
+  0% { transform: translateX(0) rotate(0deg); }
+  18% { transform: translateX(-9px) rotate(2deg); }
+  34% { transform: translateX(12px) rotate(-4deg); }
+  62% { transform: translateX(4px) rotate(-1deg); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+.us-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-core-pulse 1.7s ease-in-out infinite;
+}
+.us-state-attack .us-core {
+  animation: us-charge 1.2s ease-out both;
+}
+@keyframes us-core-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.82; }
+  50% { transform: scale(1.16); opacity: 1; }
+}
+@keyframes us-charge {
+  0% { transform: scale(1); }
+  14% { transform: scale(0.62); }
+  22% { transform: scale(1.42); }
+  30% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.us-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-spin 14s linear infinite;
+}
+.us-state-move .us-spin {
+  animation-duration: 6.5s;
+}
+.us-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-spin 1.6s linear infinite;
+}
+.us-state-move .us-wheel {
+  animation-duration: 0.42s;
+}
+@keyframes us-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.us-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-float 3.4s ease-in-out infinite;
+}
+@keyframes us-float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(4deg); }
+}
+.us-state-move .us-float {
+  animation-duration: 1.35s;
+}
+
+.us-wing {
+  transform-box: fill-box;
+  transform-origin: 100% 50%;
+  animation: us-flap 0.16s ease-in-out infinite alternate;
+}
+.us-wing-b {
+  animation-delay: 0.05s;
+}
+.us-state-move .us-wing {
+  animation-duration: 0.085s;
+}
+@keyframes us-flap {
+  from { transform: scaleY(1) rotate(-8deg); }
+  to { transform: scaleY(0.55) rotate(12deg); }
+}
+
+.us-jet {
+  transform-box: fill-box;
+  transform-origin: 100% 50%;
+  animation: us-jet 0.32s ease-in-out infinite alternate;
+}
+.us-state-move .us-jet {
+  animation: us-jet-big 0.14s ease-in-out infinite alternate;
+}
+@keyframes us-jet {
+  from { transform: scaleX(0.92); opacity: 0.72; }
+  to { transform: scaleX(1.12); opacity: 1; }
+}
+@keyframes us-jet-big {
+  from { transform: scaleX(1.15); opacity: 0.9; }
+  to { transform: scaleX(1.85); opacity: 1; }
+}
+
+.us-blade-glow {
+  animation: us-blade-glow 2.1s ease-in-out infinite;
+}
+@keyframes us-blade-glow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
+
+/* Move-only speed streaks */
+.us-streak {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.us-state-move .us-streak {
+  animation: us-streak 0.55s linear infinite;
+}
+.us-state-move .us-streak-2 { animation-delay: 0.16s; }
+.us-state-move .us-streak-3 { animation-delay: 0.32s; }
+@keyframes us-streak {
+  0% { opacity: 0; transform: translateX(-14px) scaleX(0.4); }
+  35% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateX(34px) scaleX(1.2); }
+}
+
+/* Attack effects */
+.us-beam {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: us-beam 1.2s ease-out both;
+}
+@keyframes us-beam {
+  0%, 40% { opacity: 0; transform: scaleX(0); }
+  46% { opacity: 1; transform: scaleX(1); }
+  54% { opacity: 1; transform: scaleX(1); }
+  78%, 100% { opacity: 0; transform: scaleX(1); }
+}
+
+.us-flash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-flash 1.2s ease-out both;
+}
+@keyframes us-flash {
+  0%, 40% { opacity: 0; transform: scale(0.3); }
+  46% { opacity: 1; transform: scale(1.5); }
+  60% { opacity: 0.5; transform: scale(1.9); }
+  100% { opacity: 0; transform: scale(2.2); }
+}
+
+.us-slash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-slash 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.us-slash-b {
+  animation-delay: 0.05s;
+}
+@keyframes us-slash {
+  0%, 42% { opacity: 0; transform: rotate(-46deg) scale(0.7); }
+  50% { opacity: 1; transform: rotate(-10deg) scale(1); }
+  64% { opacity: 0.9; transform: rotate(26deg) scale(1.05); }
+  80%, 100% { opacity: 0; transform: rotate(34deg) scale(1.1); }
+}
+
+.us-shock {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-shock 1.2s ease-out both;
+}
+@keyframes us-shock {
+  0%, 44% { opacity: 0; transform: scale(0.3); }
+  52% { opacity: 0.9; transform: scale(0.85); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+
+.us-dash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-dash 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes us-dash {
+  0%, 34% { transform: translateX(0); }
+  44% { transform: translateX(34px) translateY(-6px); }
+  58% { transform: translateX(40px) translateY(-6px); }
+  100% { transform: translateX(0); }
+}
+
+.us-lance {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: us-lance 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes us-lance {
+  0%, 30% { transform: translateX(0); }
+  38% { transform: translateX(-7px); }
+  50% { transform: translateX(16px); }
+  100% { transform: translateX(0); }
+}
+
+.us-target-pulse {
+  animation: us-target-pulse 1.2s ease-out both;
+}
+@keyframes us-target-pulse {
+  0%, 42% { opacity: 0.18; stroke-width: 2; }
+  52% { opacity: 1; stroke-width: 4; }
+  100% { opacity: 0.18; stroke-width: 2; }
+}
+.us-swing {
+  transform-box: fill-box;
+  transform-origin: 18% 50%;
+  animation: us-swing 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes us-swing {
+  0% { transform: rotate(0deg); }
+  26% { transform: rotate(-26deg); }
+  46% { transform: rotate(54deg); }
+  70% { transform: rotate(40deg); }
+  100% { transform: rotate(0deg); }
+}
+/* Wave 3: pyromancer wand, colossus legs and exhaust */
+.us-wand {
+  transform-box: fill-box;
+  transform-origin: 12% 92%;
+}
+.us-state-attack .us-wand {
+  animation: us-wand 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes us-wand {
+  0% { transform: rotate(0deg); }
+  24% { transform: rotate(-16deg); }
+  46% { transform: rotate(30deg); }
+  70% { transform: rotate(20deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.us-leg {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: us-step 1.7s ease-in-out infinite;
+}
+.us-state-move .us-leg {
+  animation-duration: 0.62s;
+}
+@keyframes us-step {
+  0%, 100% { transform: rotate(-3.2deg); }
+  50% { transform: rotate(3.2deg); }
+}
+
+.us-smoke {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: us-smoke 1.5s ease-out infinite;
+}
+.us-state-move .us-smoke {
+  animation-duration: 0.9s;
+}
+@keyframes us-smoke {
+  0% { opacity: 0.5; transform: translate(0, 0) scale(0.7); }
+  100% { opacity: 0; transform: translate(-26px, -12px) scale(1.6); }
+}

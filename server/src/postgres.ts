@@ -12,6 +12,16 @@ import type {
   UserWithSecret,
 } from './db';
 import type { DataStore } from './store';
+import {
+  buildCardTelemetryReport,
+  telemetrySince,
+  type CardTelemetryReport,
+  type CardTelemetryRow,
+  type CardTelemetrySample,
+  type CardTelemetryTotals,
+  type TelemetryMode,
+  type TelemetryQueryMode,
+} from './telemetry';
 
 type Row = Record<string, unknown>;
 
@@ -100,10 +110,34 @@ const STATEMENTS = [
     claimed_at BIGINT NOT NULL,
     PRIMARY KEY (user_id, day)
   )`,
+  `CREATE TABLE IF NOT EXISTS card_telemetry (
+    card_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    matches INTEGER NOT NULL DEFAULT 0,
+    wins INTEGER NOT NULL DEFAULT 0,
+    losses INTEGER NOT NULL DEFAULT 0,
+    draws INTEGER NOT NULL DEFAULT 0,
+    plays INTEGER NOT NULL DEFAULT 0,
+    elixir INTEGER NOT NULL DEFAULT 0,
+    crowns INTEGER NOT NULL DEFAULT 0,
+    opponent_crowns INTEGER NOT NULL DEFAULT 0,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (card_id, day, mode)
+  )`,
+  `CREATE TABLE IF NOT EXISTS balance_samples (
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    matches INTEGER NOT NULL DEFAULT 0,
+    side_decks INTEGER NOT NULL DEFAULT 0,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (day, mode)
+  )`,
   'CREATE INDEX IF NOT EXISTS idx_matches_blue ON matches (blue_id, started_at)',
   'CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at)',
   'CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status)',
   'CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status)',
+  'CREATE INDEX IF NOT EXISTS idx_card_telemetry_day ON card_telemetry (day, mode)',
 ];
 
 /**
@@ -706,6 +740,108 @@ export class PostgresStore implements DataStore {
       'UPDATE matches SET winner = $1, blue_crowns = $2, red_crowns = $3, duration = $4, ended_at = $5 WHERE id = $6',
       [input.winner, input.blueCrowns, input.redCrowns, input.duration, input.now, id]
     );
+  }
+
+  public async recordCardTelemetry(
+    rows: CardTelemetryRow[],
+    sample: { day: string; mode: TelemetryMode; matches: number; sideDecks: number },
+    now: number
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const row of rows) {
+        await client.query(
+          `INSERT INTO card_telemetry
+             (card_id, day, mode, matches, wins, losses, draws, plays, elixir, crowns, opponent_crowns, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           ON CONFLICT (card_id, day, mode) DO UPDATE SET
+             matches = card_telemetry.matches + EXCLUDED.matches,
+             wins = card_telemetry.wins + EXCLUDED.wins,
+             losses = card_telemetry.losses + EXCLUDED.losses,
+             draws = card_telemetry.draws + EXCLUDED.draws,
+             plays = card_telemetry.plays + EXCLUDED.plays,
+             elixir = card_telemetry.elixir + EXCLUDED.elixir,
+             crowns = card_telemetry.crowns + EXCLUDED.crowns,
+             opponent_crowns = card_telemetry.opponent_crowns + EXCLUDED.opponent_crowns,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            row.cardId,
+            row.day,
+            row.mode,
+            row.matches,
+            row.wins,
+            row.losses,
+            row.draws,
+            row.plays,
+            row.elixir,
+            row.crowns,
+            row.opponentCrowns,
+            now,
+          ]
+        );
+      }
+      await client.query(
+        `INSERT INTO balance_samples (day, mode, matches, side_decks, updated_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (day, mode) DO UPDATE SET
+           matches = balance_samples.matches + EXCLUDED.matches,
+           side_decks = balance_samples.side_decks + EXCLUDED.side_decks,
+           updated_at = EXCLUDED.updated_at`,
+        [sample.day, sample.mode, sample.matches, sample.sideDecks, now]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  public async getCardTelemetryReport(input: {
+    mode: TelemetryQueryMode;
+    days: number;
+    now: number;
+  }): Promise<CardTelemetryReport> {
+    const days = Math.max(1, Math.min(90, Math.floor(input.days)));
+    const since = telemetrySince(input.now, days);
+    const params: Array<string | number> = [since];
+    let where = 'day >= $1';
+    if (input.mode !== 'all') {
+      where += ' AND mode = $2';
+      params.push(input.mode);
+    }
+    const rowsResult = await this.pool.query(
+      `SELECT card_id, SUM(matches) AS matches, SUM(wins) AS wins, SUM(losses) AS losses,
+              SUM(draws) AS draws, SUM(plays) AS plays, SUM(elixir) AS elixir,
+              SUM(crowns) AS crowns, SUM(opponent_crowns) AS opponent_crowns
+         FROM card_telemetry WHERE ${where} GROUP BY card_id`,
+      params
+    );
+    const sampleResult = await this.pool.query(
+      `SELECT COALESCE(SUM(matches), 0) AS matches, COALESCE(SUM(side_decks), 0) AS side_decks
+         FROM balance_samples WHERE ${where}`,
+      params
+    );
+    const totals: CardTelemetryTotals[] = (rowsResult.rows as Row[]).map((row) => ({
+      cardId: String(row.card_id) as CardId,
+      matches: Number(row.matches ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+      plays: Number(row.plays ?? 0),
+      elixir: Number(row.elixir ?? 0),
+      crowns: Number(row.crowns ?? 0),
+      opponentCrowns: Number(row.opponent_crowns ?? 0),
+    }));
+    const sampleRow = sampleResult.rows[0] as Row | undefined;
+    const sample: CardTelemetrySample = {
+      matches: Number(sampleRow?.matches ?? 0),
+      sideDecks: Number(sampleRow?.side_decks ?? 0),
+    };
+    return buildCardTelemetryReport(totals, sample, input.mode, days, since);
   }
 
   public async listHistory(userId: number, limit = 30): Promise<Array<Record<string, unknown>>> {

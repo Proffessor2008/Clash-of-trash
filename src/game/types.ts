@@ -28,7 +28,14 @@ export type CardId =
   | 'crossbow'
   | 'log'
   | 'drill'
-  | 'golemite';
+  | 'golemite'
+  | 'shards'
+  | 'wasps'
+  | 'flak'
+  | 'raider'
+  | 'duelist'
+  | 'pyromancer'
+  | 'colossus';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -200,7 +207,10 @@ export type ProjectileKind =
   | 'citadel'
   | 'pylon'
   | 'orb'
-  | 'log';
+  | 'log'
+  | 'flak'
+  | 'fire'
+  | 'rail';
 
 export interface Projectile {
   id: number;
@@ -337,11 +347,19 @@ export interface BannerEvent {
   maxLife: number;
 }
 
+/** Per-card contribution inside one match. Powers balance telemetry. */
+export interface CardMatchStats {
+  plays: number;
+  elixir: number;
+}
+
 export interface PlayerStats {
   cardsPlayed: number;
   energySpent: number;
   towerDamage: number;
   unitsDestroyed: number;
+  /** Keyed by card id; cards that were never played are absent. */
+  byCard: Partial<Record<CardId, CardMatchStats>>;
 }
 
 export interface PlayerState {

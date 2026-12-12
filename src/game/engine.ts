@@ -33,6 +33,7 @@ import {
   START_ENERGY,
   SWARM_OFFSETS,
   TEAM_PALETTE,
+  TRIO_OFFSETS,
   TOWER_CONFIG,
   TOWER_POSITIONS,
   getEnemyTeam,
@@ -49,6 +50,7 @@ import {
   getTowerLevelForTrophies,
   getScaledCardStats,
   getScaledTowerStats,
+  getStatMultiplier,
   getUniformCardLevels,
   loadProfile,
   settleRankedMatch,
@@ -131,6 +133,7 @@ function createPlayer(team: Team, deckSource: CardId[]): PlayerState {
       energySpent: 0,
       towerDamage: 0,
       unitsDestroyed: 0,
+      byCard: {},
     },
   };
 }
@@ -411,6 +414,12 @@ export class GameEngine {
     this.spawnCardEffect('blue', 'sniper', BRIDGE_RIGHT_X - 10, RIVER_BOTTOM + 165);
     this.spawnCardEffect('red', 'dreadnought', BRIDGE_RIGHT_X, RIVER_TOP - 84);
     this.spawnCardEffect('red', 'swarm', BRIDGE_LEFT_X, RIVER_TOP - 60);
+    this.spawnCardEffect('red', 'wasps', BRIDGE_LEFT_X + 12, RIVER_TOP - 112);
+    this.spawnCardEffect('blue', 'shards', BRIDGE_RIGHT_X + 16, RIVER_BOTTOM + 92);
+    this.spawnCardEffect('blue', 'duelist', 255, 520);
+    this.spawnCardEffect('blue', 'raider', 470, 700);
+    this.spawnCardEffect('blue', 'pyromancer', 320, 610);
+    this.spawnCardEffect('red', 'colossus', 250, 250);
     this.spawnCardEffect('red', 'reactor', BRIDGE_LEFT_X - 22, 124);
     this.attractResetTimer = 44;
     this.emitHud(true);
@@ -780,6 +789,9 @@ export class GameEngine {
     player.lastEnergyInt = Math.floor(player.energy);
     player.stats.cardsPlayed += 1;
     player.stats.energySpent += def.cost;
+    const cardStats = (player.stats.byCard[cardId] ??= { plays: 0, elixir: 0 });
+    cardStats.plays += 1;
+    cardStats.elixir += def.cost;
 
     const nextCard = player.queue[0];
     player.hand[slot] = nextCard;
@@ -877,7 +889,12 @@ export class GameEngine {
       healCooldown: 0.6,
     });
 
-    const isHeavy = cardId === 'golem' || cardId === 'dreadnought';
+    const isHeavy =
+        cardId === 'golem' ||
+        cardId === 'dreadnought' ||
+        cardId === 'duelist' ||
+        cardId === 'raider' ||
+        cardId === 'colossus';
     this.spawnRing(sx, sy, r * 2.25, r * 0.6, pal.bright, deployDuration, true);
     for (let i = 0; i < (isHeavy ? 18 : 8); i++) {
       const a = Math.random() * Math.PI * 2;
@@ -1091,16 +1108,51 @@ export class GameEngine {
       return;
     }
 
+    if (cardId === 'flak') {
+      // Cluster of microbombs lofted from the Citadel: airburst over any point of the arena
+      const citadel = TOWER_POSITIONS[team].citadel;
+      const dist = Math.hypot(x - citadel.x, y - citadel.y);
+      const duration = Math.max(0.42, Math.min(0.74, dist / 1180 + 0.2));
+      this.projectiles.push({
+        id: this.nextId++,
+        team,
+        kind: 'flak',
+        x: citadel.x,
+        y: citadel.y - 26,
+        startX: citadel.x,
+        startY: citadel.y - 26,
+        targetX: x,
+        targetY: y,
+        targetKey: null,
+        speed: dist / duration,
+        progress: 0,
+        duration,
+        arcHeight: Math.min(150, 64 + dist * 0.12),
+        damage: scaled.damage ?? def.damage ?? 130,
+        towerDamageMultiplier: def.towerDamageMultiplier ?? 0.5,
+        splashRadius: def.spellRadius ?? 100,
+        slowDuration: 0,
+        knockback: 0,
+        angle: Math.atan2(y - citadel.y, x - citadel.x),
+        trail: [],
+      });
+      this.spawnRing(citadel.x, citadel.y - 26, 10, 46, '#fb923c', 0.3, true);
+      if (this.isAudioLive()) this.audio?.playOrbLaunch();
+      return;
+    }
+
     const count = def.count ?? 1;
     const offsets =
       count === 4
         ? SWARM_OFFSETS
-        : count === 2
-          ? [
-              { dx: -13, dy: 2 },
-              { dx: 13, dy: -2 },
-            ]
-          : [{ dx: 0, dy: 0 }];
+        : count === 3
+          ? TRIO_OFFSETS
+          : count === 2
+            ? [
+                { dx: -13, dy: 2 },
+                { dx: 13, dy: -2 },
+              ]
+            : [{ dx: 0, dy: 0 }];
     for (const off of offsets) {
       this.spawnSingleUnit(team, cardId, x + off.dx, y + off.dy);
     }
@@ -1780,6 +1832,27 @@ export class GameEngine {
                     additive: true,
                 });
             }
+            // Orbiting embers around the plasma wand (Pyromancer)
+            if (u.cardId === 'pyromancer' && Math.random() < 0.16) {
+                const a = Math.random() * Math.PI * 2;
+                this.particles.push({
+                    x: u.x + Math.cos(a) * (u.radius * 0.95),
+                    y: u.y - 8 + Math.sin(a) * (u.radius * 0.7),
+                    vx: Math.cos(a) * 12,
+                    vy: -20 - Math.random() * 22,
+                    size: 2.4 + Math.random() * 2,
+                    endSize: 0.4,
+                    color: Math.random() > 0.5 ? '#fdba74' : '#e879f9',
+                    alpha: 0.9,
+                    life: 0,
+                    maxLife: 0.5 + Math.random() * 0.4,
+                    shape: 'spark',
+                    rotation: a,
+                    vRot: 2.5,
+                    drag: 0.96,
+                    additive: true,
+                });
+            }
             // Passive drone spawner building (Factory)
             if (u.cardId === 'reactor') {
                 u.vx = 0;
@@ -1851,7 +1924,15 @@ export class GameEngine {
                 u.angle = Math.atan2(u.vy, u.vx);
                 u.walkPhase +=
                     dt *
-                        (u.cardId === 'swarm' ? 18 : u.cardId === 'golem' ? 5.2 : u.cardId === 'dreadnought' ? 3.4 : 10.5) *
+                        (u.cardId === 'swarm'
+                            ? 18
+                            : u.cardId === 'golem'
+                                ? 5.2
+                                : u.cardId === 'colossus'
+                                    ? 6.4
+                                    : u.cardId === 'dreadnought'
+                                        ? 3.4
+                                        : 10.5) *
                         moveRate;
                 if (u.cardId === 'golem') {
                     u.stepTimer -= dt * moveRate;
@@ -2184,6 +2265,123 @@ export class GameEngine {
                 this.audio?.playMelee();
             return;
         }
+        if (u.cardId === 'shards') {
+            // A single shard dart: a cyan spike snaps into the target and bursts into splinters
+            this.applyDamage(u.team, target, u.damage);
+            const ty = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4);
+            this.beams.push({
+                x1: u.x, y1: u.y - 6, x2: target.x + (Math.random() - 0.5) * 5, y2: ty,
+                color: '#38bdf8', coreColor: '#ffffff', width: 2.4, life: 0, maxLife: 0.11, jagged: true, kind: 'zap',
+            });
+            this.spawnBurst(target.x, ty, 4, ['#ffffff', '#7dd3fc', '#38bdf8'], 40, 118, 1.8, 3.6, 0.12, 0.24, 'shard', true);
+            if (this.isAudioLive())
+                this.audio?.playDroneZap();
+            return;
+        }
+        if (u.cardId === 'wasps') {
+            // Sting: a lime needle flash with violet venom sparks
+            this.applyDamage(u.team, target, u.damage);
+            const ty = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4);
+            this.beams.push({
+                x1: u.x, y1: u.y - getUnitAltitude(u.cardId) - 2, x2: target.x, y2: ty,
+                color: '#a3e635', coreColor: '#f5f3ff', width: 2.1, life: 0, maxLife: 0.1, jagged: false, kind: 'zap',
+            });
+            this.spawnBurst(target.x, ty, 4, ['#ecfccb', '#a3e635', '#c084fc'], 45, 125, 1.8, 3.4, 0.12, 0.24, 'spark', true);
+            if (this.isAudioLive())
+                this.audio?.playDroneZap();
+            return;
+        }
+        if (u.cardId === 'raider') {
+            // Shock lance slammed into masonry, with a jet-wheel wash behind the pig
+            this.applyDamage(u.team, target, u.damage);
+            const hx = u.x + Math.cos(u.angle) * (u.radius + 11);
+            const hy = u.y + Math.sin(u.angle) * (u.radius + 8);
+            const ty = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 6);
+            this.beams.push({
+                x1: u.x + Math.cos(u.angle) * 6, y1: u.y - 8, x2: target.x, y2: ty,
+                color: '#f97316', coreColor: '#ffffff', width: 3.4, life: 0, maxLife: 0.13, jagged: true, kind: 'zap',
+            });
+            this.slashes.push({ x: hx, y: hy, angle: u.angle, radius: 30, color: '#fb923c', life: 0, maxLife: 0.22, heavy: true });
+            this.spawnRing(hx, hy, 8, 40, '#f97316', 0.28, true);
+            this.spawnBurst(hx, hy, 9, ['#fdba74', '#f97316', '#ef4444', '#ffffff'], 45, 150, 2.4, 5, 0.18, 0.36, 'spark', true);
+            this.addShake(3.2);
+            if (this.isAudioLive())
+                this.audio?.playGolemSlam();
+            return;
+        }
+        if (u.cardId === 'duelist') {
+            // Plasma zweihander: one wide white-blue crescent and a heavy plate ring
+            const lunge = Math.sin(u.attackAnim * Math.PI) * 3;
+            this.applyDamage(u.team, target, u.damage);
+            const hx = u.x + Math.cos(u.angle) * (u.radius + 14 + lunge);
+            const hy = u.y + Math.sin(u.angle) * (u.radius + 10);
+            const ty = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 6);
+            this.beams.push({
+                x1: u.x + Math.cos(u.angle) * 10, y1: u.y - 10, x2: target.x, y2: ty,
+                color: '#38bdf8', coreColor: '#ffffff', width: 3.8, life: 0, maxLife: 0.18, jagged: false, kind: 'rail',
+            });
+            this.slashes.push({ x: hx, y: hy, angle: u.angle, radius: 44, color: '#e2e8f0', life: 0, maxLife: 0.26, heavy: true });
+            this.slashes.push({ x: hx, y: hy, angle: u.angle + 0.38, radius: 37, color: '#38bdf8', life: 0, maxLife: 0.2, heavy: false });
+            this.spawnRing(hx, hy, 10, 52, '#bae6fd', 0.28, true);
+            this.spawnBurst(hx, hy, 12, ['#ffffff', '#e0f2fe', '#38bdf8', '#facc15'], 55, 180, 2.4, 5.6, 0.2, 0.42, 'shard', true);
+            this.addShake(4.2);
+            if (this.isAudioLive())
+                this.audio?.playGolemSlam();
+            return;
+        }
+        if (u.cardId === 'pyromancer') {
+            // Plasma wand: a lobbed fireball that splashes both layers
+            const targetAlt = target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4;
+            const sx = u.x + Math.cos(u.angle) * (u.radius * 0.9);
+            const sy = u.y - 6 + Math.sin(u.angle) * (u.radius * 0.55);
+            const ty = target.y - targetAlt;
+            const ang = Math.atan2(ty - sy, target.x - sx);
+            this.projectiles.push({
+                id: this.nextId++,
+                team: u.team,
+                kind: 'fire',
+                x: sx,
+                y: sy,
+                startX: sx,
+                startY: sy,
+                targetX: target.x,
+                targetY: ty,
+                targetKey: target.key,
+                speed: CARDS.pyromancer.projectileSpeed ?? 420,
+                progress: 0,
+                duration: 0,
+                arcHeight: 0,
+                damage: u.damage,
+                towerDamageMultiplier: 1,
+                splashRadius: CARDS.pyromancer.splashRadius ?? 55,
+                slowDuration: 0,
+                knockback: 0,
+                angle: ang,
+                trail: [],
+            });
+            this.spawnMuzzleFlash(sx, sy, ang, 13, '#fdba74');
+            if (this.isAudioLive())
+                this.audio?.playArrow();
+            return;
+        }
+        if (u.cardId === 'colossus') {
+            // Industrial rail cannon: heavy hitscan slug with a wide muzzle crack
+            const mx = u.x + Math.cos(u.angle) * 28;
+            const my = u.y - 8 + Math.sin(u.angle) * 18;
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 8;
+            this.applyDamage(u.team, target, u.damage);
+            this.beams.push({
+                x1: mx, y1: my, x2: target.x, y2: ty,
+                color: '#f59e0b', coreColor: '#fff7ed', width: 7, life: 0, maxLife: 0.32, jagged: false, kind: 'rail',
+            });
+            this.spawnMuzzleFlash(mx, my, u.angle, 22, '#fde047');
+            this.spawnRing(target.x, ty, 6, 34, '#fbbf24', 0.26, true);
+            this.spawnBurst(target.x, ty, 10, ['#ffffff', '#fde68a', '#f59e0b'], 45, 150, 2.4, 5, 0.2, 0.42, 'spark', true);
+            this.addShake(4.6);
+            if (this.isAudioLive())
+                this.audio?.playRailgun();
+            return;
+        }
         if (u.cardId === 'leviathan') {
             this.applyDamage(u.team, target, u.damage);
             const hy = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4);
@@ -2361,7 +2559,22 @@ export class GameEngine {
                 const overlap = minDist - d;
                 const nx = dx / d;
                 const ny = dy / d;
-                const weightOf = (x: Unit) => x.isBuilding ? 0 : x.cardId === 'golem' || x.cardId === 'dreadnought' ? 0.16 : x.cardId === 'swarm' ? 0.85 : 0.5;
+                const weightOf = (x: Unit) =>
+                    x.isBuilding
+                        ? 0
+                        : x.cardId === 'golem' || x.cardId === 'dreadnought'
+                            ? 0.16
+                            : x.cardId === 'duelist'
+                                ? 0.28
+                                : x.cardId === 'raider'
+                                    ? 0.34
+                                    : x.cardId === 'colossus'
+                                        ? 0.2
+                                        : x.cardId === 'swarm'
+                                            ? 0.85
+                                            : x.cardId === 'shards' || x.cardId === 'wasps'
+                                                ? 0.95
+                                                : 0.5;
                 const wA = weightOf(a);
                 const wB = weightOf(b);
                 const wSum = wA + wB || 1;
@@ -2604,12 +2817,12 @@ export class GameEngine {
                 continue;
             }
             p.trail.push({ x: p.x, y: p.y });
-            const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' ? 10 : p.kind === 'frost' ? 9 : 7;
+            const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' ? 10 : p.kind === 'frost' ? 9 : 7;
             if (p.trail.length > maxTrail)
                 p.trail.shift();
-            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell') {
+            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak') {
                 p.progress = Math.min(1, p.progress + dt / p.duration);
-                const ease = p.kind === 'bomb' || p.kind === 'shell' ? p.progress * p.progress : p.progress;
+                const ease = p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' ? p.progress * p.progress : p.progress;
                 const linX = p.startX + (p.targetX - p.startX) * p.progress;
                 const linY = p.startY + (p.targetY - p.startY) * ease;
                 const lift = Math.sin(p.progress * Math.PI) * p.arcHeight;
@@ -2628,9 +2841,11 @@ export class GameEngine {
                         endSize: 0.5,
                         color: p.kind === 'shell'
                             ? Math.random() > 0.45 ? '#fdba74' : '#fde68a'
-                            : p.kind === 'bomb'
-                                ? Math.random() > 0.4 ? '#fbbf24' : TEAM_PALETTE[p.team].bright
-                                : Math.random() > 0.4 ? '#fb923c' : '#fef08a',
+                            : p.kind === 'flak'
+                                ? Math.random() > 0.4 ? '#fb923c' : '#fef08a'
+                                : p.kind === 'bomb'
+                                    ? Math.random() > 0.4 ? '#fbbf24' : TEAM_PALETTE[p.team].bright
+                                    : Math.random() > 0.4 ? '#fb923c' : '#fef08a',
                         alpha: 0.92,
                         life: 0,
                         maxLife: 0.24 + Math.random() * 0.14,
@@ -2661,6 +2876,9 @@ export class GameEngine {
             if (dist <= step + 5) {
                 if (p.kind === 'frost') {
                     this.detonateFrostBolt(p);
+                }
+                else if (p.kind === 'fire') {
+                    this.detonateFireball(p);
                 }
                 else {
                     const pal = TEAM_PALETTE[p.team];
@@ -2704,21 +2922,76 @@ export class GameEngine {
             this.audio?.playFrostHit();
     }
 
+  private detonateFireball(p: Projectile): void {
+        const enemy = getEnemyTeam(p.team);
+        const r = p.splashRadius || 55;
+        for (const u of this.units) {
+            if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+                continue;
+            const uy = u.y - getUnitAltitude(u.cardId);
+            if (Math.hypot(u.x - p.targetX, uy - p.targetY) <= r + u.radius) {
+                this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage);
+            }
+        }
+        for (const tw of this.towers) {
+            if (tw.team !== enemy || tw.destroyed)
+                continue;
+            if (Math.hypot(tw.x - p.targetX, tw.y - p.targetY) <= r + tw.radius) {
+                this.applyDamage(p.team, { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius }, p.damage);
+            }
+        }
+        this.decals.push({
+            x: p.targetX,
+            y: p.targetY,
+            radius: r * 0.85,
+            kind: 'scorch',
+            color: '#f97316',
+            life: 0,
+            maxLife: 1.7,
+            seed: Math.random() * 100,
+        });
+        this.spawnRing(p.targetX, p.targetY, 6, r * 1.18, '#fb923c', 0.28, true);
+        this.spawnRing(p.targetX, p.targetY, 4, r * 0.8, '#fde68a', 0.22, true);
+        this.spawnBurst(p.targetX, p.targetY, 12, ['#fef08a', '#fb923c', '#f97316', '#e879f9'], 45, 155, 2.4, 5.4, 0.22, 0.44, 'spark', true);
+        for (let i = 0; i < 5; i++) {
+            this.particles.push({
+                x: p.targetX + (Math.random() - 0.5) * r,
+                y: p.targetY + (Math.random() - 0.5) * r * 0.6,
+                vx: (Math.random() - 0.5) * 22,
+                vy: -14 - Math.random() * 26,
+                size: 5 + Math.random() * 5,
+                endSize: 11,
+                color: '#0f172a',
+                alpha: 0.4,
+                life: 0,
+                maxLife: 0.55 + Math.random() * 0.4,
+                shape: 'smoke',
+                rotation: Math.random() * Math.PI,
+                vRot: 0.7,
+                drag: 0.97,
+            });
+        }
+        if (this.isAudioLive())
+            this.audio?.playBombExplode();
+    }
+
   private detonateExplosive(p: Projectile): void {
         const enemy = getEnemyTeam(p.team);
         const pal = TEAM_PALETTE[p.team];
         const r = p.splashRadius;
         const isOrb = p.kind === 'orb';
+        // Flak and the meteor are the only two area spells that reach the air layer
+        const hitsAir = isOrb || p.kind === 'flak';
         for (const u of this.units) {
             if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
                 continue;
-            if (!isOrb && u.moveLayer === 'air')
+            if (!hitsAir && u.moveLayer === 'air')
                 continue;
             const dx = u.x - p.targetX;
             const dy = u.y - p.targetY;
             const d = Math.hypot(dx, dy);
             if (d <= r + u.radius) {
-                this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage, isOrb);
+                this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage, hitsAir);
                 if (!u.isBuilding && u.cardId !== 'golem' && p.knockback > 0) {
                     const ang = d > 0.1 ? Math.atan2(dy, dx) : p.team === 'blue' ? -Math.PI / 2 : Math.PI / 2;
                     const force = p.knockback * (1 - Math.min(0.65, d / (r + 30)));
@@ -2732,8 +3005,41 @@ export class GameEngine {
             if (t.team !== enemy || t.destroyed)
                 continue;
             if (Math.hypot(t.x - p.targetX, t.y - p.targetY) <= r + t.radius) {
-                this.applyDamage(p.team, { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius }, towerDmg, isOrb);
+                this.applyDamage(p.team, { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius }, towerDmg, hitsAir);
             }
+        }
+        if (p.kind === 'flak') {
+            // Mid-air cluster detonation: no scorch on the floor, just a shrapnel halo
+            const by = p.targetY - 34;
+            this.spawnRing(p.targetX, by, 8, r * 1.2, '#fef08a', 0.3, true);
+            this.spawnRing(p.targetX, by, 12, r * 0.94, '#fb923c', 0.44, true);
+            this.spawnRing(p.targetX, p.targetY, 10, r * 1.06, 'rgba(253, 186, 116, 0.6)', 0.34, true);
+            this.spawnBurst(p.targetX, by, 26, ['#ffffff', '#fde047', '#fb923c', '#f43f5e'], 90, 255, 2.4, 6.4, 0.26, 0.56, 'shard', true);
+            this.spawnBurst(p.targetX, p.targetY, 12, ['#fdba74', '#f59e0b', '#fef08a'], 26, 120, 2.6, 6, 0.3, 0.62, 'chevron', true);
+            for (let k = 0; k < 9; k++) {
+                const a = Math.random() * Math.PI * 2;
+                this.particles.push({
+                    x: p.targetX + Math.cos(a) * (8 + Math.random() * 22),
+                    y: by + Math.sin(a) * (6 + Math.random() * 14),
+                    vx: Math.cos(a) * (40 + Math.random() * 70),
+                    vy: Math.sin(a) * (24 + Math.random() * 48) - 18,
+                    size: 3 + Math.random() * 3,
+                    endSize: 0.4,
+                    color: k % 2 === 0 ? '#ffffff' : '#fdba74',
+                    alpha: 0.95,
+                    life: 0,
+                    maxLife: 0.3 + Math.random() * 0.35,
+                    shape: 'spark',
+                    rotation: a,
+                    vRot: 3,
+                    drag: 0.9,
+                    additive: true,
+                });
+            }
+            this.addShake(7.2);
+            if (this.isAudioLive())
+                this.audio?.playBombExplode();
+            return;
         }
         this.decals.push({
             x: p.targetX,
@@ -2811,9 +3117,14 @@ export class GameEngine {
             if (u.hp <= 0)
                 return;
             const def = CARDS[u.cardId];
-            // Plate armor shrugs off lots of small hits, but never spell damage
-            if (!isSpell && def.armor)
-                dmg = Math.max(1, dmg - def.armor);
+            // Plate armor shrugs off lots of small hits, but never spell damage.
+            // Armor is a flat number at level 1, so it scales with the defender's level:
+            // otherwise a level-10 drone hit (127) would ignore the same 18 armor that
+            // defines the matchup at level 1 (54 - 18 = 36).
+            if (!isSpell && def.armor) {
+                const armor = Math.round(def.armor * getStatMultiplier(u.level));
+                dmg = Math.max(1, dmg - armor);
+            }
             if (def.riverDamageReduction && u.y > RIVER_TOP && u.y < RIVER_BOTTOM) {
                 dmg = Math.max(1, Math.round(dmg * (1 - def.riverDamageReduction)));
             }
@@ -2905,8 +3216,20 @@ export class GameEngine {
                 continue;
             const pal = TEAM_PALETTE[u.team];
             const py = u.y - getUnitAltitude(u.cardId);
-            const isHeavy = u.cardId === 'golem' || u.cardId === 'dreadnought' || u.cardId === 'leviathan' || u.cardId === 'bulwark';
-            const count = isHeavy ? 24 : u.isBuilding ? 18 : u.cardId === 'swarm' ? 6 : 12;
+            const isHeavy =
+                u.cardId === 'golem' ||
+                u.cardId === 'dreadnought' ||
+                u.cardId === 'leviathan' ||
+                u.cardId === 'bulwark' ||
+                u.cardId === 'colossus' ||
+                u.cardId === 'duelist';
+            const count = isHeavy
+                ? 24
+                : u.isBuilding
+                    ? 18
+                    : u.cardId === 'swarm' || u.cardId === 'shards' || u.cardId === 'wasps'
+                        ? 6
+                        : 12;
             this.spawnRing(u.x, py, u.radius * 0.4, u.radius * 2.4, pal.bright, 0.32, true);
             this.spawnBurst(u.x, py, count, [pal.core, pal.bright, pal.primary, CARDS[u.cardId].accent, '#cbd5e1'], 40, isHeavy ? 195 : 130, 2.5, isHeavy ? 8 : 5, 0.24, 0.56, 'shard', true);
             if (isHeavy || u.isBuilding) {
@@ -2924,7 +3247,12 @@ export class GameEngine {
             }
             const blast = CARDS[u.cardId].deathBlast;
             if (blast) {
-                this.detonateDeathBlast(u, blast, CARDS[u.cardId].deathBlastRadius ?? 70);
+                // Blast damage is card damage: it follows the same +10% per level rule.
+                this.detonateDeathBlast(
+                    u,
+                    Math.round(blast * getStatMultiplier(u.level)),
+                    CARDS[u.cardId].deathBlastRadius ?? 70
+                );
             }
             if (u.cardId === 'golem') {
                 deathSpawns.push({
@@ -2961,7 +3289,7 @@ export class GameEngine {
                     timer: 1.5,
                     duration: 1.5,
                     radius: 68,
-                    damage: Math.round(150 * (1 + (u.level - 1) * 0.12)),
+                    damage: Math.round(150 * getStatMultiplier(u.level)),
                 });
             }
             this.units.splice(i, 1);

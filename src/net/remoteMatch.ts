@@ -15,7 +15,11 @@ import type {
   Unit,
 } from '../game/types';
 
-const EMPTY_STATS: PlayerStats = { cardsPlayed: 0, energySpent: 0, towerDamage: 0, unitsDestroyed: 0 };
+const EMPTY_STATS: PlayerStats = { cardsPlayed: 0, energySpent: 0, towerDamage: 0, unitsDestroyed: 0, byCard: {} };
+
+function toPlayerStats(wire: MatchEndWire['blueStats']): PlayerStats {
+  return { ...EMPTY_STATS, ...(wire ?? {}), byCard: wire?.byCard ?? {} };
+}
 
 /** Snapshot units are far lighter than engine units; rebuild what the renderer needs. */
 function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
@@ -278,8 +282,8 @@ export function resultFromEnd(end: MatchEndWire, side: Team): MatchResult {
       : 'Цитадель уничтожена',
     blueCrowns: localBlue ? end.blueCrowns : end.redCrowns,
     redCrowns: localBlue ? end.redCrowns : end.blueCrowns,
-    blueStats: (localBlue ? end.blueStats : end.redStats) ?? EMPTY_STATS,
-    redStats: (localBlue ? end.redStats : end.blueStats) ?? EMPTY_STATS,
+    blueStats: toPlayerStats(localBlue ? end.blueStats : end.redStats),
+    redStats: toPlayerStats(localBlue ? end.redStats : end.blueStats),
     durationPlayed: end.duration,
     reward: null,
   };

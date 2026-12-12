@@ -134,4 +134,39 @@ export const MATCHUPS: Record<CardId, CardMatchup> = {
     strong: ['swarm', 'bulwark', 'medic', 'stalker'],
     weak: ['interceptor', 'dreadnought'],
   },
+  shards: {
+    role: 'Дешёвый цикл и тело-блок: три осколка окружают одиночную цель',
+    strong: ['medic'],
+    weak: ['log', 'valkyrie', 'flak', 'frost', 'pyromancer'],
+  },
+  wasps: {
+    role: 'Дешёвый воздушный рой и анти-воздух',
+    strong: ['golem', 'bulwark', 'duelist', 'raider', 'leviathan', 'dreadnought', 'stalker'],
+    weak: ['flak', 'frost', 'archer', 'pylon', 'cryomage'],
+  },
+  flak: {
+    role: 'Дешёвый ответ на рой по земле и воздуху',
+    strong: ['shards', 'wasps', 'swarm'],
+    weak: ['imp', 'golem', 'reactor'],
+  },
+  raider: {
+    role: 'Быстрый натиск по зданиям и башням',
+    strong: ['pylon', 'reactor', 'crossbow', 'drill'],
+    weak: ['swarm', 'duelist', 'interceptor', 'sniper'],
+  },
+  duelist: {
+    role: 'Точечный танк-киллер: 300 урона за удар',
+    strong: ['bulwark', 'golem', 'leviathan', 'raider'],
+    weak: ['wasps', 'interceptor'],
+  },
+  pyromancer: {
+    role: 'Сплэш-кастер: урон без контроля',
+    strong: ['shards', 'wasps', 'swarm', 'archer'],
+    weak: ['stalker', 'duelist', 'interceptor'],
+  },
+  colossus: {
+    role: 'Наземная осада: рельсовая пушка с 180',
+    strong: ['pylon', 'reactor', 'crossbow', 'drill'],
+    weak: ['swarm', 'duelist', 'sniper', 'wasps'],
+  },
 };
