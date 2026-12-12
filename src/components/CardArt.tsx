@@ -349,6 +349,30 @@ export const CardArt: React.FC<CardArtProps> = ({ cardId, team, className = 'w-1
         </svg>
       );
 
+    case 'drill':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="55%" r="55%">
+              <stop offset="0%" stopColor="#a8a29e" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#57534e" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="34" r="27" fill={`url(#${uid}-bg)`} />
+          <line x1="14" y1="52" x2="24" y2="38" stroke="#57534e" strokeWidth="4.6" strokeLinecap="round" />
+          <line x1="50" y1="52" x2="40" y2="38" stroke="#57534e" strokeWidth="4.6" strokeLinecap="round" />
+          <line x1="32" y1="56" x2="32" y2="42" stroke="#57534e" strokeWidth="4.6" strokeLinecap="round" />
+          <rect x="19" y="20" width="26" height="20" rx="4" fill="#334155" stroke="#f59e0b" strokeWidth="2.4" />
+          <rect x="26" y="12" width="12" height="9" rx="2" fill="#57534e" stroke="#d6d3d1" strokeWidth="2" />
+          <g stroke="#e7e5e4" strokeWidth="2.6" fill="none" strokeLinecap="round">
+            <path d="M24 42 Q32 36 40 42" />
+            <path d="M25 47 Q32 41 39 47" />
+            <path d="M27 52 Q32 47 37 52" />
+          </g>
+          <polygon points="32,56 36,49 28,49" fill="#fbbf24" stroke="#57534e" strokeWidth="1.4" />
+        </svg>
+      );
+
     case 'log':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">

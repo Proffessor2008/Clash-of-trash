@@ -435,7 +435,7 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       await repo.ping();
       json(res, 200, {
         ok: true,
-        cards: 22,
+        cards: 23,
         persistence: config.databaseUrl ? 'postgres' : 'sqlite',
         db: 'ok',
         now: config.now(),
@@ -445,7 +445,7 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       // returning 503 here would make hosting health checks restart a live service.
       json(res, 200, {
         ok: true,
-        cards: 22,
+        cards: 23,
         persistence: config.databaseUrl ? 'postgres' : 'sqlite',
         db: 'unavailable',
         now: config.now(),

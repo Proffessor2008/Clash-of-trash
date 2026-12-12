@@ -1968,6 +1968,59 @@ export class ArenaRenderer {
   }
 
   private drawUnit(ctx: CanvasRenderingContext2D, u: Unit, t: number): void {
+    // Drilling from the citadel to the chosen point before the rig surfaces
+    if (u.cardId === 'drill' && u.deployTimer > 0) {
+      const from = TOWER_POSITIONS[u.team].citadel;
+      const progress = Math.max(0, Math.min(1, 1 - u.deployTimer / Math.max(0.01, u.deployDuration)));
+      const hx = from.x + (u.x - from.x) * progress;
+      const hy = from.y + (u.y - from.y) * progress;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120, 113, 108, 0.65)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -t * 60;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(2, 6, 18, 0.5)';
+      ctx.beginPath();
+      ctx.arc(from.x, from.y, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.translate(hx, hy);
+      ctx.rotate(Math.atan2(u.y - from.y, u.x - from.x) + Math.PI / 2);
+      ctx.fillStyle = '#78716c';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(9, 2);
+      ctx.lineTo(4, 2);
+      ctx.lineTo(4, 12);
+      ctx.lineTo(-4, 12);
+      ctx.lineTo(-4, 2);
+      ctx.lineTo(-9, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = t * 4 + (Math.PI * 2 * i) / 4;
+        ctx.fillStyle = 'rgba(214, 211, 209, 0.7)';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 12, Math.sin(a) * 12, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
     const pal = TEAM_PALETTE[u.team];
     const alt = getUnitAltitude(u.cardId);
     const isAir = u.moveLayer === 'air';
@@ -2184,6 +2237,51 @@ export class ArenaRenderer {
       ctx.arc(0, cy, 12.5, sa + Math.PI, sa + Math.PI + 0.9);
       ctx.stroke();
       ctx.restore();
+      return;
+    }
+
+    if (cardId === 'drill') {
+      // Tripod-mounted drilling rig with a spinning auger
+      for (let i = 0; i < 3; i++) {
+        const a = -Math.PI / 2 + (Math.PI * 2 * i) / 3;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r * 0.95), Math.sin(a) * (r * 0.95));
+        ctx.lineTo(Math.cos(a) * (r * 1.45), Math.sin(a) * (r * 1.45) + 4);
+        ctx.stroke();
+        ctx.strokeStyle = '#a8a29e';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      drawRoundedRect(ctx, -r * 0.85, -r * 0.9, r * 1.7, r * 1.5, 5);
+      ctx.fillStyle = flash ? '#ffffff' : '#334155';
+      ctx.fill();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      drawRoundedRect(ctx, -r * 0.45, -r * 1.35, r * 0.9, r * 0.6, 3);
+      ctx.fillStyle = '#57534e';
+      ctx.fill();
+      ctx.strokeStyle = '#d6d3d1';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      const spin = t * 7 + attackAnim * 24;
+      ctx.strokeStyle = '#e7e5e4';
+      ctx.lineWidth = 2.6;
+      for (let i = 0; i < 5; i++) {
+        const y0 = r * 0.15 + i * r * 0.22;
+        ctx.beginPath();
+        ctx.ellipse(0, y0, r * 0.5, r * 0.16, 0, spin + i, spin + i + 2.4);
+        ctx.stroke();
+      }
+      drawPolygon(ctx, 0, r * 1.32, 4.5, 3, Math.PI);
+      ctx.fillStyle = attackAnim > 0 ? '#fbbf24' : '#a8a29e';
+      ctx.fill();
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       return;
     }
 

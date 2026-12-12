@@ -26,7 +26,8 @@ export type CardId =
   | 'leviathan'
   | 'imp'
   | 'crossbow'
-  | 'log';
+  | 'log'
+  | 'drill';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';

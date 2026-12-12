@@ -85,6 +85,8 @@ function unitWeight(cardId: CardId): number {
       return 4.6;
     case 'log':
       return 2.4;
+    case 'drill':
+      return 3.9;
     case 'archer':
       return 2.7;
     case 'leviathan':

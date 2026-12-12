@@ -598,6 +598,8 @@ export class GameEngine {
       return false;
     }
     if (def.role === 'spell') return true;
+    // The drill tunnels from the citadel, so it may surface anywhere on the arena
+    if (cardId === 'drill') return true;
 
     const leftUnlocked = this.isPocketUnlocked(team, 'left');
     const rightUnlocked = this.isPocketUnlocked(team, 'right');
@@ -660,6 +662,7 @@ export class GameEngine {
 
   public isValidDrop(team: Team, cardId: CardId, x: number, y: number): boolean {
     if (!this.isInsideTerritory(team, cardId, x, y)) return false;
+    if (cardId === 'drill') return true;
     const def = CARDS[cardId];
     if (def.role === 'building') {
       const r = def.radius ?? 18;
@@ -678,6 +681,8 @@ export class GameEngine {
     const pad = def.role === 'spell' ? 14 : Math.max(14, (def.radius ?? 14) + 2);
     let x = Math.max(PLAY_LEFT + pad, Math.min(PLAY_RIGHT - pad, rawX));
     let y = Math.max(PLAY_TOP + pad, Math.min(PLAY_BOTTOM - pad, rawY));
+
+    if (cardId === 'drill') return { x, y };
 
     if (def.role !== 'spell') {
       const leftUnlocked = this.isPocketUnlocked(team, 'left');
@@ -1570,8 +1575,8 @@ export class GameEngine {
 
     if (u.isBuilding) {
       if (bestInSight) return bestInSight;
-      // Siege crossbow also shoots towers when no ground troops are in range
-      if (u.cardId === 'crossbow') {
+      // Siege crossbow and the drill also hit towers when no ground troops are in range
+      if (u.cardId === 'crossbow' || u.cardId === 'drill') {
         let towerTarget: TargetRef | null = null;
         let towerDist = Infinity;
         const buildingMinRange = CARDS[u.cardId].minRange ?? 0;
@@ -2216,6 +2221,37 @@ export class GameEngine {
                 this.audio?.playTowerShot(false);
             return;
         }
+        if (u.cardId === 'drill') {
+            const radius = CARDS.drill.range ?? 56;
+            const enemy = getEnemyTeam(u.team);
+            for (const c of this.units) {
+                if (c.team !== enemy || c.hp <= 0 || c.deployTimer > 0) continue;
+                if (c.moveLayer !== 'ground') continue;
+                if (Math.hypot(c.x - u.x, c.y - u.y) > radius + c.radius) continue;
+                this.applyDamage(
+                    u.team,
+                    { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius },
+                    u.damage,
+                    true
+                );
+            }
+            for (const t of this.towers) {
+                if (t.team !== enemy || t.destroyed) continue;
+                if (Math.hypot(t.x - u.x, t.y - u.y) > radius + t.radius) continue;
+                this.applyDamage(
+                    u.team,
+                    { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius },
+                    Math.round(u.damage * 0.5),
+                    true
+                );
+            }
+            this.spawnRing(u.x, u.y, 8, radius * 0.9, '#a8a29e', 0.26, true);
+            this.spawnBurst(u.x, u.y, 10, ['#d6d3d1', '#78716c', '#f59e0b'], 25, 95, 2.5, 5.5, 0.2, 0.45, 'shard', false);
+            this.addShake(2.2);
+            if (this.isAudioLive()) this.audio?.playGolemSlam();
+            return;
+        }
+
         if (u.cardId === 'crossbow') {
             const sx = u.x + Math.cos(u.angle) * (u.radius * 0.9);
             const sy = u.y - 10 + Math.sin(u.angle) * (u.radius * 0.5);
