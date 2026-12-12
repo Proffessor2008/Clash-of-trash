@@ -74,6 +74,11 @@ export const MATCHUPS: Record<CardId, CardMatchup> = {
     strong: ['interceptor', 'stalker', 'swarm'],
     weak: ['mortar', 'orb'],
   },
+  golemite: {
+    role: 'Осколок голема: быстрый добивающий танк',
+    strong: ['archer', 'pylon'],
+    weak: ['valkyrie', 'swarm'],
+  },
   golem: {
     role: 'Осадный танк: игнорирует бойцов',
     strong: ['pylon', 'reactor'],

@@ -178,6 +178,16 @@ export function syncEngineFromState(engine: GameEngine, state: MatchState, local
   });
   engine.towers = state.towers.map((tower) => toTower(tower, mirror));
   engine.projectiles = state.projectiles.map((projectile) => toProjectile(projectile, mirror));
+  engine.bombs = (state.bombs ?? []).map((bomb) => ({
+    id: bomb.id,
+    team: mirror ? (bomb.tm === 'blue' ? 'red' : 'blue') : bomb.tm,
+    x: mirror ? ARENA_W - bomb.x : bomb.x,
+    y: mirror ? ARENA_H - bomb.y : bomb.y,
+    timer: bomb.timer,
+    duration: bomb.dur,
+    radius: bomb.r,
+    damage: bomb.d,
+  }));
   engine.phase = state.phase as ScreenPhase;
   engine.doubleEnergy = state.doubleEnergy;
   engine.timeLeft = state.timeLeft;

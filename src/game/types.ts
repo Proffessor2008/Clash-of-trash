@@ -27,7 +27,8 @@ export type CardId =
   | 'imp'
   | 'crossbow'
   | 'log'
-  | 'drill';
+  | 'drill'
+  | 'golemite';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -227,6 +228,17 @@ export interface Projectile {
   hitIds?: number[];
   /** Towers already damaged by a rolling log. */
   hitTowerIds?: string[];
+}
+
+export interface TimedBomb {
+  id: number;
+  team: Team;
+  x: number;
+  y: number;
+  timer: number;
+  duration: number;
+  radius: number;
+  damage: number;
 }
 
 export interface HasteZone {

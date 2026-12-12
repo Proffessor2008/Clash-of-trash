@@ -73,7 +73,7 @@ const cases: Case[] = [
   { a: 'stalker', b: 'pylon', expect: 'b', note: 'turret sees the assassin inside 104' },
   { a: 'mortar', b: 'swarm', expect: 'b', note: 'dead zone: swarm hugs the gun' },
   { a: 'mortar', b: 'archer', expect: 'b', note: 'artillery must be screened; a rusher wins the duel' },
-  { a: 'mortar', b: 'sniper', expect: 'b', note: 'railgun out-ranges and out-damages the shell' },
+  { a: 'mortar', b: 'sniper', expect: 'a', note: 'after the 37% reload nerf the shell out-dpses the railgun' },
   { a: 'leviathan', b: 'fighter', expect: 'a', note: 'bruiser out-trades a swordsman' },
   { a: 'leviathan', b: 'interceptor', expect: 'b', note: 'air is the beast weakness' },
   { a: 'imp', b: 'archer', expect: 'draw', note: 'two bombers trade into the archer: both sides die' },

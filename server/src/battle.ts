@@ -188,6 +188,16 @@ export class Battle {
         lv: t.level,
         a: round1(t.aimAngle),
       })),
+      bombs: this.engine.bombs.map((bomb) => ({
+        id: bomb.id,
+        tm: bomb.team,
+        x: round1(bomb.x),
+        y: round1(bomb.y),
+        timer: round1(bomb.timer),
+        dur: bomb.duration,
+        r: bomb.radius,
+        d: bomb.damage,
+      })),
       projectiles: this.engine.projectiles.map((p) => ({
         id: p.id,
         k: p.kind,

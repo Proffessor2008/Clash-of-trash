@@ -169,6 +169,18 @@ export const CardArt: React.FC<CardArtProps> = ({ cardId, team, className = 'w-1
         </svg>
       );
 
+    case 'golemite':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <circle cx="32" cy="36" r="22" fill="#f59e0b" fillOpacity="0.16" />
+          <polygon points="32,10 48,22 44,50 20,50 16,22" fill="#78350f" stroke="#fbbf24" strokeWidth="2.6" />
+          <circle cx="26" cy="28" r="4" fill="#fde047" />
+          <circle cx="38" cy="28" r="4" fill="#fde047" />
+          <path d="M22 42 Q32 36 42 42" stroke="#fbbf24" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <path d="M20 22 L12 14 M44 22 L52 14" stroke="#f59e0b" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+
     case 'golem':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">

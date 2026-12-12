@@ -55,6 +55,17 @@ export interface PlayerStateWire {
   selectedSlot: number | null;
 }
 
+export interface TimedBombState {
+  id: number;
+  tm: Team;
+  x: number;
+  y: number;
+  timer: number;
+  dur: number;
+  r: number;
+  d: number;
+}
+
 export interface MatchState {
   t: 'match.state';
   matchId: number;
@@ -68,6 +79,7 @@ export interface MatchState {
   units: UnitState[];
   towers: TowerState[];
   projectiles: ProjectileState[];
+  bombs?: TimedBombState[];
 }
 
 export interface OpponentWire {

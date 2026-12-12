@@ -76,6 +76,7 @@ import type {
   ScreenPhase,
   SlashEffect,
   Team,
+  TimedBomb,
   Tower,
   Unit,
 } from './types';
@@ -222,6 +223,7 @@ export class GameEngine {
   public units: Unit[] = [];
   public projectiles: Projectile[] = [];
   public hasteZones: HasteZone[] = [];
+  public bombs: TimedBomb[] = [];
   public particles: Particle[] = [];
   public beams: BeamEffect[] = [];
   public muzzleFlashes: MuzzleFlash[] = [];
@@ -365,6 +367,7 @@ export class GameEngine {
     this.units = [];
     this.projectiles = [];
     this.hasteZones = [];
+    this.bombs = [];
     this.particles = [];
     this.beams = [];
     this.muzzleFlashes = [];
@@ -505,6 +508,7 @@ export class GameEngine {
     this.units = [];
     this.projectiles = [];
     this.hasteZones = [];
+    this.bombs = [];
     this.particles = [];
     this.beams = [];
     this.muzzleFlashes = [];
@@ -843,7 +847,7 @@ export class GameEngine {
       range: def.range ?? 24,
       sightRange: def.sightRange ?? 140,
       attackInterval: def.attackInterval ?? 1,
-      attackCooldown: cardId === 'sniper' ? 0.85 : 0.16,
+      attackCooldown: cardId === 'sniper' ? 1.16 : 0.16,
       speed: def.speed ?? 55,
       angle: team === 'blue' ? -Math.PI / 2 : Math.PI / 2,
       deployTimer: deployDuration,
@@ -1376,6 +1380,7 @@ export class GameEngine {
     this.resolveCollisions();
     this.updateTowers(dt);
     this.updateProjectiles(dt);
+    this.updateBombs(dt);
     this.cleanupDead();
     this.updateParticles(dt);
     this.updateBeams(dt);
@@ -2846,8 +2851,54 @@ export class GameEngine {
             this.audio?.playCitadelAwaken();
     }
 
+  private updateBombs(dt: number): void {
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const bomb = this.bombs[i];
+      bomb.timer -= dt;
+      if (bomb.timer > 0) continue;
+      this.bombs.splice(i, 1);
+      const pal = TEAM_PALETTE[bomb.team];
+      this.spawnRing(bomb.x, bomb.y, 10, bomb.radius * 1.7, '#f97316', 0.45, true);
+      this.spawnRing(bomb.x, bomb.y, 4, bomb.radius * 1.2, '#fde047', 0.3, true);
+      this.spawnBurst(bomb.x, bomb.y, 28, ['#ffffff', '#fde047', '#f97316', '#7f1d1d'], 60, 240, 3, 8, 0.3, 0.7, 'shard', true);
+      this.addShake(9);
+      if (this.isAudioLive()) this.audio?.playTowerDestroy(false);
+      // The blast is indiscriminate: it hurts both teams' units and towers.
+      for (const target of this.units) {
+        if (target.hp <= 0) continue;
+        if (Math.hypot(target.x - bomb.x, (target.y - getUnitAltitude(target.cardId)) - bomb.y) > bomb.radius + target.radius) continue;
+        target.hp = Math.max(0, target.hp - bomb.damage);
+        target.hitFlash = 1;
+        this.spawnFloatingText(
+          target.x,
+          target.y - getUnitAltitude(target.cardId) - target.radius - 10,
+          `-${bomb.damage}`,
+          '#fdba74',
+          true,
+          1.12
+        );
+      }
+      for (const tower of this.towers) {
+        if (tower.destroyed) continue;
+        if (Math.hypot(tower.x - bomb.x, tower.y - bomb.y) > bomb.radius + tower.radius) continue;
+        tower.hp = Math.max(0, tower.hp - bomb.damage);
+        tower.hitFlash = 1;
+        this.spawnFloatingText(tower.x, tower.y - tower.radius - 22, `-${bomb.damage}`, '#fdba74', true, 1.1);
+      }
+      this.spawnBurst(bomb.x, bomb.y, 10, [pal.core, pal.bright], 40, 140, 2.5, 5, 0.2, 0.4, 'spark', true);
+    }
+  }
+
   private cleanupDead(): void {
-        const deathSpawns = [];
+        const deathSpawns: Array<{
+            team: Team;
+            x: number;
+            y: number;
+            count: number;
+            level: number;
+            cardId?: CardId;
+            r?: number;
+        }> = [];
         for (let i = this.units.length - 1; i >= 0; i--) {
             const u = this.units[i];
             if (u.hp > 0)
@@ -2875,6 +2926,16 @@ export class GameEngine {
             if (blast) {
                 this.detonateDeathBlast(u, blast, CARDS[u.cardId].deathBlastRadius ?? 70);
             }
+            if (u.cardId === 'golem') {
+                deathSpawns.push({
+                    team: u.team,
+                    x: u.x,
+                    y: u.y,
+                    count: 2,
+                    level: u.level,
+                    cardId: 'golemite',
+                });
+            }
             if (u.cardId === 'reactor') {
                 deathSpawns.push({
                     team: u.team,
@@ -2891,13 +2952,25 @@ export class GameEngine {
                 else
                     this.audio?.playUnitDeath();
             }
+            if (u.cardId === 'dreadnought') {
+                this.bombs.push({
+                    id: this.nextId++,
+                    team: u.team,
+                    x: u.x,
+                    y: u.y,
+                    timer: 1.5,
+                    duration: 1.5,
+                    radius: 68,
+                    damage: Math.round(150 * (1 + (u.level - 1) * 0.12)),
+                });
+            }
             this.units.splice(i, 1);
         }
         for (const ds of deathSpawns) {
             const dir = ds.team === 'blue' ? -1 : 1;
             for (let i = 0; i < ds.count; i++) {
                 const spread = (i - (ds.count - 1) / 2) * 22;
-                this.spawnSingleUnit(ds.team, 'swarm', ds.x + spread, ds.y + dir * 10, 0.25, ds.level);
+                this.spawnSingleUnit(ds.team, ds.cardId ?? 'swarm', ds.x + spread, ds.y + dir * 10, 0.25, ds.level);
             }
         }
         for (const t of this.towers) {

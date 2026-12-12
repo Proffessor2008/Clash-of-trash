@@ -35,6 +35,7 @@ import type {
   Particle,
   PreviewInput,
   Projectile,
+  TimedBomb,
   Team,
   Tower,
   Unit,
@@ -757,6 +758,11 @@ export class ArenaRenderer {
     // 15. Projectiles
     for (const p of engine.projectiles) {
       this.drawProjectile(ctx, p, t);
+    }
+
+    // Timed bombs dropped by destroyed dreadnoughts
+    for (const bomb of engine.bombs) {
+      this.drawTimedBomb(ctx, bomb, t);
     }
 
     // 16. Particles (normal smoke + additive radiant plasma/ice/sparks)
@@ -2813,7 +2819,7 @@ export class ArenaRenderer {
       ctx.beginPath();
       ctx.arc(4, -1, 1.4, 0, Math.PI * 2);
       ctx.fill();
-    } else if (cardId === 'golem') {
+    } else if (cardId === 'golem' || cardId === 'golemite') {
       const smash = Math.sin(attackAnim * Math.PI) * 8;
       const sway = Math.sin(walkPhase) * 3.2;
 
@@ -3756,6 +3762,63 @@ export class ArenaRenderer {
     ctx.lineTo(sz * 0.2, -sz * 0.22);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  private drawTimedBomb(ctx: CanvasRenderingContext2D, bomb: TimedBomb, t: number): void {
+    const progress = Math.max(0, Math.min(1, 1 - bomb.timer / Math.max(0.01, bomb.duration)));
+    const pulse = 0.5 + Math.sin(t * (10 + progress * 26)) * 0.5;
+    ctx.save();
+    ctx.translate(bomb.x, bomb.y);
+    // Danger radius
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.18 + pulse * 0.22})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 7]);
+    ctx.beginPath();
+    ctx.arc(0, 0, bomb.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Shadow + body
+    ctx.fillStyle = 'rgba(2, 6, 18, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 15, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const body = ctx.createRadialGradient(-4, -6, 2, 0, 0, 16);
+    body.addColorStop(0, '#fca5a5');
+    body.addColorStop(0.45, '#dc2626');
+    body.addColorStop(1, '#450a0a');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Fuse and spark
+    ctx.strokeStyle = '#d6d3d1';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(1, -12);
+    ctx.quadraticCurveTo(7, -20, 4, -25);
+    ctx.stroke();
+    ctx.fillStyle = pulse > 0.5 ? '#fde047' : '#fb923c';
+    ctx.beginPath();
+    ctx.arc(4, -25, 3.4 + pulse * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Countdown arc
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - progress));
+    ctx.stroke();
+    // Blink ring right before the blast
+    if (bomb.timer < 0.45) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.35 + pulse * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16 + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
