@@ -149,6 +149,17 @@ export function App() {
     flipP2Ref.current = flipP2;
   }, [flipP2]);
 
+  // Browsers throttle rAF in background tabs; keep offline matches ticking.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) return;
+      const engine = engineRef.current;
+      if (!engine || engine.mode === 'online' || engine.phase !== 'playing') return;
+      engine.step(1 / 30);
+    }, 33);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const triggerDeny = useCallback((team: Team, slot: number) => {
     const existing = denyTimersRef.current[team];
     if (existing) window.clearTimeout(existing);
@@ -220,10 +231,12 @@ export function App() {
         }
       }
 
-      if (engine.mode === 'online') {
-        engine.worldTime += dt;
-      } else {
-        engine.step(dt);
+      if (!document.hidden) {
+        if (engine.mode === 'online') {
+          engine.worldTime += dt;
+        } else {
+          engine.step(dt);
+        }
       }
 
       const canvas = canvasRef.current;
