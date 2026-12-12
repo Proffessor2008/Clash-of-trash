@@ -254,8 +254,15 @@ export class Hub implements RealtimeNotifier {
 
   private async joinQueue(client: Client): Promise<void> {
     if (this.inBattle.has(client.userId)) {
-      this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
-      return;
+      const activeId = this.battleByUser.get(client.userId);
+      // A bot match has no server Battle. If the flag is left over from an
+      // abandoned/refreshed bot fight, clear it instead of blocking the queue.
+      if (activeId !== undefined && this.battles.has(activeId)) {
+        this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
+        return;
+      }
+      this.inBattle.delete(client.userId);
+      this.battleByUser.delete(client.userId);
     }
     const profile = await this.repo.getProfile(client.userId);
     this.matchmaker.join(client.userId, profile.trophies);
@@ -264,11 +271,6 @@ export class Hub implements RealtimeNotifier {
       searching: true,
       secondsLeft: Math.ceil(this.config.matchWindowMs / 1000),
     });
-    // Nobody else is connected: don't make the player wait out the PvP window.
-    const otherHumans = [...this.clients.keys()].some((id) => id !== client.userId);
-    if (!otherHumans && this.matchmaker.waiting().length === 1) {
-      this.matchmaker.startBotNow(client.userId);
-    }
   }
 
   private tickQueue(): void {
