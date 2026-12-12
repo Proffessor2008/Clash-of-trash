@@ -8,6 +8,7 @@ interface PlayFlowProps {
   apiBase: string;
   socketUrl: string;
   mode: 'battle' | 'login';
+  inviteTo?: number;
   onClose: () => void;
   onBattleStart: (handoff: OnlineHandoff) => void;
   onSession: (session: SessionWire, api: ArenaApi) => void;
@@ -25,6 +26,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   apiBase,
   socketUrl,
   mode,
+  inviteTo,
   onClose,
   onBattleStart,
   onSession,
@@ -82,7 +84,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       unsubRef.current = socket.onMessage(handleMessage);
       try {
         await socket.connect(next.token);
-        socket.send({ t: 'queue.join' });
+        socket.send(inviteTo ? { t: 'battle.invite', toUserId: inviteTo } : { t: 'queue.join' });
       } catch {
         setError('Не удалось подключиться к серверу матчей');
       }
@@ -249,10 +251,13 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
 
         {stage === 'searching' && (
           <div className="mt-4 text-center">
-            <div className="text-3xl font-black text-cyan-200 tabular-nums">Поиск боя… {queue.secondsLeft}с</div>
+            <div className="text-2xl font-black text-cyan-200 tabular-nums">
+              {inviteTo ? 'Приглашение отправлено…' : `Поиск боя… ${queue.secondsLeft}с`}
+            </div>
             <p className="mt-2 text-[11.5px] leading-snug text-slate-400">
-              Если живой соперник не найдётся за 10 секунд, сервер подберёт бота со случайной
-              сложностью — вы всё равно начнёте бой.
+              {inviteTo
+                ? 'Бой начнётся, когда друг примет приглашение. Кубки и карты за дружеский бой не меняются.'
+                : 'Если живой соперник не найдётся за 10 секунд, сервер подберёт бота со случайной сложностью — вы всё равно начнёте бой.'}
             </p>
             {session && (
               <div className="mt-2 text-[10.5px] text-slate-500">

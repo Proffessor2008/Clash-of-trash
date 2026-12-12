@@ -16,6 +16,10 @@ interface DeckModalProps {
   profile: ProfileState;
   inMatch?: boolean;
   embedded?: boolean;
+  presets?: Array<{ slot: number; name: string; cards: CardId[] }>;
+  activeSlot?: number;
+  onSelectPreset?: (slot: number) => void;
+  onCreatePreset?: (slot: number) => void;
   onSaveDeck: (team: Team, deck: CardId[]) => void;
   onUpgradeCard: (cardId: CardId) => boolean;
   onClose: () => void;
@@ -62,6 +66,10 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   profile,
   inMatch = false,
   embedded = false,
+  presets,
+  activeSlot = 0,
+  onSelectPreset,
+  onCreatePreset,
   onSaveDeck,
   onUpgradeCard,
   onClose,
@@ -126,12 +134,33 @@ export const DeckModal: React.FC<DeckModalProps> = ({
     setDetail(null);
   };
 
+  const randomizeDeck = () => {
+    const pool = [...CARD_ORDER];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const next: Slots = Array.from({ length: DECK_SIZE }, () => null);
+    pool.slice(0, DECK_SIZE).forEach((id, index) => {
+      next[index] = id;
+    });
+    commit(next, true);
+    setSelectedSlot(null);
+  };
+
   const switchTeam = (nextTeam: Team) => {
     if (ready) onSaveDeck(team, picked);
     setTeam(nextTeam);
     setDraft(toSlots(decks[nextTeam]));
     setSelectedSlot(null);
   };
+
+  const deckSignature = decks.blue.join(',');
+  useEffect(() => {
+    setDraft(toSlots(decks.blue));
+    setSelectedSlot(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckSignature]);
 
   const cancelTouchDrag = () => {
     const session = touchRef.current;
@@ -268,7 +297,14 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 : ''}
           </p>
         </div>
-
+        <button
+          type="button"
+          onClick={randomizeDeck}
+          className="shrink-0 px-3 py-1.5 rounded-xl border border-fuchsia-400/45 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 text-[11px] font-black uppercase tracking-wide cursor-pointer transition-colors"
+          title="Случайная колода"
+        >
+          🎲 Случайно
+        </button>
       </div>
 
       {/* Team switcher */}
@@ -299,6 +335,38 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         </div>
 
       </div>
+
+      {presets && (
+        <div className="flex items-center gap-1.5 overflow-x-auto px-4 sm:px-5 py-2 border-b border-slate-800/80 bg-[#070f20]">
+          {[0, 1, 2].map((slot) => {
+            const preset = presets.find((entry) => entry.slot === slot);
+            const active = activeSlot === slot;
+            return preset ? (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => onSelectPreset?.(slot)}
+                className={`shrink-0 px-3 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  active
+                    ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
+                    : 'border-slate-700/80 bg-slate-900/80 hover:bg-slate-800 text-slate-300'
+                }`}
+              >
+                {preset.name || `Колода ${slot + 1}`}
+              </button>
+            ) : (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => onCreatePreset?.(slot)}
+                className="shrink-0 px-3 py-1 rounded-lg text-[11px] font-bold border border-dashed border-slate-600 text-slate-400 hover:text-slate-200 cursor-pointer"
+              >
+                + Колода {slot + 1}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* The eight deck slots */}
       <div className="sticky top-0 z-20 px-4 sm:px-5 pt-3 pb-2 border-b border-slate-800/70 bg-[#081124]/98 backdrop-blur-md">

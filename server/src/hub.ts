@@ -534,6 +534,9 @@ export class Hub implements RealtimeNotifier {
       banner: user.banner,
       trophies: profile.trophies,
       level: profile.level,
+      wins: profile.wins,
+      losses: profile.losses,
+      draws: profile.draws,
     };
   }
 

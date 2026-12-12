@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ArenaApi, FriendsWire, HistoryEntryWire } from '../net/api';
+import { CARDS } from '../game/constants';
+import type { ArenaApi, FriendWire, FriendsWire, HistoryEntryWire, PublicProfileWire } from '../net/api';
 
 interface FriendsPanelProps {
   api: ArenaApi | null;
   onRequireAuth: () => void;
   onSessionRefresh: () => void;
+  onInvite?: (userId: number) => void;
 }
 
-export const FriendsPanel: React.FC<FriendsPanelProps> = ({ api, onRequireAuth, onSessionRefresh }) => {
+export const FriendsPanel: React.FC<FriendsPanelProps> = ({
+  api,
+  onRequireAuth,
+  onSessionRefresh,
+  onInvite,
+}) => {
   const [friends, setFriends] = useState<FriendsWire | null>(null);
   const [history, setHistory] = useState<HistoryEntryWire[]>([]);
   const [code, setCode] = useState('');
@@ -16,6 +23,9 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({ api, onRequireAuth, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedFriend, setSelectedFriend] = useState<FriendWire | null>(null);
+  const [friendProfile, setFriendProfile] = useState<PublicProfileWire | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   const load = useCallback(async () => {
     if (!api) return;
@@ -168,7 +178,29 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({ api, onRequireAuth, 
         )}
         <div className="flex flex-col divide-y divide-slate-800/70">
           {friends?.friends.map((friend) => (
-            <div key={friend.friendshipId} className="flex items-center justify-between gap-2 py-1.5">
+            <div
+              key={friend.friendshipId}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setSelectedFriend(friend);
+                setFriendProfile(null);
+                if (!api) return;
+                setProfileLoading(true);
+                void api
+                  .user(friend.userId)
+                  .then((profile) => setFriendProfile(profile))
+                  .catch(() => setFriendProfile(null))
+                  .finally(() => setProfileLoading(false));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedFriend(friend);
+                }
+              }}
+              className="flex items-center justify-between gap-2 py-1.5 cursor-pointer hover:bg-slate-900/40 rounded-lg px-1 transition-colors"
+            >
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
@@ -190,7 +222,10 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({ api, onRequireAuth, 
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void act(() => api.removeFriend(friend.friendshipId), 'Удалён из друзей')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void act(() => api.removeFriend(friend.friendshipId), 'Удалён из друзей');
+                }}
                 className="px-2 py-1 rounded-lg border border-rose-500/40 text-rose-300 text-[10px] font-bold cursor-pointer"
               >
                 Удалить
@@ -233,6 +268,99 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({ api, onRequireAuth, 
           })}
         </div>
       </div>
+      {selectedFriend && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4"
+          onClick={() => setSelectedFriend(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-cyan-400/35 bg-[#081124] p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-lg font-black text-white truncate">{selectedFriend.nick}</div>
+                <div className="text-[11px] font-bold text-cyan-300/80">#{selectedFriend.tag}</div>
+                <div className="text-[11px] text-slate-400">🏆 {selectedFriend.trophies} кубков</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFriend(null)}
+                className="w-7 h-7 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 text-lg leading-none"
+                aria-label="Закрыть"
+              >
+                ×
+              </button>
+            </div>
+
+            {profileLoading && <div className="mt-3 text-xs text-slate-400">Загружаем профиль…</div>}
+
+            {friendProfile && (
+              <div className="mt-3 rounded-xl border border-slate-700/70 bg-slate-950/70 p-3">
+                <div className="grid grid-cols-4 gap-1.5 text-center">
+                  {[
+                    ['Победы', friendProfile.user.wins ?? 0, 'text-emerald-300'],
+                    ['Пораж.', friendProfile.user.losses ?? 0, 'text-rose-300'],
+                    ['Ничьи', friendProfile.user.draws ?? 0, 'text-slate-300'],
+                    [
+                      'Винрейт',
+                      (() => {
+                        const w = friendProfile.user.wins ?? 0;
+                        const l = friendProfile.user.losses ?? 0;
+                        const d = friendProfile.user.draws ?? 0;
+                        const total = w + l + d;
+                        return total ? `${Math.round((w / total) * 100)}%` : '—';
+                      })(),
+                      'text-amber-200',
+                    ],
+                  ].map(([label, value, tone]) => (
+                    <div key={String(label)} className="rounded-lg border border-slate-700/70 bg-slate-950/70 px-1 py-1.5">
+                      <div className={`text-sm font-black tabular-nums ${tone}`}>{value}</div>
+                      <div className="text-[8.5px] uppercase tracking-wide text-slate-500">{label}</div>
+                    </div>
+                  ))}
+                </div>
+                {friendProfile.mainDeck && (
+                  <div className="mt-2">
+                    <div className="text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                      Колода · {friendProfile.mainDeck.name}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {friendProfile.mainDeck.cards.map((cardId, index) => (
+                        <div key={`${cardId}-${index}`} className="aspect-square rounded bg-slate-900 border border-slate-700 flex items-center justify-center">
+                          <span className="text-[8px] font-bold text-slate-300 text-center px-0.5 leading-tight">
+                            {CARDS[cardId].name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onInvite) onInvite(selectedFriend.userId);
+                  setSelectedFriend(null);
+                }}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-400 to-violet-400 text-slate-950 text-xs font-black uppercase cursor-pointer"
+              >
+                Пригласить на дружеский бой
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedFriend(null)}
+                className="w-full py-2 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 text-xs font-bold uppercase cursor-pointer"
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

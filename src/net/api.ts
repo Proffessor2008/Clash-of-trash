@@ -8,6 +8,9 @@ export interface UserWire {
   banner: string;
   trophies: number;
   level: number;
+  wins?: number;
+  losses?: number;
+  draws?: number;
 }
 
 export interface ProfileWire {

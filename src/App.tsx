@@ -7,6 +7,7 @@ import { PlayFlow } from './components/PlayFlow';
 import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { ShopPanel } from './components/ShopPanel';
+import { ProfilePanel } from './components/ProfilePanel';
 import { PlayerTray } from './components/PlayerTray';
 import { ARENAS, getArenaForTrophies, getArenaProgress } from './game/arenas';
 import { sound } from './game/audio';
@@ -17,7 +18,8 @@ import { ArenaRenderer } from './game/renderer';
 import type { MatchEndWire, MatchState } from './game/net-protocol';
 import { CARD_ORDER } from './game/constants';
 import type { Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Team } from './game/types';
-import type { ArenaApi, SessionWire } from './net/api';
+import type { ArenaApi, DeckWire, SessionWire } from './net/api';
+import { clearStoredSession } from './net/session';
 import { ONLINE_API_BASE, onlineSocketUrl } from './net/config';
 import { hudFromState, resultFromEnd, syncEngineFromState } from './net/remoteMatch';
 import type { ArenaSocket } from './net/socket';
@@ -87,6 +89,7 @@ const MENU_TABS = [
   { id: 'decks', label: 'Колоды', icon: '🃏' },
   { id: 'friends', label: 'Друзья', icon: '👥' },
   { id: 'shop', label: 'Магазин', icon: '🎁' },
+  { id: 'profile', label: 'Профиль', icon: '👤' },
 ] as const;
 
 export function App() {
@@ -126,10 +129,13 @@ export function App() {
   });
   const [flipP2, setFlipP2] = useState<boolean>(true);
   const [showDeck, setShowDeck] = useState<boolean>(false);
-  const [menuTab, setMenuTab] = useState<'battle' | 'decks' | 'friends' | 'shop'>('battle');
+  const [menuTab, setMenuTab] = useState<'battle' | 'decks' | 'friends' | 'shop' | 'profile'>('battle');
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [playFlow, setPlayFlow] = useState<'battle' | 'login' | null>(null);
+  const [inviteTarget, setInviteTarget] = useState<number | null>(null);
+  const [deckSlots, setDeckSlots] = useState<DeckWire[]>([]);
+  const [activeSlot, setActiveSlot] = useState<number>(0);
   const [onlineSide, setOnlineSide] = useState<Team | null>(null);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
@@ -592,6 +598,8 @@ export function App() {
     engine.currentArena = getArenaForTrophies(engine.profile.trophies);
     const mainDeck = session.decks.find((deck) => deck.isMain) ?? session.decks[0];
     if (mainDeck && mainDeck.cards.length === 8) engine.setTeamDeck('blue', mainDeck.cards);
+    setDeckSlots(session.decks);
+    if (mainDeck) setActiveSlot(mainDeck.slot);
     engine.emitHud(true);
   }, []);
 
@@ -605,6 +613,34 @@ export function App() {
       // token expired — the next online action will ask to sign in again
     }
   }, [applyServerProfile]);
+
+  const selectDeckPreset = useCallback(
+    (slot: number) => {
+      const preset = deckSlots.find((entry) => entry.slot === slot);
+      if (!preset) return;
+      engineRef.current?.setTeamDeck('blue', preset.cards);
+      setActiveSlot(slot);
+      const api = accountRef.current?.api;
+      if (api) void api.setMainDeck(slot).catch(() => undefined);
+    },
+    [deckSlots]
+  );
+
+  const createDeckPreset = useCallback((slot: number) => {
+    const api = accountRef.current?.api;
+    const engine = engineRef.current;
+    if (!api || !engine) return;
+    void api
+      .saveDeck(slot, `Колода ${slot + 1}`, engine.decks.blue)
+      .then((result) => {
+        setDeckSlots((prev) =>
+          [...prev.filter((entry) => entry.slot !== slot), result.deck].sort((a, b) => a.slot - b.slot)
+        );
+        setActiveSlot(slot);
+        return api.setMainDeck(slot);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const saveCardsToServer = useCallback(() => {
     const engine = engineRef.current;
@@ -1168,7 +1204,10 @@ export function App() {
 
                   <button
                     type="button"
-                    onClick={() => setPlayFlow('battle')}
+                    onClick={() => {
+                      setInviteTarget(null);
+                      setPlayFlow('battle');
+                    }}
                     className="mt-3 w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xl tracking-wide uppercase shadow-[0_8px_30px_rgba(34,211,238,0.45)] transition-all cursor-pointer"
                   >
                     В бой
@@ -1210,10 +1249,23 @@ export function App() {
                   embedded
                   decks={hud.decks}
                   profile={hud.profile}
+                  presets={deckSlots}
+                  activeSlot={activeSlot}
+                  onSelectPreset={selectDeckPreset}
+                  onCreatePreset={createDeckPreset}
                   onSaveDeck={(team, deck) => {
                     engineRef.current?.setTeamDeck(team, deck);
                     if (team === 'blue' && accountRef.current) {
-                      void accountRef.current.api.saveDeck(0, 'Основная', deck).catch(() => undefined);
+                      void accountRef.current.api
+                        .saveDeck(activeSlot, `Колода ${activeSlot + 1}`, deck)
+                        .then((result) => {
+                          setDeckSlots((prev) =>
+                            [...prev.filter((entry) => entry.slot !== activeSlot), result.deck].sort(
+                              (a, b) => a.slot - b.slot
+                            )
+                          );
+                        })
+                        .catch(() => undefined);
                     }
                   }}
                   onUpgradeCard={(cardId) => {
@@ -1230,6 +1282,10 @@ export function App() {
                   api={accountRef.current?.api ?? null}
                   onRequireAuth={() => setPlayFlow('login')}
                   onSessionRefresh={() => void refreshSession()}
+                  onInvite={(userId) => {
+                    setInviteTarget(userId);
+                    setPlayFlow('battle');
+                  }}
                 />
               )}
 
@@ -1240,12 +1296,28 @@ export function App() {
                   onSessionRefresh={() => void refreshSession()}
                 />
               )}
+
+              {menuTab === 'profile' && (
+                <ProfilePanel
+                  api={accountRef.current?.api ?? null}
+                  account={account}
+                  profile={hud.profile}
+                  deck={hud.decks.blue}
+                  onRequireAuth={() => setPlayFlow('login')}
+                  onLogout={() => {
+                    clearStoredSession();
+                    accountRef.current = null;
+                    setAccount(null);
+                    setDeckSlots([]);
+                  }}
+                />
+              )}
             </div>
           </div>
 
           {menuTab !== 'decks' && (
             <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#060d1d]/97 backdrop-blur-md">
-              <div className="mx-auto grid max-w-[430px] grid-cols-4">
+              <div className="mx-auto grid max-w-[430px] grid-cols-5">
                 {MENU_TABS.map((tab) => {
                   const active = menuTab === tab.id;
                   return (
@@ -1553,7 +1625,11 @@ export function App() {
           apiBase={ONLINE_API_BASE}
           socketUrl={onlineSocketUrl()}
           mode={playFlow}
-          onClose={() => setPlayFlow(null)}
+          inviteTo={inviteTarget ?? undefined}
+          onClose={() => {
+            setPlayFlow(null);
+            setInviteTarget(null);
+          }}
           onBattleStart={handleOnlineBattleStart}
           onSession={applyServerProfile}
         />

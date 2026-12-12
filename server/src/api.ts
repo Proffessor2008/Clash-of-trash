@@ -32,6 +32,9 @@ export interface PublicUser {
   banner: string;
   trophies: number;
   level: number;
+  wins: number;
+  losses: number;
+  draws: number;
 }
 
 async function publicUser(repo: Repo, userId: number): Promise<PublicUser | null> {
@@ -46,6 +49,9 @@ async function publicUser(repo: Repo, userId: number): Promise<PublicUser | null
     banner: user.banner,
     trophies: profile.trophies,
     level: profile.level,
+    wins: profile.wins,
+    losses: profile.losses,
+    draws: profile.draws,
   };
 }
 
