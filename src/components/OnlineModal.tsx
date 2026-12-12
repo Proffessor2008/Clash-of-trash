@@ -20,6 +20,7 @@ interface OnlineModalProps {
   onClose: () => void;
   onBattleStart: (handoff: OnlineHandoff) => void;
   onSession?: (session: SessionWire, api: ArenaApi) => void;
+  autoQueue?: boolean;
 }
 
 type Stage = 'loading' | 'auth' | 'lobby';
@@ -36,7 +37,14 @@ const presenceDot: Record<FriendWire['presence'], string> = {
   offline: 'bg-slate-600',
 };
 
-export const OnlineModal: React.FC<OnlineModalProps> = ({ apiBase, socketUrl, onClose, onBattleStart, onSession }) => {
+export const OnlineModal: React.FC<OnlineModalProps> = ({
+  apiBase,
+  socketUrl,
+  onClose,
+  onBattleStart,
+  onSession,
+  autoQueue = false,
+}) => {
   const [stage, setStage] = useState<Stage>('loading');
   const [session, setSession] = useState<SessionWire | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -65,6 +73,7 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({ apiBase, socketUrl, on
   const [clock, setClock] = useState(Date.now());
 
   const socketRef = useRef<ArenaSocket | null>(null);
+  const autoQueuedRef = useRef(false);
   const unsubRef = useRef<(() => void) | null>(null);
   const apiRef = useRef<ArenaApi | null>(null);
   const sessionRef = useRef<SessionWire | null>(null);
@@ -303,6 +312,13 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({ apiBase, socketUrl, on
     setStage('auth');
     setFriends({ friends: [], incoming: [], outgoing: [] });
   };
+
+  useEffect(() => {
+    if (!autoQueue || stage !== 'lobby' || !connected || autoQueuedRef.current) return;
+    autoQueuedRef.current = true;
+    joinQueue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoQueue, stage, connected]);
 
   const joinQueue = () => {
     setError(null);

@@ -129,6 +129,7 @@ export function App() {
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [showOnline, setShowOnline] = useState<boolean>(false);
+  const [onlineQueue, setOnlineQueue] = useState<boolean>(false);
   const [onlineSide, setOnlineSide] = useState<Team | null>(null);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
@@ -1154,7 +1155,10 @@ export function App() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setShowOnline(true)}
+                      onClick={() => {
+                        setOnlineQueue(false);
+                        setShowOnline(true);
+                      }}
                       className="mt-3 w-full rounded-xl border border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-bold text-cyan-100 cursor-pointer"
                     >
                       Для игры нужен аккаунт — войти или зарегистрироваться
@@ -1163,7 +1167,10 @@ export function App() {
 
                   <button
                     type="button"
-                    onClick={() => setShowOnline(true)}
+                    onClick={() => {
+                      setOnlineQueue(true);
+                      setShowOnline(true);
+                    }}
                     className="mt-3 w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xl tracking-wide uppercase shadow-[0_8px_30px_rgba(34,211,238,0.45)] transition-all cursor-pointer"
                   >
                     В бой
@@ -1546,6 +1553,7 @@ export function App() {
 
       {showOnline && (
         <OnlineModal
+          autoQueue={onlineQueue}
           apiBase={ONLINE_API_BASE}
           socketUrl={onlineSocketUrl()}
           onClose={() => setShowOnline(false)}
