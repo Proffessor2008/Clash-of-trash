@@ -269,14 +269,6 @@ export const DeckModal: React.FC<DeckModalProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={close}
-          className="w-8 h-8 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold text-lg leading-none flex items-center justify-center cursor-pointer"
-          aria-label="Закрыть"
-        >
-          ×
-        </button>
       </div>
 
       {/* Team switcher */}
