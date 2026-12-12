@@ -24,7 +24,8 @@ export type CardId =
   | 'stalker'
   | 'mortar'
   | 'leviathan'
-  | 'imp';
+  | 'imp'
+  | 'crossbow';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';

@@ -2171,6 +2171,46 @@ export class ArenaRenderer {
       return;
     }
 
+    if (cardId === 'crossbow') {
+      // Siege crossbow emplacement on a hex base
+      drawPolygon(ctx, 0, 6, r + 2, 6, Math.PI / 6);
+      ctx.fillStyle = '#0b1220';
+      ctx.fill();
+      drawRoundedRect(ctx, -r * 1.15, -r * 0.35, r * 2.3, r * 1.25, 5);
+      ctx.fillStyle = flash ? '#ffffff' : '#334155';
+      ctx.fill();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      drawRoundedRect(ctx, -r * 0.2, -r * 1.25, r * 0.4, r * 1.1, 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.9, -r * 1.15);
+      ctx.quadraticCurveTo(0, -r * 2.35, r * 1.9, -r * 1.15);
+      ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.9, -r * 1.15);
+      ctx.lineTo(0, -r * 0.62 - attackAnim * 4);
+      ctx.lineTo(r * 1.9, -r * 1.15);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.7);
+      ctx.lineTo(0, -r * 2.2);
+      ctx.stroke();
+      return;
+    }
+
     if (cardId === 'reactor') {
       // Industrial Drone Factory & glowing synthesis portal
       drawPolygon(ctx, 0, 7, r + 2.5, 6, Math.PI / 6);

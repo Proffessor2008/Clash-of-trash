@@ -349,6 +349,26 @@ export const CardArt: React.FC<CardArtProps> = ({ cardId, team, className = 'w-1
         </svg>
       );
 
+    case 'crossbow':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-bg`} cx="50%" cy="42%" r="58%">
+              <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="28" r="27" fill={`url(#${uid}-bg)`} />
+          <polygon points="12,50 22,42 42,42 52,50 44,58 20,58" fill={pal.metalMid} stroke={pal.bright} strokeWidth="2.4" />
+          <rect x="28" y="25" width="8" height="21" rx="2.5" fill={pal.metalMid} stroke={pal.bright} strokeWidth="2" />
+          <path d="M8 26 Q32 8 56 26" fill="none" stroke="#fbbf24" strokeWidth="4.4" strokeLinecap="round" />
+          <line x1="8" y1="26" x2="32" y2="35" stroke="#e2e8f0" strokeWidth="1.8" />
+          <line x1="56" y1="26" x2="32" y2="35" stroke="#e2e8f0" strokeWidth="1.8" />
+          <line x1="32" y1="35" x2="32" y2="10" stroke="#fde68a" strokeWidth="3.4" strokeLinecap="round" />
+          <polygon points="32,5 35.5,13 28.5,13" fill="#fff7ed" />
+        </svg>
+      );
+
     case 'pylon':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
