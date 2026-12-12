@@ -7,6 +7,7 @@ interface PlayerTrayProps {
   team: Team;
   player: HudPlayerSnapshot;
   doubleEnergy: boolean;
+  tripleEnergy: boolean;
   compact?: boolean;
   rotated?: boolean;
   showLevels?: boolean;
@@ -35,6 +36,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
   team,
   player,
   doubleEnergy,
+  tripleEnergy,
   compact = false,
   rotated = false,
   showLevels = false,
@@ -280,7 +282,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
             compact ? 'text-[10px] min-w-[26px]' : 'text-xs min-w-[32px]'
           } text-right ${doubleEnergy ? 'text-fuchsia-300' : 'text-slate-400'}`}
         >
-          {doubleEnergy ? '×2⚡' : `${MAX_ENERGY}⚡`}
+          {tripleEnergy ? '×3⚡' : doubleEnergy ? '×2⚡' : `${MAX_ENERGY}⚡`}
         </div>
       </div>
     </div>

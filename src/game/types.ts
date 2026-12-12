@@ -499,6 +499,7 @@ export interface HudSnapshot {
   difficulty: Difficulty;
   timeLeft: number;
   doubleEnergy: boolean;
+  tripleEnergy: boolean;
   blue: HudPlayerSnapshot;
   red: HudPlayerSnapshot;
   decks: Record<Team, CardId[]>;

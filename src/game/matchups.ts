@@ -66,8 +66,8 @@ export const MATCHUPS: Record<CardId, CardMatchup> = {
   },
   sniper: {
     role: 'Анти-танк: один точный выстрел',
-    strong: ['golem', 'dreadnought', 'reactor'],
-    weak: ['stalker', 'swarm', 'imp'],
+    strong: ['golem', 'leviathan', 'reactor'],
+    weak: ['stalker', 'swarm', 'dreadnought'],
   },
   pylon: {
     role: 'Оборонительная турель по земле и воздуху',

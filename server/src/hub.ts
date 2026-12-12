@@ -8,7 +8,12 @@ import { Matchmaker } from './matchmaking';
 import type { PresenceStatus, PublicUser, RealtimeNotifier } from './api';
 import { Battle, type BattleResult } from './battle';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
-import { getProfileCardLevels, getTowerLevelForTrophies, settleRankedMatch } from '../../src/game/progression';
+import {
+  getProfileCardLevels,
+  getTowerLevelForTrophies,
+  getUniformCardLevels,
+  settleRankedMatch,
+} from '../../src/game/progression';
 import { loadProfileState, persistProfileState } from './rewards';
 import type { CardId, ProfileState } from '../../src/game/types';
 
@@ -346,6 +351,7 @@ export class Hub implements RealtimeNotifier {
     ranked: boolean,
     entries: Array<{ userId: number; side: Side }>
   ): Promise<void> {
+    const friendly = mode === 'friendly';
     const players = await Promise.all(
       entries.map(async (entry) => {
         const deck = (await this.repo.getMainDeck(entry.userId))?.cards ?? DEFAULT_BLUE_DECK;
@@ -354,8 +360,9 @@ export class Hub implements RealtimeNotifier {
           userId: entry.userId,
           team: entry.side,
           deck,
-          levels: getProfileCardLevels(profile),
-          towerLevel: getTowerLevelForTrophies(profile.trophies),
+          // Friendly battles are always equalized at card/tower level 3
+          levels: friendly ? getUniformCardLevels(3) : getProfileCardLevels(profile),
+          towerLevel: friendly ? 3 : getTowerLevelForTrophies(profile.trophies),
         };
       })
     );

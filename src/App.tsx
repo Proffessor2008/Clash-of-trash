@@ -1026,6 +1026,7 @@ export function App() {
             team="red"
             player={hud.red}
             doubleEnergy={hud.doubleEnergy}
+            tripleEnergy={hud.tripleEnergy}
             compact
             rotated={flipP2}
             keyHints={!flipP2 ? ['U', 'I', 'O', 'P'] : undefined}
@@ -1057,7 +1058,7 @@ export function App() {
                 }`}
               >
                 {formatTimer(hud.timeLeft)}
-                {hud.doubleEnergy ? ' ×2' : ''}
+                {hud.tripleEnergy ? ' ×3' : hud.doubleEnergy ? ' ×2' : ''}
               </span>
               <button
                 type="button"
@@ -1155,6 +1156,7 @@ export function App() {
             team="blue"
             player={hud.blue}
             doubleEnergy={hud.doubleEnergy}
+            tripleEnergy={hud.tripleEnergy}
             compact={isLocal2P}
             showLevels={!isLocal2P}
             keyHints={!isLocal2P || !flipP2 ? ['1', '2', '3', '4'] : undefined}

@@ -24,7 +24,9 @@ export const DEPLOY_MARGIN_RIVER = 16;
 export const POCKET_BLUE_MIN_Y = 266;
 export const POCKET_RED_MAX_Y = ARENA_H - 266; // 554
 
-export const MATCH_DURATION = 180; // 3 minutes
+export const MATCH_DURATION = 180;
+/** Extra minute if the tower count is tied at the end of regular time. */
+export const OVERTIME_DURATION = 60; // 3 minutes
 export const DOUBLE_ENERGY_TIME = 60; // final minute x2
 
 export const DECK_SIZE = 8;
@@ -331,7 +333,7 @@ export const CARDS: Record<CardId, CardDef> = {
     speed: 49,
     radius: 14,
     moveLayer: 'ground',
-    targets: 'both',
+    targets: 'ground',
     deployTime: 0.65,
     accent: '#c084fc',
     description: 'Наводится лазером со сверхдальней дистанции и пробивает цель мощным рельсовым лучом.',

@@ -15,6 +15,7 @@ import {
   DEPLOY_MARGIN_RIVER,
   DOUBLE_ENERGY_TIME,
   HASTE_ATTACK_MULT,
+  OVERTIME_DURATION,
   HASTE_SPEED_MULT,
   MATCH_DURATION,
   MAX_ENERGY,
@@ -195,6 +196,8 @@ export class GameEngine {
   public worldTime = 0;
   public timeLeft = MATCH_DURATION;
   public doubleEnergy = false;
+  public tripleEnergy = false;
+  public overtime = false;
 
   public profile: ProfileState = loadProfile();
   public currentArena: ArenaTheme = getArenaForTrophies(this.profile.trophies);
@@ -349,6 +352,8 @@ export class GameEngine {
     this.elapsed = 0;
     this.timeLeft = MATCH_DURATION;
     this.doubleEnergy = false;
+    this.tripleEnergy = false;
+    this.overtime = false;
     this.currentArena = getArenaForTrophies(this.profile.trophies);
     this.teamCardLevels = { blue: blueLevels, red: redLevels };
     this.teamTowerLevels = { blue: blueTowerLevel, red: redTowerLevel };
@@ -1284,7 +1289,7 @@ export class GameEngine {
 
     if (this.phase === 'playing') {
       this.timeLeft = Math.max(0, this.timeLeft - dt);
-      if (!this.doubleEnergy && this.timeLeft <= DOUBLE_ENERGY_TIME) {
+      if (!this.overtime && !this.doubleEnergy && this.timeLeft <= DOUBLE_ENERGY_TIME) {
         this.doubleEnergy = true;
         this.surgeFlash = 1;
         this.addShake(4.5);
@@ -1300,7 +1305,7 @@ export class GameEngine {
       }
     }
 
-    const energyRate = BASE_ENERGY_RATE * (this.doubleEnergy ? 2 : 1);
+    const energyRate = BASE_ENERGY_RATE * (this.tripleEnergy ? 3 : this.doubleEnergy ? 2 : 1);
     for (const team of ['blue', 'red'] as const) {
       const p = this.players[team];
       const rate = this.phase === 'menu' ? energyRate * 1.4 : energyRate;
@@ -1399,7 +1404,17 @@ export class GameEngine {
     }
 
     if (this.phase === 'playing' && this.timeLeft <= 0) {
-      this.finishByTimeout();
+      if (!this.overtime) {
+        const blueCrowns = this.countCrowns('blue');
+        const redCrowns = this.countCrowns('red');
+        if (blueCrowns === redCrowns) {
+          this.startOvertime();
+        } else {
+          this.finishByTimeout();
+        }
+      } else {
+        this.finishByTimeout();
+      }
     }
 
     this.hudEmitAccum += dt;
@@ -2924,6 +2939,18 @@ export class GameEngine {
         return weakest;
     }
 
+  private startOvertime(): void {
+    this.overtime = true;
+    this.timeLeft = OVERTIME_DURATION;
+    this.doubleEnergy = true;
+    this.tripleEnergy = true;
+    this.surgeFlash = 1;
+    this.addShake(5.5);
+    this.showBanner('ОВЕРТАЙМ', 'Дополнительная минута · энергия ×3', '#f0abfc', 3);
+    if (this.isAudioLive()) this.audio?.playDoubleEnergy();
+    this.emitHud(true);
+  }
+
   private finishByTimeout(): void {
         const blueCrowns = this.countCrowns('blue');
         const redCrowns = this.countCrowns('red');
@@ -2940,17 +2967,12 @@ export class GameEngine {
         else {
             const bw = this.getWeakestSurvivingTower('blue');
             const rw = this.getWeakestSurvivingTower('red');
-            const br = bw ? bw.hp / bw.maxHp : 0;
-            const rr = rw ? rw.hp / rw.maxHp : 0;
-            const bPct = Math.round(br * 100);
-            const rPct = Math.round(rr * 100);
-            if (Math.abs(br - rr) > 0.0005) {
-                winner = br > rr ? 'blue' : 'red';
-                reason = `Тай-брейк · слабейшая башня: ${bPct}% против ${rPct}%`;
-            }
-            else if (bw && rw && bw.hp !== rw.hp) {
-                winner = bw.hp > rw.hp ? 'blue' : 'red';
-                reason = `Тай-брейк · слабейшая башня: ${Math.ceil(bw.hp)} против ${Math.ceil(rw.hp)} HP`;
+            // Only surviving tower HP matters here: total damage is ignored.
+            const bHp = bw ? bw.hp : 0;
+            const rHp = rw ? rw.hp : 0;
+            if (Math.abs(bHp - rHp) > 0.5) {
+                winner = bHp > rHp ? 'blue' : 'red';
+                reason = `Тай-брейк · слабейшая башня: ${Math.ceil(bHp)} против ${Math.ceil(rHp)} HP`;
             }
         }
         const reward = this.mode === 'bot'
@@ -3095,6 +3117,7 @@ export class GameEngine {
             difficulty: this.difficulty,
             timeLeft: this.timeLeft,
             doubleEnergy: this.doubleEnergy,
+            tripleEnergy: this.tripleEnergy,
             blue: this.buildPlayerSnap('blue'),
             red: this.buildPlayerSnap('red'),
             decks: {
