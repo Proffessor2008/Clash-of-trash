@@ -181,6 +181,8 @@ export interface Unit {
   stealthed: boolean;
   /** Seconds left until a revealed assassin can hide again. */
   stealthCooldown: number;
+  /** Once the assassin strikes, it stays visible for the rest of the battle. */
+  stealthRevealed: boolean;
   /** Support characters: cooldown until the next healing pulse. */
   healCooldown: number;
 }

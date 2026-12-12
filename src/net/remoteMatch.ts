@@ -69,6 +69,7 @@ function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
       mirror ? (state.x < ARENA_W / 2 ? 'right' : 'left') : state.x < ARENA_W / 2 ? 'left' : 'right',
     stealthed: state.s === 1,
     stealthCooldown: 0,
+    stealthRevealed: false,
     healCooldown: 0,
   };
 }

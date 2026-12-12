@@ -845,6 +845,7 @@ export class GameEngine {
       preferredLane: sx < ARENA_W / 2 ? 'left' : 'right',
       stealthed: Boolean(def.stealth),
       stealthCooldown: 0,
+      stealthRevealed: false,
       healCooldown: 0.6,
     });
 
@@ -1454,10 +1455,8 @@ export class GameEngine {
     if (candidate.team === attacker.team || candidate.hp <= 0 || candidate.deployTimer > 0) {
       return false;
     }
-    if (candidate.stealthed) {
-      const reveal = CARDS[candidate.cardId].stealthReveal ?? 104;
-      if (Math.hypot(candidate.x - attacker.x, candidate.y - attacker.y) > reveal) return false;
-    }
+    // A hidden assassin cannot be picked as a target at all until it strikes
+    if (candidate.stealthed) return false;
     if (attacker.targets === 'buildings') return candidate.isBuilding;
     if (attacker.targets === 'ground') return candidate.moveLayer === 'ground';
     return true;
@@ -1676,7 +1675,7 @@ export class GameEngine {
             }
             if (u.stealthCooldown > 0) {
                 u.stealthCooldown = Math.max(0, u.stealthCooldown - dt);
-                if (u.stealthCooldown === 0 && CARDS[u.cardId].stealth)
+                if (u.stealthCooldown === 0 && CARDS[u.cardId].stealth && !u.stealthRevealed)
                     u.stealthed = true;
             }
             if (!u.isBuilding && (Math.abs(u.kbX) > 1 || Math.abs(u.kbY) > 1)) {
@@ -2128,7 +2127,8 @@ export class GameEngine {
         if (u.cardId === 'stalker') {
             // Twin shadow daggers: the strike breaks the veil
             u.stealthed = false;
-            u.stealthCooldown = 2.2;
+            u.stealthRevealed = true;
+            u.stealthCooldown = 0;
             this.applyDamage(u.team, target, u.damage);
             const cx = target.x;
             const cy = target.y - (target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4);
@@ -2422,10 +2422,7 @@ export class GameEngine {
                     (u) => u.id === id && u.team === enemy && u.hp > 0 && u.deployTimer <= 0
                 );
                 if (locked) {
-                    const reveal = CARDS[locked.cardId].stealthReveal ?? 104;
-                    const visible =
-                        !locked.stealthed ||
-                        Math.hypot(locked.x - t.x, locked.y - t.y) <= reveal + t.radius;
+                    const visible = !locked.stealthed;
                     const d = Math.hypot(locked.x - t.x, locked.y - t.y) - t.radius - locked.radius;
                     if (visible && d <= t.range) {
                         best = locked;
@@ -2438,11 +2435,7 @@ export class GameEngine {
                 for (const u of this.units) {
                     if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
                         continue;
-                    if (u.stealthed) {
-                        const reveal = CARDS[u.cardId].stealthReveal ?? 104;
-                        if (Math.hypot(u.x - t.x, u.y - t.y) > reveal + t.radius)
-                            continue;
-                    }
+                    if (u.stealthed) continue;
                     const d = Math.hypot(u.x - t.x, u.y - t.y) - t.radius - u.radius;
                     if (d <= t.range && d < bestDist) {
                         bestDist = d;
