@@ -1,7 +1,7 @@
 import React from 'react';
 import { CARDS, MAX_ENERGY } from '../game/constants';
 import type { HudPlayerSnapshot, Team } from '../game/types';
-import { CardArt } from './CardArt';
+import { UnitRig } from './UnitRig';
 
 interface PlayerTrayProps {
   team: Team;
@@ -84,10 +84,11 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
           <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400 leading-none mb-0.5">
             След.
           </span>
-          <CardArt
+          <UnitRig
             cardId={player.nextCard}
             team={team}
-            className={compact ? 'w-7 h-7 opacity-90' : 'w-9 h-9 opacity-90'}
+            mode="thumb"
+            className={`rig-thumb ${compact ? 'w-7 h-7 opacity-90' : 'w-9 h-9 opacity-90'}`}
           />
           <span className="text-[9px] font-extrabold text-slate-300 tabular-nums leading-none mt-0.5">
             {CARDS[player.nextCard].cost}
@@ -202,11 +203,12 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
 
                 {/* Procedural vector archetype icon */}
                 <div className={`relative z-0 flex items-center justify-center flex-1 ${compact ? 'mt-0.5' : 'mt-1'}`}>
-                  <CardArt
+                  <UnitRig
                     cardId={cardId}
                     team={team}
-                    className={`${
-                      compact ? 'w-8 h-8 sm:w-9 sm:h-9' : 'w-11 h-11 sm:w-12 sm:h-12'
+                    mode="thumb"
+                    className={`rig-thumb ${
+                      compact ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-14 h-14 sm:w-16 sm:h-16'
                     } drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] transition-transform duration-150 ${
                       affordable ? 'group-hover:scale-105' : 'saturate-50'
                     }`}

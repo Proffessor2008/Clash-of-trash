@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CARDS } from '../game/constants';
 import { MATCHUPS } from '../game/matchups';
-import { CardArt } from './CardArt';
+import { UnitRig } from './UnitRig';
 import { WaveFigure as Figure, WaveAttackFx as AttackFx } from './WaveRigs';
 import type { CardId } from '../game/types';
 
@@ -327,7 +327,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({ onClose }) => {
                         : 'border-slate-700/80 bg-slate-900/60 hover:border-slate-500'
                     }`}
                   >
-                    <CardArt cardId={id} team="blue" className="w-8 h-8 shrink-0" />
+                    <UnitRig cardId={id} mode="thumb" team="blue" className="rig-thumb w-8 h-8 shrink-0" />
                     <span className="min-w-0">
                       <span className="block text-[10.5px] font-black text-slate-100 truncate">{c.name}</span>
                       <span className="block text-[9px] font-bold text-amber-200/90">{c.cost}⚡</span>
@@ -340,7 +340,7 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({ onClose }) => {
 
           <div className="min-w-0 rounded-xl border border-slate-700/80 bg-slate-950/55 p-3">
             <div className="flex items-center gap-2">
-              <CardArt cardId={unit} team="blue" className="w-11 h-11" />
+              <UnitRig cardId={unit} mode="thumb" team="blue" className="rig-thumb w-11 h-11" />
               <div className="min-w-0">
                 <div className="text-[13px] font-black text-white leading-tight">{def.name}</div>
                 <div className="text-[9.5px] font-bold uppercase tracking-wider text-cyan-300/90">

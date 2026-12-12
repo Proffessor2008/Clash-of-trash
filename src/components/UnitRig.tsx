@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { CARDS } from '../game/constants';
-import type { CardId } from '../game/types';
+import type { CardId, Team } from '../game/types';
 import { WAVE_RIG_IDS, WaveAttackFx, WaveFigure } from './WaveRigs';
 
 /**
@@ -11,7 +11,7 @@ import { WAVE_RIG_IDS, WaveAttackFx, WaveFigure } from './WaveRigs';
  * us-* из index.css; SVG не перерисовывается при смене состояния.
  */
 export type RigState = 'idle' | 'move' | 'attack';
-export type RigMode = 'stage' | 'thumb';
+export type RigMode = 'stage' | 'thumb' | 'sprite';
 
 const WAVE_SET = new Set<string>(WAVE_RIG_IDS);
 
@@ -79,9 +79,11 @@ interface UnitRigProps {
   className?: string;
   /** Стабильный ключ для перезапуска attack-эффекта; по умолчанию state. */
   nonce?: number;
+  /** Сторона: тонкое кольцо и подсветка ауры в цвете команды (как на поле боя). */
+  team?: Team;
 }
 
-export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode = 'stage', className, nonce }) => {
+export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode = 'stage', className, nonce, team }) => {
   const uid = useId().replace(/:/g, '');
   const def = CARDS[cardId];
   const accent = def.accent;
@@ -101,6 +103,7 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
 
   const viewBox = mode === 'thumb' ? '24 34 112 112' : '0 0 160 160';
   const fit = (mode === 'stage' ? 1.08 : 1) * (RIG_SCALE[cardId] ?? 1);
+  const teamColor = team === 'red' ? '#fb7185' : '#38bdf8';
 
   return (
     <svg viewBox={viewBox} className={className} aria-hidden="true">
@@ -151,6 +154,12 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
 
       <g className={`us-state-${state} ${family === 'building' || family === 'spell' ? 'rig-fixed' : ''}`}>
         <g transform={`translate(80, 88) scale(${fit})`}>
+          {team && (
+            <g opacity="0.75">
+              <circle r="44" fill={teamColor} opacity="0.12" />
+              <circle r="44" fill="none" stroke={teamColor} strokeWidth="2" strokeDasharray="3 6" />
+            </g>
+          )}
           {inner}
           {state === 'attack' && (
             isWave ? (
@@ -158,7 +167,7 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
                 <WaveAttackFx cardId={cardId} nonce={nonce ?? 1} />
               </g>
             ) : (
-              <RigFx family={family} accent={accent} light={light} />
+              <RigFx cardId={cardId} family={family} accent={accent} light={light} />
             )
           )}
         </g>
@@ -167,7 +176,114 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
   );
 };
 
-const RigFx: React.FC<{ family: Family; accent: string; light: string }> = ({ family, accent, light }) => {
+const RigFx: React.FC<{ cardId: CardId; family: Family; accent: string; light: string }> = ({ cardId, family, accent, light }) => {
+  if (cardId === 'pylon') {
+    return (
+      <>
+        <path className="us-beam" d="M8,-46 L44,-52 L60,-46 L44,-40 L8,-38 Z" fill={light} opacity="0.85" />
+        <path className="us-beam" d="M8,-46 L60,-52 L70,-44" fill="none" stroke={accent} strokeWidth="3" strokeLinecap="round" />
+        <circle className="us-flash" cy="-48" r="12" fill="#ffffff" />
+        <circle className="us-shock" cy="-44" r="22" fill="none" stroke={accent} strokeWidth="2.2" />
+      </>
+    );
+  }
+  if (cardId === 'crossbow') {
+    return (
+      <>
+        <rect className="us-beam" x="18" y="-4" width="56" height="5" rx="2.5" fill={light} />
+        <polygon className="us-beam" points="78,-8 90,0 78,8" fill="#ffffff" />
+        <circle className="us-flash" cx="20" cy="6" r="9" fill={accent} />
+        <path className="us-shock" d="M-18,8 Q0,-4 18,8" fill="none" stroke={light} strokeWidth="1.6" />
+      </>
+    );
+  }
+  if (cardId === 'drill') {
+    return (
+      <>
+        <circle className="us-shock" cy="22" r="18" fill="none" stroke={light} strokeWidth="3" />
+        <circle className="us-shock" cy="22" r="30" fill="none" stroke={accent} strokeWidth="2" />
+        <circle className="us-flash" cy="22" r="12" fill={light} opacity="0.9" />
+        {[-18, -6, 6, 18].map((x) => (
+          <rect key={x} x={x} y="10" width="4" height="4" fill="#facc15" opacity="0.8" />
+        ))}
+      </>
+    );
+  }
+  if (cardId === 'reactor') {
+    return (
+      <>
+        <circle className="us-shock" r="26" fill="none" stroke={light} strokeWidth="2.6" />
+        <circle className="us-shock" r="36" fill="none" stroke={accent} strokeWidth="2" />
+        <circle className="us-flash" r="14" fill="#ffffff" opacity="0.9" />
+        <polygon className="us-float" points="-34,-20 -26,-26 -22,-18" fill={light} />
+        <polygon className="us-float" points="30,18 38,14 40,22" fill={accent} />
+      </>
+    );
+  }
+  if (cardId === 'orb') {
+    return (
+      <>
+        <polygon className="us-beam" points="-30,-70 -6,-40 -18,-34 -38,-56" fill={accent} opacity="0.85" />
+        <circle className="us-flash" cy="0" r="22" fill="#fde68a" />
+        <circle className="us-shock" cy="0" r="30" fill="none" stroke={light} strokeWidth="2.8" />
+      </>
+    );
+  }
+  if (cardId === 'frost') {
+    return (
+      <>
+        {[0, 60, 120, 180, 240, 300].map((a) => (
+          <line key={a} className="us-beam" x1="0" y1="0" x2={Math.cos((a * Math.PI) / 180) * 48} y2={Math.sin((a * Math.PI) / 180) * 48} stroke={light} strokeWidth="2.4" strokeLinecap="round" />
+        ))}
+        <circle className="us-shock" r="26" fill="none" stroke={accent} strokeWidth="2.6" />
+        <circle className="us-shock" r="40" fill="none" stroke={light} strokeWidth="1.6" />
+        <circle className="us-flash" r="12" fill="#e0f2fe" />
+      </>
+    );
+  }
+  if (cardId === 'log') {
+    return (
+      <>
+        <path className="us-beam" d="M-44,0 L-10,-2" stroke={light} strokeWidth="6" strokeLinecap="round" />
+        <path className="us-beam" d="M-40,10 L-14,8" stroke={accent} strokeWidth="4" strokeLinecap="round" />
+        <circle className="us-flash" cx="8" cy="0" r="16" fill={accent} />
+        <circle className="us-shock" cx="8" cy="0" r="22" fill="none" stroke={light} strokeWidth="2.4" />
+      </>
+    );
+  }
+  if (cardId === 'haste') {
+    return (
+      <>
+        <circle className="us-shock" r="28" fill="none" stroke={accent} strokeWidth="2.6" />
+        <circle className="us-shock" r="42" fill="none" stroke={light} strokeWidth="1.6" />
+        <polygon className="us-float" points="-6,-26 6,-26 0,-14" fill="#ffffff" />
+        <polygon className="us-float" points="-6,26 6,26 0,14" fill="#ffffff" />
+        <circle className="us-flash" r="10" fill="#f0abfc" />
+      </>
+    );
+  }
+  if (cardId === 'flak') {
+    return (
+      <>
+        <circle className="us-flash" cy="-34" r="16" fill="#fde68a" />
+        <circle className="us-shock" cy="-34" r="26" fill="none" stroke={light} strokeWidth="2.4" />
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+          <line key={a} className="us-beam" x1="0" y1="-34" x2={Math.cos((a * Math.PI) / 180) * 34} y2={-34 + Math.sin((a * Math.PI) / 180) * 34} stroke={accent} strokeWidth="2" strokeLinecap="round" />
+        ))}
+      </>
+    );
+  }
+  if (cardId === 'glitch') {
+    return (
+      <>
+        <circle className="us-shock" r="30" fill="none" stroke="#a855f7" strokeWidth="2.6" />
+        <circle className="us-shock" r="42" fill="none" stroke="#22d3ee" strokeWidth="1.8" strokeDasharray="4 6" />
+        {[-24, -12, 0, 12, 24].map((x, i) => (
+          <rect key={x} className="us-flash" x={x} y={-22 + (i % 3) * 8} width={4} height={4} fill={i % 2 ? '#22d3ee' : '#e879f9'} />
+        ))}
+      </>
+    );
+  }
   if (family === 'heal') {
     return (
       <>

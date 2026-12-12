@@ -10,7 +10,6 @@ import {
 } from '../game/progression';
 import { MATCHUPS } from '../game/matchups';
 import type { CardId, ProfileState, Team } from '../game/types';
-import { CardArt } from './CardArt';
 import { UnitRig, type RigState } from './UnitRig';
 
 interface DeckModalProps {
@@ -267,6 +266,28 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   const detailProg = detail ? profile.cards[detail] : null;
   const detailLevel = detail && isBlue && detailProg ? detailProg.level : 1;
   const detailStats = detail ? getScaledCardStats(detail, detailLevel) : null;
+  // Buildings have no movement and spells are not units: only the states that exist.
+  const rigStates: RigState[] =
+    detailCard?.role === 'troop' ? ['idle', 'move', 'attack'] : ['idle', 'attack'];
+  const activeState: RigState = rigStates.includes(rigState) ? rigState : 'idle';
+  const rigLabel = (value: RigState): string =>
+    value === 'idle'
+      ? 'Idle'
+      : detailCard?.role === 'spell'
+        ? 'Каст'
+        : value === 'move'
+          ? 'Move'
+          : 'Атака';
+  const rigHint =
+    detailCard?.role === 'spell'
+      ? activeState === 'attack'
+        ? 'Каст · срабатывание заклинания по площади'
+        : 'Idle · ожидание каста'
+      : detailCard?.role === 'building'
+        ? activeState === 'attack'
+          ? 'Атака · уникальный выстрел постройки'
+          : 'Idle · панели, индикаторы и энергия'
+        : RIG_STATE_HINT[activeState];
   const nextStats =
     detail && isBlue && canUpgradeCard(profile, detail)
       ? getScaledCardStats(detail, detailLevel + 1)
@@ -581,7 +602,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
           style={{ left: ghost.x, top: ghost.y }}
         >
           <div className="w-16 h-16 rounded-xl border-2 border-cyan-300 bg-slate-950/95 flex items-center justify-center shadow-[0_12px_40px_rgba(34,211,238,0.4)]">
-            <CardArt cardId={ghost.id} team={team} className="w-12 h-12" />
+            <UnitRig cardId={ghost.id} team={team} mode="thumb" className="rig-thumb w-12 h-12" />
           </div>
         </div>
       )}
@@ -631,7 +652,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 className="w-20 h-20 rounded-xl border border-white/15 bg-slate-950 flex items-center justify-center shrink-0"
                 style={{ backgroundImage: `radial-gradient(circle at 50% 48%, ${detailCard.accent}33, #020617 75%)` }}
               >
-                <CardArt cardId={detail} team={team} className="w-16 h-16" />
+                <UnitRig cardId={detail} team={team} mode="thumb" className="rig-thumb w-16 h-16" />
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="text-lg font-black text-white leading-tight">{detailCard.name}</h3>
@@ -662,25 +683,25 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               className="mt-3 rounded-xl border border-cyan-400/25 bg-slate-950/60 p-2"
               style={{ backgroundImage: `radial-gradient(circle at 50% 42%, ${detailCard.accent}22, #04070f 78%)` }}
             >
-              <UnitRig cardId={detail} state={rigState} mode="stage" className="mx-auto block h-40 w-40" />
-              <div className="mt-1 grid grid-cols-3 gap-1.5">
-                {(['idle', 'move', 'attack'] as RigState[]).map((value) => (
+              <UnitRig cardId={detail} state={activeState} mode="stage" team={team} className="mx-auto block h-40 w-40" />
+              <div className={`mt-1 grid gap-1.5 ${rigStates.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {rigStates.map((value) => (
                   <button
                     key={value}
                     type="button"
                     onClick={() => setRigState(value)}
                     className={`rounded-lg border px-1 py-1 text-[9.5px] font-black uppercase tracking-wide cursor-pointer transition-colors ${
-                      rigState === value
+                      activeState === value
                         ? 'border-cyan-300 bg-cyan-400/15 text-cyan-100'
                         : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {value}
+                    {rigLabel(value)}
                   </button>
                 ))}
               </div>
               <div className="mt-1 text-center text-[9.5px] font-semibold text-slate-500">
-                {RIG_STATE_HINT[rigState]}
+                {rigHint}
               </div>
             </div>
 

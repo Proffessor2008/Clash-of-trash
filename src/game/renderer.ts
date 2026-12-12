@@ -1,4 +1,5 @@
 import { QUALITY_PRESETS, type GraphicsQuality } from './quality';
+import { getRigSprite, initRigSprites, SPRITE_SCALE } from './rigSprites';
 import {
   ARENA_H,
   ARENA_W,
@@ -650,6 +651,7 @@ export class ArenaRenderer {
   ): void {
     const arena = engine.currentArena;
     const preset = QUALITY_PRESETS[this.quality];
+    initRigSprites();
     this.ensureCache(ctx, arena);
     const t = engine.worldTime;
 
@@ -2054,6 +2056,50 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
+  /** In-arena size of a rasterised rig: same silhouette as the card preview. */
+  private rigSpriteSize(u: Unit): number {
+    const wave = u.cardId === 'shards' || u.cardId === 'wasps' || u.cardId === 'raider' || u.cardId === 'duelist' || u.cardId === 'pyromancer' || u.cardId === 'colossus' ? 1.5 : 1;
+    // Spells are drawn standalone (the engine still uses the canvas art for projectiles).
+    const base = u.isBuilding ? u.radius * 4.3 : u.radius * 4.7;
+    return base * wave * (SPRITE_SCALE[u.cardId] ?? 1);
+  }
+
+  /** Draws the exact SVG rig used by the deck preview. Returns false until it is cached. */
+  private drawRigSprite(
+    ctx: CanvasRenderingContext2D,
+    u: Unit,
+    x: number,
+    y: number,
+    angle: number,
+    alpha: number,
+    scale = 1,
+    rotate = true
+  ): boolean {
+    const sprite = getRigSprite(u.cardId, u.team);
+    if (!sprite) return false;
+    const size = this.rigSpriteSize(u) * scale;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    if (u.hitFlash > 0.12) ctx.filter = `brightness(${1 + Math.min(0.55, u.hitFlash * 0.6)})`;
+    ctx.translate(x, y);
+    if (!u.isBuilding && rotate) {
+      // Card-style units stay upright and mirror left/right, exactly like the preview.
+      const facing = Math.cos(angle) < -0.01 ? -1 : 1;
+      const punch = Math.sin(Math.min(1, u.attackAnim) * Math.PI);
+      const heavy = u.cardId === 'golem' || u.cardId === 'colossus' || u.cardId === 'dreadnought';
+      if (punch > 0) {
+        // Wind-up + release: a short step into the shot and a squash of the whole silhouette.
+        ctx.translate(facing * punch * (heavy ? 3.4 : 5.2), -punch * 1.2);
+        ctx.rotate(facing * punch * (u.cardId === 'valkyrie' ? 0.16 : 0.07));
+        ctx.scale(1 + punch * 0.06, 1 - punch * 0.035);
+      }
+      ctx.scale(facing, 1);
+    }
+    ctx.drawImage(sprite, -size / 2, -size * 0.55, size, size);
+    ctx.restore();
+    return true;
+  }
+
   private drawUnit(ctx: CanvasRenderingContext2D, u: Unit, t: number): void {
     // Drilling from the citadel to the chosen point before the rig surfaces
     if (u.cardId === 'drill' && u.deployTimer > 0) {
@@ -2169,13 +2215,17 @@ export class ArenaRenderer {
       ctx.translate(u.x, drawY);
       const s = 0.45 + spawnK * 0.55;
       ctx.scale(s, s);
-      this.drawArchetypeGeometry(ctx, u.cardId, u.team, 0, 0, u.angle, u.radius, u.attackAnim, u.hitFlash, t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
+      if (!this.drawRigSprite(ctx, u, 0, 0, 0, 1, 1 / s, false)) {
+        this.drawArchetypeGeometry(ctx, u.cardId, u.team, 0, 0, u.angle, u.radius, u.attackAnim, u.hitFlash, t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
+      }
     } else {
       const veil = u.stealthed;
       if (veil) {
         ctx.save();
         ctx.globalAlpha = 0.26 + Math.sin(t * 3.4 + u.id) * 0.07;
-        this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
+        if (!this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
+          this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
+        }
         ctx.restore();
 
         ctx.save();
@@ -2186,7 +2236,7 @@ export class ArenaRenderer {
         ctx.ellipse(u.x, drawY + 2, u.radius + 5, (u.radius + 5) * 0.6, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-      } else {
+      } else if (!this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
         this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
       }
 
@@ -4767,22 +4817,91 @@ export class ArenaRenderer {
       ctx.fillStyle = '#e0f2fe';
       ctx.fill();
     } else if (p.kind === 'arrow') {
+      // Fletched energy arrow: shaft, vanes, glowing head and a short speed streak.
+      const wobble = Math.sin(t * 26 + p.id) * 0.9;
+      ctx.rotate(wobble * 0.02);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-26, 0);
+      ctx.lineTo(-14, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-13, -1.5, 22, 3);
       ctx.fillStyle = pal.bright;
-      ctx.fillRect(-12, -1.8, 20, 3.6);
+      ctx.fillRect(-13, -0.7, 20, 1.4);
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(9, -4.2);
+      ctx.lineTo(3, -1.6);
+      ctx.lineTo(3, 1.6);
+      ctx.lineTo(9, 4.2);
+      ctx.closePath();
+      ctx.fill();
+      const headGlow = ctx.createRadialGradient(13, 0, 0.5, 13, 0, 9);
+      headGlow.addColorStop(0, '#ffffff');
+      headGlow.addColorStop(0.5, pal.bright);
+      headGlow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = headGlow;
+      ctx.beginPath();
+      ctx.arc(13, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(12, 0);
-      ctx.lineTo(4, -3.5);
-      ctx.lineTo(4, 3.5);
+      ctx.moveTo(15, 0);
+      ctx.lineTo(9, -2.6);
+      ctx.lineTo(9, 2.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = pal.bright;
+      ctx.beginPath();
+      ctx.moveTo(-14, 0);
+      ctx.lineTo(-20, -3.4);
+      ctx.lineTo(-17, 0);
+      ctx.lineTo(-20, 3.4);
       ctx.closePath();
       ctx.fill();
     } else if (p.kind === 'air') {
+      // Interceptor missile: twin exhaust plumes, fins and a hot seeker tip.
+      const flame = ctx.createLinearGradient(-26, 0, -6, 0);
+      flame.addColorStop(0, 'rgba(255,255,255,0)');
+      flame.addColorStop(0.45, pal.glow);
+      flame.addColorStop(1, '#ffffff');
+      ctx.fillStyle = flame;
+      ctx.beginPath();
+      ctx.moveTo(-6, -3.4);
+      ctx.lineTo(-26 - Math.sin(t * 30 + p.id) * 2, 0);
+      ctx.lineTo(-6, 3.4);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = pal.bright;
-      ctx.fillRect(-9, -4.2, 15, 2.4);
-      ctx.fillRect(-9, 1.8, 15, 2.4);
+      ctx.fillRect(-8, -2.4, 16, 4.8);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-2, -3.8, 9, 1.7);
-      ctx.fillRect(-2, 2.1, 9, 1.7);
+      ctx.fillRect(-6, -0.9, 12, 1.8);
+      ctx.fillStyle = pal.core;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(2, -3.2);
+      ctx.lineTo(2, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = pal.bright;
+      ctx.beginPath();
+      ctx.moveTo(-8, -2);
+      ctx.lineTo(-14, -6);
+      ctx.lineTo(-9, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-8, 2);
+      ctx.lineTo(-14, 6);
+      ctx.lineTo(-9, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(8, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       const sz = p.kind === 'citadel' ? 8.8 : 6.2;
       const tg = ctx.createRadialGradient(0, 0, 1, 0, 0, sz * 2.1);

@@ -435,6 +435,11 @@ body,
 }
 
 /* Buildings and spells do not lean forward like marching troops. */
+.rig-fixed .us-bob {
+  animation: none;
+  transform: none;
+}
+
 .us-state-move .rig-fixed .us-rig {
   transform: none;
 }
