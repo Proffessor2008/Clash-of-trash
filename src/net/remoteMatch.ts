@@ -215,17 +215,21 @@ export function hudFromState(
 }
 
 export function resultFromEnd(end: MatchEndWire, side: Team): MatchResult {
+  // The HUD always treats the local player as blue, so translate the server's
+  // absolute teams into the local perspective (red players were seeing wins as losses).
+  const won = end.winner === side;
+  const localBlue = side === 'blue';
   return {
-    winner: end.winner,
+    winner: end.winner === 'draw' ? 'draw' : won ? 'blue' : 'red',
     reason: end.byForfeit
-      ? end.winner === side
+      ? won
         ? 'Соперник покинул бой'
         : 'Вы покинули бой'
       : 'Цитадель уничтожена',
-    blueCrowns: end.blueCrowns,
-    redCrowns: end.redCrowns,
-    blueStats: end.blueStats ?? EMPTY_STATS,
-    redStats: end.redStats ?? EMPTY_STATS,
+    blueCrowns: localBlue ? end.blueCrowns : end.redCrowns,
+    redCrowns: localBlue ? end.redCrowns : end.blueCrowns,
+    blueStats: (localBlue ? end.blueStats : end.redStats) ?? EMPTY_STATS,
+    redStats: (localBlue ? end.redStats : end.blueStats) ?? EMPTY_STATS,
     durationPlayed: end.duration,
     reward: null,
   };
