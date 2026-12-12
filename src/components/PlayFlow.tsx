@@ -51,10 +51,12 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const socketRef = useRef<ArenaSocket | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
   const handoffRef = useRef(false);
+  const deadlineRef = useRef<number | null>(null);
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
       if (msg.t === 'queue.status') {
+        deadlineRef.current = msg.searching ? Date.now() + msg.secondsLeft * 1000 : null;
         setQueue({ searching: msg.searching, secondsLeft: msg.secondsLeft });
         return;
       }
@@ -149,6 +151,18 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The countdown runs locally and is only corrected by server ticks, so a missed
+  // packet can never freeze the searching screen.
+  useEffect(() => {
+    if (stage !== 'searching' || inviteTo || acceptInviteId) return;
+    const timer = window.setInterval(() => {
+      if (deadlineRef.current === null) return;
+      const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+      setQueue((prev) => (prev.secondsLeft === left ? prev : { searching: true, secondsLeft: left }));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [stage, inviteTo, acceptInviteId]);
 
   useEffect(() => {
     return () => {
