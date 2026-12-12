@@ -494,6 +494,13 @@ export class GameEngine {
   }
 
   /** Removes every transient effect, projectile and text from the battlefield. */
+  /** Instant local feedback for a card played online (no gameplay effect). */
+  public showLocalDeploy(team: Team, x: number, y: number): void {
+    const pal = TEAM_PALETTE[team];
+    this.spawnRing(x, y, 6, 30, pal.bright, 0.26, true);
+    this.spawnBurst(x, y, 6, [pal.core, pal.bright], 20, 70, 2, 4, 0.16, 0.3, 'spark', true);
+  }
+
   public clearBattlefield(): void {
     this.units = [];
     this.projectiles = [];

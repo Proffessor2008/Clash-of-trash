@@ -24,7 +24,7 @@ import type { Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Tea
 import type { ArenaApi, DeckWire, SessionWire } from './net/api';
 import { clearStoredSession } from './net/session';
 import { ONLINE_API_BASE, onlineSocketUrl } from './net/config';
-import { hudFromState, resultFromEnd, syncEngineFromState } from './net/remoteMatch';
+import { extrapolateOnline, hudFromState, resultFromEnd, syncEngineFromState } from './net/remoteMatch';
 
 interface DragSession {
   pointerId: number;
@@ -242,6 +242,7 @@ export function App() {
       if (!document.hidden) {
         if (engine.mode === 'online') {
           engine.worldTime += dt;
+          extrapolateOnline(engine, dt);
         } else {
           engine.step(dt);
         }
@@ -746,6 +747,8 @@ export function App() {
       // drop back to the authoritative (unmirrored) server coordinates.
       const serverX = online.side === 'red' ? ARENA_W - x : x;
       const serverY = online.side === 'red' ? ARENA_H - y : y;
+      // Immediate local flash so the drop feels responsive before the server snapshot
+      engine.showLocalDeploy(team, x, y);
       online.socket.send({ t: 'match.input', action: 'play', slot, x: serverX, y: serverY });
       engine.players.blue.selectedSlot = null;
       return;

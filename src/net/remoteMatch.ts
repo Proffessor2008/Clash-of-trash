@@ -158,7 +158,24 @@ export function syncEngineFromState(engine: GameEngine, state: MatchState, local
   // For the red player the whole world is mirrored so the local side is always
   // rendered as blue at the bottom of the screen.
   const mirror = localSide === 'red';
-  engine.units = state.units.map((unit) => toUnit(unit, mirror));
+  const previous = new Map(engine.units.map((unit) => [unit.id, unit]));
+  const snapshotDt = 1 / 30;
+  engine.units = state.units.map((unit) => {
+    const next = toUnit(unit, mirror);
+    const prev = previous.get(unit.id);
+    if (prev && !next.isBuilding) {
+      // Estimate velocity from the last two snapshots so the renderer can
+      // extrapolate smoothly between them (visual only).
+      const maxSpeed = Math.max(30, (CARDS[unit.c].speed ?? 50) * 1.8);
+      const vx = (next.x - prev.x) / snapshotDt;
+      const vy = (next.y - prev.y) / snapshotDt;
+      const speed = Math.hypot(vx, vy);
+      const k = speed > maxSpeed ? maxSpeed / speed : 1;
+      next.vx = vx * k;
+      next.vy = vy * k;
+    }
+    return next;
+  });
   engine.towers = state.towers.map((tower) => toTower(tower, mirror));
   engine.projectiles = state.projectiles.map((projectile) => toProjectile(projectile, mirror));
   engine.phase = state.phase as ScreenPhase;
@@ -222,6 +239,19 @@ export function hudFromState(
     },
     red: playerSnapshot(foe, state.towers, side === 'blue' ? 'red' : 'blue', previous?.red ?? null, base.profile),
   };
+}
+
+/**
+ * Visual-only extrapolation between authoritative snapshots. Gameplay stays on
+ * the server; this just keeps units moving smoothly at 60 fps.
+ */
+export function extrapolateOnline(engine: GameEngine, dt: number): void {
+  for (const unit of engine.units) {
+    if (unit.isBuilding || unit.deployTimer > 0) continue;
+    if (unit.vx === 0 && unit.vy === 0) continue;
+    unit.x = Math.max(8, Math.min(ARENA_W - 8, unit.x + unit.vx * dt));
+    unit.y = Math.max(8, Math.min(ARENA_H - 8, unit.y + unit.vy * dt));
+  }
 }
 
 export function resultFromEnd(end: MatchEndWire, side: Team): MatchResult {
