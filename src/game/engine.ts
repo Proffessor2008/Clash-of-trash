@@ -165,6 +165,7 @@ function createTowers(levels: Record<Team, number>): Tower[] {
         slowTimer: 0,
         freezeTimer: 0,
         spinPhase: Math.random() * Math.PI * 2,
+        lockedTargetKey: null,
       });
     }
   }
@@ -1424,12 +1425,14 @@ export class GameEngine {
     const locked = this.resolveTargetByKey(u.lockedTargetKey, enemy, u);
     if (locked) {
       const edgeDist = Math.hypot(locked.x - u.x, locked.y - u.y) - u.radius - locked.radius;
-      if (edgeDist <= u.range + 16) {
+      // Troops stay on their target while it is inside sight range (even out of attack
+      // range, so they keep walking to it). Buildings cannot chase, so they drop it
+      // as soon as it leaves their firing range.
+      const keepDistance = u.isBuilding ? u.range + 16 : u.sightRange;
+      if (edgeDist <= keepDistance) {
         return locked;
       }
-      if (u.isBuilding) {
-        u.lockedTargetKey = null;
-      }
+      u.lockedTargetKey = null;
     }
 
     let bestInSight: TargetRef | null = null;
@@ -2262,21 +2265,44 @@ export class GameEngine {
                 continue;
             t.attackCooldown = Math.max(0, t.attackCooldown - dt * rate);
             const enemy = getEnemyTeam(t.team);
-            let best = null;
+            let best: Unit | null = null;
             let bestDist = Infinity;
-            for (const u of this.units) {
-                if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
-                    continue;
-                if (u.stealthed) {
-                    const reveal = CARDS[u.cardId].stealthReveal ?? 104;
-                    if (Math.hypot(u.x - t.x, u.y - t.y) > reveal + t.radius)
+            // A tower keeps firing at its chosen target until that target dies or
+            // leaves the firing range; only then does it look for a new one.
+            if (t.lockedTargetKey) {
+                const id = Number(t.lockedTargetKey.slice(2));
+                const locked = this.units.find(
+                    (u) => u.id === id && u.team === enemy && u.hp > 0 && u.deployTimer <= 0
+                );
+                if (locked) {
+                    const reveal = CARDS[locked.cardId].stealthReveal ?? 104;
+                    const visible =
+                        !locked.stealthed ||
+                        Math.hypot(locked.x - t.x, locked.y - t.y) <= reveal + t.radius;
+                    const d = Math.hypot(locked.x - t.x, locked.y - t.y) - t.radius - locked.radius;
+                    if (visible && d <= t.range) {
+                        best = locked;
+                        bestDist = d;
+                    }
+                }
+                if (!best) t.lockedTargetKey = null;
+            }
+            if (!best) {
+                for (const u of this.units) {
+                    if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
                         continue;
+                    if (u.stealthed) {
+                        const reveal = CARDS[u.cardId].stealthReveal ?? 104;
+                        if (Math.hypot(u.x - t.x, u.y - t.y) > reveal + t.radius)
+                            continue;
+                    }
+                    const d = Math.hypot(u.x - t.x, u.y - t.y) - t.radius - u.radius;
+                    if (d <= t.range && d < bestDist) {
+                        bestDist = d;
+                        best = u;
+                    }
                 }
-                const d = Math.hypot(u.x - t.x, u.y - t.y) - t.radius - u.radius;
-                if (d <= t.range && d < bestDist) {
-                    bestDist = d;
-                    best = u;
-                }
+                if (best) t.lockedTargetKey = `u:${best.id}`;
             }
             if (best) {
                 t.aimAngle = Math.atan2(best.y - t.y, best.x - t.x);

@@ -100,6 +100,7 @@ function toTower(state: MatchState['towers'][number]): Tower {
     slowTimer: 0,
     freezeTimer: 0,
     spinPhase: 0,
+    lockedTargetKey: null,
   };
 }
 

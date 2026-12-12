@@ -124,6 +124,8 @@ export interface Tower {
   slowTimer: number;
   freezeTimer: number;
   spinPhase: number;
+  /** Tower keeps shooting this unit until it dies or leaves firing range. */
+  lockedTargetKey: string | null;
 }
 
 export interface Unit {
