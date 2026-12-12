@@ -38,7 +38,8 @@ export function runMatch(
   blueDeck: CardId[],
   redDeck: CardId[],
   difficulty: Difficulty = 'tactician',
-  maxSeconds = 240
+  maxSeconds = 240,
+  redDifficulty: Difficulty = difficulty
 ): MatchOutcome {
   const engine = new GameEngine(() => {}, undefined, { audio: null });
   engine.decks.blue = [...blueDeck];
@@ -60,7 +61,7 @@ export function runMatch(
       engine.players[enemy].energy,
       engine.units,
       engine.towers,
-      difficulty,
+      team === 'blue' ? difficulty : redDifficulty,
       engine.doubleEnergy,
       (t, c, x, y) => engine.isValidDrop(t, c, x, y)
     );
@@ -107,7 +108,39 @@ export function runMatch(
   };
 }
 
+function aiDuel(): void {
+  const runs = Number(process.argv[3] ?? 40);
+  const deck = DECK_PRESETS.find((preset) => preset.id === 'frost-rail')!.cards;
+  let tacticianWins = 0;
+  let normalWins = 0;
+  let draws = 0;
+  let totalSeconds = 0;
+  for (let i = 0; i < runs; i++) {
+    const blueIsTactician = i % 2 === 0;
+    const result = runMatch(
+      deck,
+      deck,
+      blueIsTactician ? 'tactician' : 'normal',
+      240,
+      blueIsTactician ? 'normal' : 'tactician'
+    );
+    totalSeconds += result.seconds;
+    if (result.winner === 'draw' || result.winner === 'timeout') draws++;
+    else if (result.winner === 'blue') blueIsTactician ? tacticianWins++ : normalWins++;
+    else blueIsTactician ? normalWins++ : tacticianWins++;
+  }
+  const decided = tacticianWins + normalWins;
+  console.log('tactician vs normal (same deck, sides swapped):');
+  console.log('tactician', tacticianWins, '| normal', normalWins, '| draws', draws);
+  console.log('tactician winrate:', decided ? ((tacticianWins / decided) * 100).toFixed(1) + '%' : 'n/a');
+  console.log('avg match length:', Math.round(totalSeconds / runs) + 's');
+}
+
 function main(): void {
+  if (process.argv[2] === 'ai') {
+    aiDuel();
+    return;
+  }
   const runs = Number(process.argv[2] ?? 6);
   const decks = DECK_PRESETS.map((p) => ({ name: p.name, cards: p.cards }));
   const seen = new Set<CardId>();

@@ -275,8 +275,10 @@ function findBestFrostTarget(
     const closeEnemies = lane.enemies.filter(
       (e) => e.freezeTimer <= 0.25 && Math.hypot(e.x - lane.myTower!.x, e.y - lane.myTower!.y) <= 135
     );
+    const towerCritical = lane.myTower.hp < lane.myTower.maxHp * 0.42;
     if (
       closeEnemies.length >= 3 ||
+      (towerCritical && closeEnemies.length >= 2) ||
       (lane.hasDreadnought && Math.hypot(lane.hasDreadnought.x - lane.myTower.x, lane.hasDreadnought.y - lane.myTower.y) <= 95) ||
       lane.threatScore >= 8.2
     ) {
@@ -299,9 +301,27 @@ export function decideAiMove(
 ): AiDecision | null {
   const dir = team === 'red' ? 1 : -1;
 
+  const enemyTeam = getEnemyTeam(team);
+
   // 1. High-value Energy Orb
   const orbSlot = findCardSlot(player, 'orb');
   if (orbSlot !== -1) {
+    // Never let a dying tower fall while the meteor sits in hand
+    const endangered = towers.find((t) => t.team === team && !t.destroyed && t.hp < t.maxHp * 0.45);
+    if (endangered) {
+      const cluster = units.filter(
+        (u) => u.team === enemyTeam && u.hp > 0 && Math.hypot(u.x - endangered.x, u.y - endangered.y) <= 120
+      );
+      if (cluster.length >= 2) {
+        const cx = cluster.reduce((sum, u) => sum + u.x + u.vx * 0.35, 0) / cluster.length;
+        const cy = cluster.reduce((sum, u) => sum + u.y + u.vy * 0.35, 0) / cluster.length;
+        return {
+          slot: orbSlot,
+          x: Math.max(46, Math.min(ARENA_W - 46, cx)),
+          y: Math.max(46, Math.min(774, cy)),
+        };
+      }
+    }
     const orbPick = findBestOrbTarget(team, units, towers, difficulty);
     // Hold the meteor for real value instead of dumping it at the first opportunity
     if (orbPick && (orbPick.value >= 9 || (orbPick.value >= 6 && player.energy >= 7))) {
@@ -689,6 +709,21 @@ export function decideAiMove(
       return true;
     })
     .sort((a, b) => b.def.cost - a.def.cost);
+
+  // Never sit on a full energy bar when the hand is all specialists
+  if (candidates.length === 0 && player.energy >= 9.2) {
+    const impSlot = findCardSlot(player, 'imp');
+    const cycleY = team === 'red' ? 150 : 670;
+    if (impSlot !== -1 && isValidDrop(team, 'imp', ARENA_W / 2, cycleY)) {
+      return { slot: impSlot, x: ARENA_W / 2, y: cycleY };
+    }
+    const medicSlot = findCardSlot(player, 'medic');
+    const ally = units.find((u) => u.team === team && !u.isBuilding && u.hp > 0);
+    if (medicSlot !== -1 && ally) {
+      const my = clampDefenseY(team, ally.y - dir * 44);
+      if (isValidDrop(team, 'medic', ally.x, my)) return { slot: medicSlot, x: ally.x, y: my };
+    }
+  }
 
   if (!defending && player.energy < 3.5) return null;
 

@@ -26,6 +26,8 @@ npm run server:start         # http://127.0.0.1:8787
 `DATABASE_URL` (PostgreSQL/Supabase) — сервер сам создаст схему и переключится на неё.
 Шаблон переменных: [.env.example](.env.example).
 
+Аудит баланса и ИИ: [docs/AUDIT.md](docs/AUDIT.md).
+
 Деплой: [docs/DEPLOY.md](docs/DEPLOY.md) (VPS, Pages, Layero, Render), для Render —
 готовый [render.yaml](render.yaml) и [docs/RENDER.md](docs/RENDER.md).
 
