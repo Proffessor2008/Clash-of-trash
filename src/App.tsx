@@ -187,12 +187,8 @@ export function App() {
     let x = ((clientX - rect.left) / rect.width) * ARENA_W;
     let y = ((clientY - rect.top) / rect.height) * ARENA_H;
     const inArena = x >= 0 && x <= ARENA_W && y >= 0 && y <= ARENA_H;
-    // The local view mirrors the world for the red side, so screen coordinates are
-    // already rotated: undo that before sending the drop to the authoritative server.
-    if (onlineRef.current?.side === 'red') {
-      x = ARENA_W - x;
-      y = ARENA_H - y;
-    }
+    // Local screen coordinates: for the red side the mirrored engine uses the
+    // same coordinate space, so previews and hit-testing line up with the cursor.
     return { x, y, inArena };
   }, []);
 
@@ -689,7 +685,11 @@ export function App() {
     if (online) {
       // Only the local player may act, and only through the server
       if (team !== 'blue') return;
-      online.socket.send({ t: 'match.input', action: 'play', slot, x, y });
+      // The mirrored local view has the red player at the bottom, so convert the
+      // drop back to the authoritative (unmirrored) server coordinates.
+      const serverX = online.side === 'red' ? ARENA_W - x : x;
+      const serverY = online.side === 'red' ? ARENA_H - y : y;
+      online.socket.send({ t: 'match.input', action: 'play', slot, x: serverX, y: serverY });
       engine.players.blue.selectedSlot = null;
       return;
     }
