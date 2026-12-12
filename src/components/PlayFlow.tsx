@@ -56,6 +56,26 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         setQueue({ searching: msg.searching, secondsLeft: msg.secondsLeft });
         return;
       }
+      if (msg.t === 'match.resume') {
+        const socket = socketRef.current;
+        const active = sessionRef.current;
+        if (!socket || !active) return;
+        handoffRef.current = true;
+        onBattleStart({
+          info: {
+            t: 'match.start',
+            matchId: msg.matchId,
+            mode: msg.mode,
+            ranked: msg.ranked,
+            side: msg.side,
+            opponent: msg.opponent,
+          },
+          socket,
+          api,
+          session: active,
+        });
+        return;
+      }
       if (msg.t === 'match.start') {
         const active = sessionRef.current;
         const socket = socketRef.current;
@@ -84,6 +104,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       unsubRef.current = socket.onMessage(handleMessage);
       try {
         await socket.connect(next.token);
+        if (handoffRef.current) return;
         socket.send(inviteTo ? { t: 'battle.invite', toUserId: inviteTo } : { t: 'queue.join' });
       } catch {
         setError('Не удалось подключиться к серверу матчей');

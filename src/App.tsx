@@ -187,11 +187,8 @@ export function App() {
     let x = ((clientX - rect.left) / rect.width) * ARENA_W;
     let y = ((clientY - rect.top) / rect.height) * ARENA_H;
     const inArena = x >= 0 && x <= ARENA_W && y >= 0 && y <= ARENA_H;
-    // The canvas is rotated 180° for the red side, so undo it before sending to the server
-    if (onlineRef.current?.side === 'red') {
-      x = ARENA_W - x;
-      y = ARENA_H - y;
-    }
+    // The online mirror already rotates the world for the red side, so screen
+    // coordinates are the local player's coordinates and go to the server as-is.
     return { x, y, inArena };
   }, []);
 
