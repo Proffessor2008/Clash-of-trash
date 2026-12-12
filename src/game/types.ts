@@ -172,6 +172,8 @@ export interface Unit {
   aimY: number;
   hasAimLock: boolean;
   lockedTargetKey: string | null;
+  /** Set once the unit has actually attacked the locked target. */
+  lockedEngagedKey: string | null;
   preferredLane: 'left' | 'right';
   /** Hidden from enemies until they get too close or the character strikes. */
   stealthed: boolean;

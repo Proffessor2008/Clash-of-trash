@@ -818,6 +818,7 @@ export class GameEngine {
       aimY: sy,
       hasAimLock: false,
       lockedTargetKey: null,
+      lockedEngagedKey: null,
       preferredLane: sx < ARENA_W / 2 ? 'left' : 'right',
       stealthed: Boolean(def.stealth),
       stealthCooldown: 0,
@@ -1430,9 +1431,27 @@ export class GameEngine {
       // as soon as it leaves their firing range.
       const keepDistance = u.isBuilding ? u.range + 16 : u.sightRange;
       if (edgeDist <= keepDistance) {
+        if (u.isBuilding || u.lockedEngagedKey === locked.key) return locked;
+        // The unit has not landed a hit yet: a genuinely closer enemy in sight wins the lock
+        let closer: TargetRef | null = null;
+        let closerDist = edgeDist - 6;
+        const minRange = CARDS[u.cardId].minRange ?? 0;
+        for (const c of this.units) {
+          if (!this.canUnitTarget(u, c)) continue;
+          const dist = Math.hypot(c.x - u.x, c.y - u.y) - u.radius - c.radius;
+          if (dist >= closerDist || dist > u.sightRange || dist < minRange) continue;
+          closerDist = dist;
+          closer = { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius };
+        }
+        if (closer) {
+          u.lockedTargetKey = closer.key;
+          u.lockedEngagedKey = null;
+          return closer;
+        }
         return locked;
       }
       u.lockedTargetKey = null;
+      u.lockedEngagedKey = null;
     }
 
     let bestInSight: TargetRef | null = null;
@@ -1471,6 +1490,7 @@ export class GameEngine {
 
     if (bestInSight) {
       u.lockedTargetKey = bestInSight.key;
+      u.lockedEngagedKey = null;
       return bestInSight;
     }
 
@@ -1503,6 +1523,7 @@ export class GameEngine {
       radius: bestTower.radius,
     };
     u.lockedTargetKey = ref.key;
+    u.lockedEngagedKey = null;
     return ref;
   }
 
@@ -1826,6 +1847,8 @@ export class GameEngine {
     }
 
   private performUnitAttack(u: Unit, target: TargetRef): void {
+        u.lockedEngagedKey = target.key;
+        if (u.lockedTargetKey !== target.key) u.lockedTargetKey = target.key;
         const pal = TEAM_PALETTE[u.team];
         if (u.cardId === 'imp') {
             // Contact detonation: the bomber removes itself, cleanupDead fires the blast

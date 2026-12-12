@@ -64,6 +64,7 @@ function toUnit(state: MatchState['units'][number]): Unit {
     aimY: state.y,
     hasAimLock: false,
     lockedTargetKey: null,
+    lockedEngagedKey: null,
     preferredLane: state.x < ARENA_W / 2 ? 'left' : 'right',
     stealthed: state.s === 1,
     stealthCooldown: 0,
