@@ -754,8 +754,7 @@ export function App() {
     setOnlineEnd(null);
     engine.mode = 'online';
     engine.phase = 'playing';
-    engine.units = [];
-    engine.projectiles = [];
+    engine.clearBattlefield();
     engine.players.blue.selectedSlot = null;
     engine.players.red.selectedSlot = null;
 

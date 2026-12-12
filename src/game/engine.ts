@@ -485,7 +485,27 @@ export class GameEngine {
     this.emitHud(true);
   }
 
+  /** Removes every transient effect, projectile and text from the battlefield. */
+  public clearBattlefield(): void {
+    this.units = [];
+    this.projectiles = [];
+    this.hasteZones = [];
+    this.particles = [];
+    this.beams = [];
+    this.muzzleFlashes = [];
+    this.slashes = [];
+    this.decals = [];
+    this.texts = [];
+    this.banner = null;
+    this.shakeMag = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+    this.surgeFlash = 0;
+    this.hitstopTimer = 0;
+  }
+
   public returnToMenu(): void {
+    this.clearBattlefield();
     this.seedAttractBattle();
   }
 
