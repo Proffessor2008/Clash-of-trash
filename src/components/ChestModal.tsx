@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CARDS } from '../game/constants';
 import { CHEST_TIERS } from '../game/chests';
 import type { ChestOpenWire, CardRewardWire } from '../net/api';
@@ -12,18 +13,20 @@ type Step =
 interface ChestModalProps {
   data: ChestOpenWire | null;
   onClose: () => void;
+  /** Slot chests open immediately: skip the intro and reveal the whole bundle. */
+  autoOpen?: boolean;
 }
 
 const RARITY_ORDER: Record<string, number> = { core: 0, rare: 1, epic: 2 };
 
-export function ChestModal({ data, onClose }: ChestModalProps) {
-  const [stage, setStage] = useState<'intro' | 'opening' | 'reveal' | 'done'>('intro');
+export function ChestModal({ data, onClose, autoOpen = false }: ChestModalProps) {
+  const [stage, setStage] = useState<'intro' | 'opening' | 'reveal' | 'done'>(autoOpen ? 'opening' : 'intro');
   const [revealed, setRevealed] = useState(0);
 
-  useEffect(() => {
-    setStage('intro');
+  useLayoutEffect(() => {
+    setStage(autoOpen ? 'opening' : 'intro');
     setRevealed(0);
-  }, [data]);
+  }, [data, autoOpen]);
 
   const steps = useMemo<Step[]>(() => {
     if (!data) return [];
@@ -40,10 +43,10 @@ export function ChestModal({ data, onClose }: ChestModalProps) {
     if (stage !== 'opening') return;
     const timer = window.setTimeout(() => {
       setStage('reveal');
-      setRevealed((current) => Math.max(1, current));
+      setRevealed((current) => Math.max(autoOpen ? steps.length : 1, current, 1));
     }, 850);
     return () => window.clearTimeout(timer);
-  }, [stage]);
+  }, [stage, autoOpen, steps.length]);
 
   if (!data) return null;
 
@@ -64,8 +67,13 @@ export function ChestModal({ data, onClose }: ChestModalProps) {
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/88 p-3 backdrop-blur-md sm:p-5">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/88 p-3 backdrop-blur-md sm:items-center sm:p-5"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Открытие сундука"
+    >
       <div
         className="relative my-auto w-full max-w-[420px] overflow-hidden rounded-3xl border bg-[#061021]/97 shadow-[0_28px_100px_rgba(0,0,0,0.9)]"
         style={{ borderColor: `${def.accent}66` }}
@@ -114,56 +122,110 @@ export function ChestModal({ data, onClose }: ChestModalProps) {
 
           {stage !== 'intro' && stage !== 'opening' && (
             <div className="mt-1">
-              {current?.kind === 'coins' && (
-                <div className="chest-pop mx-auto flex max-w-[250px] items-center justify-center gap-3 rounded-2xl border border-amber-300/45 bg-amber-400/12 px-4 py-3">
-                  <span className="text-3xl">🪙</span>
-                  <div className="text-left">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-amber-200/80">Монеты</div>
-                    <div className="text-2xl font-black tabular-nums text-amber-100">+{current.amount}</div>
-                  </div>
-                </div>
-              )}
-              {current?.kind === 'card' && (
-                <div className="chest-pop mx-auto flex max-w-[270px] items-center gap-3 rounded-2xl border border-slate-600/70 bg-slate-950/80 p-2.5 text-left">
-                  <div
-                    className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/15"
-                    style={{
-                      backgroundImage: `radial-gradient(circle at 50% 48%, ${CARDS[current.card.cardId].accent}44, #020617 75%)`,
-                    }}
-                  >
-                    <UnitRig mode="thumb" cardId={current.card.cardId} team="blue" className="h-14 w-14" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-black text-slate-100">
-                      {CARDS[current.card.cardId].name}
-                    </div>
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                      {CARDS[current.card.cardId].subtitle}
-                    </div>
-                    <div className="mt-0.5 text-sm font-black text-emerald-300">+{current.card.amount} копий</div>
-                    {current.card.canUpgradeNow && (
-                      <div className="mt-0.5 inline-flex rounded border border-amber-300/50 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">
-                        Можно улучшить
-                      </div>
+              {autoOpen ? (
+                <>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
+                    Выпавшие награды
+                  </p>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    {steps.map((step, index) =>
+                      step.kind === 'coins' ? (
+                        <div
+                          key={`${step.kind}-${index}`}
+                          className="chest-pop flex items-center justify-center gap-2 rounded-xl border border-amber-300/45 bg-amber-400/12 px-2 py-2.5"
+                          style={{ animationDelay: `${index * 70}ms` }}
+                        >
+                          <span className="text-2xl">🪙</span>
+                          <div className="text-left">
+                            <div className="text-[9px] font-black uppercase tracking-wider text-amber-200/80">Монеты</div>
+                            <div className="text-lg font-black tabular-nums leading-tight text-amber-100">+{step.amount}</div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          key={`${step.kind}-${index}`}
+                          className="chest-pop relative flex flex-col items-center rounded-xl border border-slate-600/70 bg-slate-950/80 p-1.5 text-center"
+                          style={{ animationDelay: `${index * 70}ms` }}
+                        >
+                          <div
+                            className="flex h-14 w-14 items-center justify-center rounded-lg border border-white/15"
+                            style={{
+                              backgroundImage: `radial-gradient(circle at 50% 48%, ${CARDS[step.card.cardId].accent}44, #020617 75%)`,
+                            }}
+                          >
+                            <UnitRig mode="thumb" cardId={step.card.cardId} team="blue" className="h-12 w-12" />
+                          </div>
+                          <div className="mt-1 w-full truncate text-[10px] font-black text-slate-100">
+                            {CARDS[step.card.cardId].name}
+                          </div>
+                          <div className="text-[10px] font-black text-emerald-300">+{step.card.amount} копий</div>
+                          {step.card.canUpgradeNow && (
+                            <span className="absolute right-1 top-1 rounded border border-amber-300/50 bg-amber-400/15 px-1 text-[8px] font-black text-amber-200">
+                              ↑
+                            </span>
+                          )}
+                        </div>
+                      )
                     )}
                   </div>
-                </div>
-              )}
+                  <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-emerald-300/80">
+                    Награды уже добавлены в профиль
+                  </p>
+                </>
+              ) : (
+                <>
+                  {current?.kind === 'coins' && (
+                    <div className="chest-pop mx-auto flex max-w-[250px] items-center justify-center gap-3 rounded-2xl border border-amber-300/45 bg-amber-400/12 px-4 py-3">
+                      <span className="text-3xl">🪙</span>
+                      <div className="text-left">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-amber-200/80">Монеты</div>
+                        <div className="text-2xl font-black tabular-nums text-amber-100">+{current.amount}</div>
+                      </div>
+                    </div>
+                  )}
+                  {current?.kind === 'card' && (
+                    <div className="chest-pop mx-auto flex max-w-[270px] items-center gap-3 rounded-2xl border border-slate-600/70 bg-slate-950/80 p-2.5 text-left">
+                      <div
+                        className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                        style={{
+                          backgroundImage: `radial-gradient(circle at 50% 48%, ${CARDS[current.card.cardId].accent}44, #020617 75%)`,
+                        }}
+                      >
+                        <UnitRig mode="thumb" cardId={current.card.cardId} team="blue" className="h-14 w-14" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-black text-slate-100">
+                          {CARDS[current.card.cardId].name}
+                        </div>
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          {CARDS[current.card.cardId].subtitle}
+                        </div>
+                        <div className="mt-0.5 text-sm font-black text-emerald-300">+{current.card.amount} копий</div>
+                        {current.card.canUpgradeNow && (
+                          <div className="mt-0.5 inline-flex rounded border border-amber-300/50 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">
+                            Можно улучшить
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-              <div className="mt-2 flex items-center justify-center gap-1.5">
-                {steps.map((step, index) => (
-                  <span
-                    key={`${step.kind}-${index}`}
-                    className={`h-1.5 rounded-full transition-all ${
-                      index < revealed ? 'w-4' : 'w-1.5 bg-slate-700'
-                    }`}
-                    style={index < revealed ? { backgroundColor: def.accent } : undefined}
-                  />
-                ))}
-              </div>
-              <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                {revealed < steps.length ? 'Нажмите, чтобы продолжить' : 'Все награды получены'}
-              </p>
+                  <div className="mt-2 flex items-center justify-center gap-1.5">
+                    {steps.map((step, index) => (
+                      <span
+                        key={`${step.kind}-${index}`}
+                        className={`h-1.5 rounded-full transition-all ${
+                          index < revealed ? 'w-4' : 'w-1.5 bg-slate-700'
+                        }`}
+                        style={index < revealed ? { backgroundColor: def.accent } : undefined}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    {revealed < steps.length ? 'Нажмите, чтобы продолжить' : 'Все награды получены'}
+                  </p>
+                </>
+              )}
             </div>
           )}
 
@@ -188,6 +250,7 @@ export function ChestModal({ data, onClose }: ChestModalProps) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

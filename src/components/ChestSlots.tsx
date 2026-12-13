@@ -150,7 +150,7 @@ export function ChestSlots({ api, onRequireAuth, onSessionRefresh, onGoShop }: C
       {loading && !data && <p className="mt-2 text-center text-[10px] text-slate-500">Загрузка…</p>}
       {error && <p className="mt-1.5 text-[10px] font-bold text-rose-300">{error}</p>}
 
-      <ChestModal data={active} onClose={() => setActive(null)} />
+      <ChestModal data={active} autoOpen onClose={() => setActive(null)} />
     </section>
   );
 }
