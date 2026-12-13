@@ -1,7 +1,7 @@
 /* Trash Manal PWA service worker.
  * Bump CACHE_VERSION when changing the offline shell strategy.
  */
-const CACHE_VERSION = 'trash-manal-v1';
+const CACHE_VERSION = 'trash-manal-v2';
 const CORE_ASSETS = [
   '/',
   '/index.html',
