@@ -14,8 +14,10 @@ jobs:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
           if [ -z "$HOOK" ]; then
-            echo "::warning::RENDER_DEPLOY_HOOK is not set — add it in Settings → Secrets and variables → Actions"
-            exit 0
+            echo "::error::RENDER_DEPLOY_HOOK is not set"
+            exit 1
           fi
-          curl -fsS -X GET "$HOOK" -o /dev/null
-          echo "Render deploy triggered"
+          code=$(curl -sS -o response.json -w "%{http_code}" "$HOOK")
+          echo "hook_status=$code"
+          cat response.json || true
+          test "$code" -ge 200 -a "$code" -lt 300
