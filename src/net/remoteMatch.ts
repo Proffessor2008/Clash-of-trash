@@ -321,6 +321,9 @@ function mirrorEffect(event: import('../game/types').EffectEvent): import('../ga
   switch (event.k) {
     case 'm':
       return { ...event, x: flipX(event.x), y: flipY(event.y), angle: event.angle + Math.PI };
+    case 's':
+      // Sound cues are not positional and must be forwarded unchanged.
+      return event;
     default:
       return { ...event, x: flipX(event.x), y: flipY(event.y) };
   }

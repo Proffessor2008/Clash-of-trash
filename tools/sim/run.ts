@@ -1,7 +1,7 @@
 import { GameEngine } from '../../src/game/engine';
 import { decideAiMove } from '../../src/game/ai';
 import { CARDS, DECK_PRESETS } from '../../src/game/constants';
-import type { CardId, Difficulty, Team } from '../../src/game/types';
+import type { CardId, Difficulty, PlayerStats, Team } from '../../src/game/types';
 
 const store = new Map<string, string>();
 (globalThis as unknown as { localStorage: Storage }).localStorage = {
@@ -26,6 +26,8 @@ interface MatchOutcome {
   seconds: number;
   seen: Set<CardId>;
   errors: string[];
+  blueStats: PlayerStats;
+  redStats: PlayerStats;
 }
 
 const NEW_CARDS: CardId[] = [
@@ -42,6 +44,7 @@ const NEW_CARDS: CardId[] = [
   'duelist',
   'pyromancer',
   'colossus',
+  'glitch',
 ];
 
 /**
@@ -119,6 +122,8 @@ export function runMatch(
     seconds: Math.round(engine.elapsed),
     seen,
     errors: Array.from(new Set(errors)),
+    blueStats: { ...engine.players.blue.stats },
+    redStats: { ...engine.players.red.stats },
   };
 }
 
@@ -288,4 +293,4 @@ function main(): void {
   console.log('cards in rotation:', Object.keys(CARDS).length);
 }
 
-main();
+if (require.main === module) main();

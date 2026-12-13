@@ -56,11 +56,11 @@ const RIG_SCALE: Partial<Record<CardId, number>> = {
   medic: 1.26,
   interceptor: 1.2,
   imp: 1.24,
-  golem: 0.8,
-  golemite: 1.12,
-  leviathan: 0.84,
-  dreadnought: 0.8,
-  colossus: 0.9,
+  golem: 1.06,
+  golemite: 1.28,
+  leviathan: 1.0,
+  dreadnought: 1.06,
+  colossus: 1.24,
   drill: 1.12,
   reactor: 1.1,
   log: 0.96,
@@ -842,10 +842,14 @@ const RigBody: React.FC<{
           <circle r={big ? 54 : 42} fill={`url(#${uid}-aura)`} />
           <g transform={`scale(${s})`}>
             <g className="us-swing">
-              <path d="M-10,-16 L-30,-26 L-36,-10 L-20,2 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.4" strokeLinejoin="round" />
-              <path d="M-10,16 L-30,26 L-36,10 L-20,-2 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.4" strokeLinejoin="round" />
-              <circle cx="-30" cy="-18" r="7" fill="#facc15" opacity="0.9" />
-              <circle cx="-30" cy="18" r="7" fill="#facc15" opacity="0.9" />
+              <path d="M-10,-16 L-32,-28 L-40,-12 L-22,2 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
+              <path d="M-10,16 L-32,28 L-40,12 L-22,-2 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
+              <path d="M-12,-14 L-28,-24" stroke={light} strokeWidth="1.4" opacity="0.5" />
+              <path d="M-12,14 L-28,24" stroke={light} strokeWidth="1.4" opacity="0.5" />
+              <path d="M-20,-18 L-26,-30 L-12,-24 Z" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
+              <path d="M-20,18 L-26,30 L-12,24 Z" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
+              <circle cx="-32" cy="-20" r="8" fill="#facc15" opacity="0.9" />
+              <circle cx="-32" cy="20" r="8" fill="#facc15" opacity="0.9" />
             </g>
             <path d="M-20,0 L-8,-16 L14,-18 L24,-6 L24,6 L14,18 L-8,16 Z" fill="#1e293b" stroke="#94a3b8" strokeWidth="2.6" strokeLinejoin="round" />
             <path d="M-20,0 L-8,-16 L14,-18 L24,-6 L24,6 L14,18 L-8,16 Z" fill={`url(#${uid}-shade)`} />
@@ -924,6 +928,19 @@ const RigBody: React.FC<{
           <path d="M-30,0 L-18,-16 L14,-18 L28,-8 L34,0 L28,8 L14,18 L-18,16 Z" fill={`url(#${uid}-body)`} stroke="#0b1220" strokeWidth="2.8" strokeLinejoin="round" />
           <path d="M-30,0 L-18,-16 L14,-18 L28,-8 L34,0 L28,8 L14,18 L-18,16 Z" fill={`url(#${uid}-shade)`} />
           <path d="M-14,-10 L8,-12 L16,-6 L-6,-2 Z" fill={dark} opacity="0.5" />
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`translate(2, ${side * 21})`}>
+              <rect x="-12" y="-5.4" width="24" height="10.8" rx="3.4" fill="#1e293b" stroke={accent} strokeWidth="1.2" />
+              <rect x="10" y="-1.8" width="20" height="3.6" rx="1.8" fill={`url(#${uid}-metal)`} />
+              <circle cx="30" cy="0" r="2.2" fill={light} />
+              <rect x="-9" y="-9.6" width="13" height="4.4" rx="2.2" fill={accent} opacity="0.7" />
+            </g>
+          ))}
+          <rect x="-14" y="-5" width="12" height="10" rx="2.4" fill={dark} stroke={accent} strokeWidth="1" />
+          {[-2.4, 0, 2.4].map((y) => (
+            <circle key={y} cx="-8" cy={y} r="1.1" fill={light} />
+          ))}
+          <path d="M-22,-11 L-8,-13 M-22,11 L-8,13" stroke={light} strokeWidth="1.1" opacity="0.5" />
           <rect x="-6" y="-6" width="24" height="12" rx="4" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.4" />
           <rect x="0" y="-3" width="12" height="3" rx="1.5" fill={accent} />
           <polygon points="18,-8 26,0 18,8 12,0" fill="#ffffff" />

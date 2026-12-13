@@ -1020,6 +1020,10 @@ export function App() {
   if (!hud) return null;
 
   const isLocal2P = hud.mode === 'local2p' && hud.phase !== 'menu';
+  // Server-authoritative battles can not be paused, no matter how many players.
+  // `onlineOpponent` covers the short window before the first authoritative state
+  // arrives, when hud.mode may still hold the previous menu mode.
+  const isServerBattle = hud.mode === 'online' || hud.mode === '2v2' || onlineOpponent !== null;
   const showActiveHud = hud.phase !== 'menu';
   const blueCitadelPct = Math.max(0, Math.min(100, (hud.blue.citadelHp / hud.blue.citadelMaxHp) * 100));
   const redCitadelPct = Math.max(0, Math.min(100, (hud.red.citadelHp / hud.red.citadelMaxHp) * 100));
@@ -1066,6 +1070,9 @@ export function App() {
   };
 
   const handleBattleCta = () => {
+    // A click is a user gesture: create/resume the AudioContext before the
+    // server handshake so online combat SFX are audible from the first second.
+    sound.unlock();
     if (!battleModeInfo.available) return;
     if (battleMode === 'training') {
       setShowTraining(true);
@@ -1215,7 +1222,7 @@ export function App() {
               >
                 <SoundIcon muted={hud.muted} className="w-3.5 h-3.5" />
               </button>
-              {hud.mode !== 'online' && (
+              {!isServerBattle && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1306,7 +1313,7 @@ export function App() {
               >
                 <SoundIcon muted={hud.muted} className="w-3 h-3" />
               </button>
-              {hud.mode !== 'online' && (
+              {!isServerBattle && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1697,6 +1704,7 @@ export function App() {
                   onRequireAuth={() => setPlayFlow('login')}
                   onSessionRefresh={() => void refreshSession()}
                   onInvite={(userId) => {
+                    sound.unlock();
                     setInviteTarget(userId);
                     setPlayFlow('battle');
                   }}
@@ -2162,6 +2170,7 @@ export function App() {
           <button
             type="button"
             onClick={() => {
+              sound.unlock();
               setInviteTarget(null);
               setAcceptInviteId(incomingInvite.inviteId);
               setIncomingInvite(null);

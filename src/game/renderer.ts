@@ -2077,7 +2077,8 @@ export class ArenaRenderer {
   /** Same sizing rules for a live unit and for the placement ghost. */
   private rigSpriteSizeFor(cardId: CardId, radius: number, isBuilding: boolean): number {
     const wave = cardId === 'shards' || cardId === 'wasps' || cardId === 'raider' || cardId === 'duelist' || cardId === 'pyromancer' || cardId === 'colossus' ? 1.5 : 1;
-    const heavy = cardId === 'golem' || cardId === 'colossus' || cardId === 'dreadnought' || cardId === 'leviathan' ? 1.28 : 1;
+    // Push units must feel heavy: an extra size step on the battlefield.
+    const heavy = cardId === 'golem' || cardId === 'colossus' || cardId === 'dreadnought' || cardId === 'leviathan' ? 1.58 : 1;
     const base = isBuilding ? radius * 4.8 : radius * 5.6;
     return base * wave * heavy * (SPRITE_SCALE[cardId] ?? 1);
   }

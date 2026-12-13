@@ -64,6 +64,8 @@ npm run sim:live -- "http://127.0.0.1:8787/api/balance/cards?mode=ranked&days=30
   матрица контр и замеры симулятора.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — серверная телеметрия карт: win rate, use rate,
   crown share, таблица `card_telemetry` и `GET /api/balance/cards`.
+- [docs/CARD_AUDIT_2026-12-13.md](docs/CARD_AUDIT_2026-12-13.md) — полный аудит 31 карты
+  по live-телеметрии, 600 случайным матчам и 1v1-матрице.
 
 ## Структура
 

@@ -1,6 +1,7 @@
 import { GameEngine } from '../../src/game/engine';
-import type { CardId, PlayerStats, Team } from '../../src/game/types';
+import type { CardId, EffectEvent, PlayerStats, Team } from '../../src/game/types';
 import type { MatchResult } from '../../src/game/types';
+import { OnlineSoundRecorder } from './onlineAudio';
 import type {
   MatchState,
   PlayerStateWire,
@@ -61,6 +62,7 @@ export class Battle {
   public readonly mode: BattleMode;
   public readonly ranked: boolean;
   private readonly engine: GameEngine;
+  private readonly soundRecorder: OnlineSoundRecorder;
   private readonly players: BattlePlayer[];
   private readonly options: BattleOptions;
   private readonly botControlled = new Set<number>();
@@ -86,7 +88,8 @@ export class Battle {
     const blueAlly = this.mode === '2v2' ? this.playerByTeamSeat('blue', 1) : undefined;
     const redAlly = this.mode === '2v2' ? this.playerByTeamSeat('red', 1) : undefined;
 
-    this.engine = new GameEngine(() => {}, undefined, { audio: null });
+    this.soundRecorder = new OnlineSoundRecorder();
+    this.engine = new GameEngine(() => {}, undefined, { audio: this.soundRecorder });
     this.engine.recordEffectEvents = true;
     this.engine.startPvpMatch(
       blue.deck,
@@ -250,7 +253,11 @@ export class Battle {
         a: round1(t.aimAngle),
         st: round1(t.stunTimer),
       })),
-      events: this.engine.effectEvents.splice(0, 40),
+      events: [
+        ...this.engine.effectEvents.splice(0, 40),
+        // World SFX decided by the authoritative simulation, replayed by clients.
+        ...this.soundRecorder.drain().map((cue): EffectEvent => ({ k: 's', cue })),
+      ],
       bombs: this.engine.bombs.map((bomb) => ({
         id: bomb.id,
         tm: bomb.team,

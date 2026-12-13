@@ -803,3 +803,44 @@ test('телеметрия карт: серверный PvP-матч попад�
   }
   cb.close();
 });
+test('PvP: звуковые события боя приходят обоим игрокам', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+  const [startA] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  const state = await ca.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+
+  const mine = startA.side === 'blue' ? state.blue : state.red;
+  const slot = mine.hand.findIndex(
+    (card: CardId) => CARD_DEFS[card].cost <= mine.energy && CARD_DEFS[card].role !== 'spell'
+  );
+  assert.ok(slot >= 0, 'должна быть доступная карта');
+  ca.send({
+    t: 'match.input',
+    action: 'play',
+    slot,
+    x: 300,
+    y: startA.side === 'blue' ? 520 : 320,
+  });
+
+  const isDeployCue = (msg: any): boolean =>
+    msg.t === 'match.state' &&
+    (msg.events ?? []).some((event: any) => event.k === 's' && event.cue?.id === 'deploy');
+
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    if (ca.messages.some(isDeployCue) && cb.messages.some(isDeployCue)) break;
+    await sleep(20);
+  }
+  assert.ok(ca.messages.some(isDeployCue), 'игрок, сыгравший карту, должен получить звук деплоя');
+  assert.ok(cb.messages.some(isDeployCue), 'соперник тоже должен слышать деплой');
+
+  ca.close();
+  cb.close();
+});

@@ -247,6 +247,89 @@ export interface Projectile {
   hitTowerIds?: string[];
 }
 
+/** World sounds produced by the authoritative simulation and replayed by online clients. */
+export type WorldSoundId =
+  | 'deploy'
+  | 'melee'
+  | 'heal'
+  | 'droneZap'
+  | 'golemSlam'
+  | 'arrow'
+  | 'airShot'
+  | 'towerShot'
+  | 'pylonZap'
+  | 'orbLaunch'
+  | 'orbExplode'
+  | 'whirlwind'
+  | 'frostBolt'
+  | 'frostHit'
+  | 'frostNova'
+  | 'iceShatter'
+  | 'railgun'
+  | 'bombExplode'
+  | 'factorySpawn'
+  | 'haste'
+  | 'towerDestroy'
+  | 'citadelAwaken'
+  | 'doubleEnergy'
+  | 'unitDeath';
+
+/** A single sound the world simulation would have played. */
+export interface SoundCue {
+  id: WorldSoundId;
+  team?: Team;
+  role?: CardRole;
+  /** Heavy citadel shot vs a regular tower shot. */
+  heavy?: boolean;
+  /** Citadel destruction vs a regular tower. */
+  citadel?: boolean;
+}
+
+/**
+ * The sound API used by the game simulation. The browser plays it through
+ * `SoundEngine`; the server records it and forwards cues to both clients.
+ */
+export interface GameAudio {
+  unlock(): void;
+  isMuted(): boolean;
+  setMuted(value: boolean): void;
+  toggleMute(): boolean;
+  playSelect(): void;
+  playCantAfford(): void;
+  playDeploy(team: Team, role: CardRole): void;
+  playMelee(): void;
+  playHeal(): void;
+  playDroneZap(): void;
+  playGolemSlam(): void;
+  playArrow(): void;
+  playAirShot(): void;
+  playTowerShot(heavy?: boolean): void;
+  playPylonZap(): void;
+  playOrbLaunch(): void;
+  playOrbExplode(): void;
+  playWhirlwind(): void;
+  playFrostBolt(): void;
+  playFrostHit(): void;
+  playFrostNova(): void;
+  playIceShatter(): void;
+  playRailgun(): void;
+  playBombExplode(): void;
+  playFactorySpawn(): void;
+  playHaste(): void;
+  playTowerDestroy(isCitadel: boolean): void;
+  playCitadelAwaken(): void;
+  playDoubleEnergy(): void;
+  playMatchStart(): void;
+  playUnitDeath(): void;
+  playEnergyTick(): void;
+  playVictory(): void;
+  playDefeat(): void;
+  playCardUpgrade(): void;
+  playCapsuleOpen(): void;
+  playArenaUp(): void;
+  playCue(cue: SoundCue): void;
+}
+
 export type EffectEvent =
   | {
       k: 'b';
@@ -274,7 +357,8 @@ export type EffectEvent =
       additive: boolean;
     }
   | { k: 'm'; x: number; y: number; angle: number; size: number; color: string }
-  | { k: 't'; x: number; y: number; text: string; color: string; bold: boolean; scale: number };
+  | { k: 't'; x: number; y: number; text: string; color: string; bold: boolean; scale: number }
+  | { k: 's'; cue: SoundCue };
 
 export interface TimedBomb {
   id: number;

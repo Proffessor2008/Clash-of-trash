@@ -456,7 +456,7 @@ export function decideAiMove(
     for (const anchor of enemyUnits) {
       let value = 0;
       for (const u of enemyUnits) {
-        if (Math.hypot(u.x - anchor.x, u.y - anchor.y) <= 70 + u.radius * 0.4) {
+        if (Math.hypot(u.x - anchor.x, u.y - anchor.y) <= (CARDS.glitch.spellRadius ?? 80) + u.radius * 0.4) {
           value += CARDS[u.cardId].cost / (CARDS[u.cardId].count ?? 1);
         }
       }

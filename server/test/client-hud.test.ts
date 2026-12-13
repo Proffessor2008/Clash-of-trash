@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameEngine } from '../../src/game/engine';
-import type { CardId, HudSnapshot } from '../../src/game/types';
+import type { CardId, GameAudio, HudSnapshot, SoundCue } from '../../src/game/types';
+import { OnlineSoundRecorder } from '../src/onlineAudio';
 import type { MatchState } from '../../src/game/net-protocol';
 import { hudFromState, resultFromEnd, resultFromOver, syncEngineFromState } from '../../src/net/remoteMatch';
 
@@ -146,4 +147,44 @@ test('2v2: HUD берёт своё место, союзника и двух со
   assert.equal(redHud.ally?.energy, 8, 'ally = red2');
   assert.equal(redHud.red.energy, 5, 'top enemy = blue1');
   assert.equal(redHud.enemyAlly?.energy, 7, 'second enemy = blue2');
+});
+
+test('онлайн: сервер записывает мировые звуки и не рассылает UI-звуки', () => {
+  const recorder = new OnlineSoundRecorder();
+  recorder.playSelect();
+  recorder.playMatchStart();
+  recorder.playDeploy('blue', 'troop');
+  recorder.playMelee();
+  recorder.playTowerShot(true);
+  recorder.playTowerDestroy(false);
+  recorder.playVictory();
+  assert.deepEqual(recorder.drain(), [
+    { id: 'deploy', team: 'blue', role: 'troop' },
+    { id: 'melee' },
+    { id: 'towerShot', heavy: true },
+    { id: 'towerDestroy', citadel: false },
+  ]);
+  assert.deepEqual(recorder.drain(), []);
+});
+
+test('онлайн: звуковые события из снапшота проигрываются и для зеркальной стороны', () => {
+  const played: SoundCue[] = [];
+  const audio = {
+    isMuted: () => true,
+    playCue: (cue: SoundCue) => played.push(cue),
+  } as unknown as GameAudio;
+  const engine = new GameEngine(() => {}, undefined, { audio });
+  engine.mode = 'online';
+  engine.phase = 'playing';
+
+  const state: MatchState = {
+    ...wireState('playing', 0, 0),
+    events: [{ k: 's', cue: { id: 'melee' } }, { k: 's', cue: { id: 'towerShot', heavy: true } }],
+  };
+  // `red` mirrors the whole world; sound cues must pass through unchanged.
+  syncEngineFromState(engine, state, 'red');
+  assert.deepEqual(played, [
+    { id: 'melee' },
+    { id: 'towerShot', heavy: true },
+  ]);
 });

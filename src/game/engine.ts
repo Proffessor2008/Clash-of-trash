@@ -3,6 +3,7 @@ import { DEFAULT_MATCH_RULES, type MatchRules, type TrainingOptions } from './ma
 import { loadQuality, QUALITY_PRESETS, type GraphicsQuality } from './quality';
 import { getArenaForTrophies, getMasterTier, getNextArena } from './arenas';
 import { sound } from './audio';
+import type { GameAudio } from './types';
 import {
   ARENA_W,
   BOT_DECKS,
@@ -192,7 +193,7 @@ type TargetRef =
 
 export interface EngineOptions {
   /** Sound engine override. Pass null to run headless (server simulation). */
-  audio?: typeof sound | null;
+  audio?: GameAudio | null;
   /** Authoritative profile instead of localStorage. */
   profile?: ProfileState;
   /** Authoritative decks instead of localStorage. */
@@ -276,7 +277,7 @@ export class GameEngine {
   private hitstopTimer = 0;
   private onHudUpdate: (snap: HudSnapshot) => void;
   private onDenyCard?: (team: Team, slot: number) => void;
-  private audio: typeof sound | null = sound;
+  private audio: GameAudio | null = sound;
   /** Offline bot matches award progress locally; server-matched ones are settled by the server. */
   private localRewards = true;
   /** Graphics quality affects how many effects the engine spawns. */
@@ -645,6 +646,10 @@ export class GameEngine {
         break;
       case 't':
         this.spawnFloatingText(event.x, event.y, event.text, event.color, event.bold, event.scale);
+        break;
+      case 's':
+        // Authoritative world sound recorded by the server simulation.
+        this.audio?.playCue(event.cue);
         break;
     }
   }

@@ -1,6 +1,6 @@
-import type { CardRole, Team } from './types';
+import type { CardRole, GameAudio, SoundCue, Team } from './types';
 
-class SoundEngine {
+class SoundEngine implements GameAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -174,6 +174,84 @@ class SoundEngine {
       this.tone('sine', 280 * pitchShift, 620 * pitchShift, 0.15, 0.18);
       this.tone('triangle', 560 * pitchShift, 840 * pitchShift, 0.16, 0.11, 0.03);
       this.noise('highpass', 1800, 3600, 1.0, 0.09, 0.06);
+    }
+  }
+
+  /** Replays a world sound recorded by the authoritative server simulation. */
+  public playCue(cue: SoundCue): void {
+    switch (cue.id) {
+      case 'deploy':
+        this.playDeploy(cue.team ?? 'blue', cue.role ?? 'troop');
+        break;
+      case 'melee':
+        this.playMelee();
+        break;
+      case 'heal':
+        this.playHeal();
+        break;
+      case 'droneZap':
+        this.playDroneZap();
+        break;
+      case 'golemSlam':
+        this.playGolemSlam();
+        break;
+      case 'arrow':
+        this.playArrow();
+        break;
+      case 'airShot':
+        this.playAirShot();
+        break;
+      case 'towerShot':
+        this.playTowerShot(cue.heavy === true);
+        break;
+      case 'pylonZap':
+        this.playPylonZap();
+        break;
+      case 'orbLaunch':
+        this.playOrbLaunch();
+        break;
+      case 'orbExplode':
+        this.playOrbExplode();
+        break;
+      case 'whirlwind':
+        this.playWhirlwind();
+        break;
+      case 'frostBolt':
+        this.playFrostBolt();
+        break;
+      case 'frostHit':
+        this.playFrostHit();
+        break;
+      case 'frostNova':
+        this.playFrostNova();
+        break;
+      case 'iceShatter':
+        this.playIceShatter();
+        break;
+      case 'railgun':
+        this.playRailgun();
+        break;
+      case 'bombExplode':
+        this.playBombExplode();
+        break;
+      case 'factorySpawn':
+        this.playFactorySpawn();
+        break;
+      case 'haste':
+        this.playHaste();
+        break;
+      case 'towerDestroy':
+        this.playTowerDestroy(cue.citadel === true);
+        break;
+      case 'citadelAwaken':
+        this.playCitadelAwaken();
+        break;
+      case 'doubleEnergy':
+        this.playDoubleEnergy();
+        break;
+      case 'unitDeath':
+        this.playUnitDeath();
+        break;
     }
   }
 
