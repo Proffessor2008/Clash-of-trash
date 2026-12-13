@@ -1,4 +1,7 @@
 import type {
+  ChestDailyRecord,
+  ChestRecord,
+  CreateChestInput,
   DeckRecord,
   FriendEntry,
   InviteRecord,
@@ -59,6 +62,15 @@ export interface DataStore {
   saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void>;
   getShopLotPurchases(userId: number, day: string): Promise<number[]>;
   saveShopLotPurchase(userId: number, day: string, slot: number): Promise<void>;
+
+  listChests(userId: number): Promise<ChestRecord[]>;
+  getChest(userId: number, id: number): Promise<ChestRecord | null>;
+  createChest(userId: number, input: CreateChestInput): Promise<number>;
+  markChestOpened(userId: number, id: number, now: number): Promise<boolean>;
+  getChestDaily(userId: number, day: string): Promise<ChestDailyRecord>;
+  recordChestWin(userId: number, day: string): Promise<number>;
+  markChestDrop(userId: number, day: string): Promise<void>;
+  claimChestBonus(userId: number, day: string, now: number): Promise<boolean>;
 
   listFriends(userId: number): Promise<FriendEntry[]>;
   findFriendship(a: number, b: number): Promise<{ id: number; status: string; requesterId: number } | null>;
@@ -241,6 +253,30 @@ export class SqliteStore implements DataStore {
   }
   public async saveShopClaim(userId: number, day: string, cards: CardId[], now: number): Promise<void> {
     this.repo.saveShopClaim(userId, day, cards, now);
+  }
+  public async listChests(userId: number): Promise<ChestRecord[]> {
+    return this.repo.listChests(userId);
+  }
+  public async getChest(userId: number, id: number): Promise<ChestRecord | null> {
+    return this.repo.getChest(userId, id);
+  }
+  public async createChest(userId: number, input: CreateChestInput): Promise<number> {
+    return this.repo.createChest(userId, input);
+  }
+  public async markChestOpened(userId: number, id: number, now: number): Promise<boolean> {
+    return this.repo.markChestOpened(userId, id, now);
+  }
+  public async getChestDaily(userId: number, day: string): Promise<ChestDailyRecord> {
+    return this.repo.getChestDaily(userId, day);
+  }
+  public async recordChestWin(userId: number, day: string): Promise<number> {
+    return this.repo.recordChestWin(userId, day);
+  }
+  public async markChestDrop(userId: number, day: string): Promise<void> {
+    this.repo.markChestDrop(userId, day);
+  }
+  public async claimChestBonus(userId: number, day: string, now: number): Promise<boolean> {
+    return this.repo.claimChestBonus(userId, day, now);
   }
   public async listFriends(userId: number): Promise<FriendEntry[]> {
     return this.repo.listFriends(userId);

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
+import type { ChestRewardBundle, ChestSource, ChestTier } from '../../src/game/chests';
 import { generateTag } from './auth';
 import {
   buildCardTelemetryReport,
@@ -90,6 +91,31 @@ export interface InviteRecord {
   status: 'pending' | 'accepted' | 'declined' | 'expired';
   matchId: number | null;
   expiresAt: number;
+}
+
+export interface ChestRecord {
+  id: number;
+  userId: number;
+  slot: number;
+  tier: ChestTier;
+  source: ChestSource;
+  rewards: ChestRewardBundle;
+  createdAt: number;
+  openedAt: number | null;
+}
+
+export interface ChestDailyRecord {
+  rankedWins: number;
+  drops: number;
+  bonusClaimedAt: number | null;
+}
+
+export interface CreateChestInput {
+  slot: number;
+  tier: ChestTier;
+  source: ChestSource;
+  rewards: ChestRewardBundle;
+  now: number;
 }
 
 const SCHEMA = `
@@ -203,6 +229,27 @@ CREATE TABLE IF NOT EXISTS shop_claims (
   day TEXT NOT NULL,
   cards TEXT NOT NULL,
   claimed_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS chests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  slot INTEGER NOT NULL,
+  tier TEXT NOT NULL,
+  source TEXT NOT NULL,
+  rewards TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  opened_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chests_open_slot
+  ON chests (user_id, slot) WHERE opened_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_chests_user ON chests (user_id, opened_at);
+CREATE TABLE IF NOT EXISTS chest_daily (
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  ranked_wins INTEGER NOT NULL DEFAULT 0,
+  drops INTEGER NOT NULL DEFAULT 0,
+  bonus_claimed_at INTEGER,
   PRIMARY KEY (user_id, day)
 );
 `;
@@ -644,6 +691,112 @@ export class Repo {
         'INSERT INTO shop_claims (user_id, day, cards, claimed_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, day) DO NOTHING'
       )
       .run(userId, day, JSON.stringify(cards), now);
+  }
+
+  // -------------------------------------------------------------- chests
+
+  private toChest(row: Row): ChestRecord {
+    let rewards: ChestRewardBundle = { coins: 0, cards: [] };
+    try {
+      rewards = JSON.parse(String(row.rewards)) as ChestRewardBundle;
+    } catch {
+      // A corrupted row still must not break the chest screen.
+    }
+    return {
+      id: Number(row.id),
+      userId: Number(row.user_id),
+      slot: Number(row.slot),
+      tier: String(row.tier) as ChestTier,
+      source: String(row.source) as ChestSource,
+      rewards,
+      createdAt: Number(row.created_at),
+      openedAt: row.opened_at === null || row.opened_at === undefined ? null : Number(row.opened_at),
+    };
+  }
+
+  public listChests(userId: number): ChestRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM chests WHERE user_id = ? AND opened_at IS NULL ORDER BY slot')
+      .all(userId) as Row[];
+    return rows.map((row) => this.toChest(row));
+  }
+
+  public getChest(userId: number, id: number): ChestRecord | null {
+    const row = this.db.prepare('SELECT * FROM chests WHERE user_id = ? AND id = ?').get(userId, id) as
+      | Row
+      | undefined;
+    return row ? this.toChest(row) : null;
+  }
+
+  public createChest(userId: number, input: CreateChestInput): number {
+    const result = this.db
+      .prepare(
+        'INSERT INTO chests (user_id, slot, tier, source, rewards, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run(userId, input.slot, input.tier, input.source, JSON.stringify(input.rewards), input.now);
+    return Number(result.lastInsertRowid);
+  }
+
+  public markChestOpened(userId: number, id: number, now: number): boolean {
+    const result = this.db
+      .prepare('UPDATE chests SET opened_at = ? WHERE user_id = ? AND id = ? AND opened_at IS NULL')
+      .run(now, userId, id);
+    return Number(result.changes) > 0;
+  }
+
+  public getChestDaily(userId: number, day: string): ChestDailyRecord {
+    const row = this.db
+      .prepare('SELECT ranked_wins, drops, bonus_claimed_at FROM chest_daily WHERE user_id = ? AND day = ?')
+      .get(userId, day) as Row | undefined;
+    return {
+      rankedWins: Number(row?.ranked_wins ?? 0),
+      drops: Number(row?.drops ?? 0),
+      bonusClaimedAt:
+        row?.bonus_claimed_at === null || row?.bonus_claimed_at === undefined
+          ? null
+          : Number(row.bonus_claimed_at),
+    };
+  }
+
+  public recordChestWin(userId: number, day: string): number {
+    const row = this.db
+      .prepare(
+        `INSERT INTO chest_daily (user_id, day, ranked_wins) VALUES (?, ?, 1)
+         ON CONFLICT (user_id, day) DO UPDATE SET ranked_wins = chest_daily.ranked_wins + 1
+         RETURNING ranked_wins`
+      )
+      .get(userId, day) as Row | undefined;
+    return Number(row?.ranked_wins ?? 1);
+  }
+
+  public markChestDrop(userId: number, day: string): void {
+    this.db
+      .prepare('UPDATE chest_daily SET drops = drops + 1 WHERE user_id = ? AND day = ?')
+      .run(userId, day);
+  }
+
+  public claimChestBonus(userId: number, day: string, now: number): boolean {
+    const existing = this.db
+      .prepare('SELECT bonus_claimed_at FROM chest_daily WHERE user_id = ? AND day = ?')
+      .get(userId, day) as Row | undefined;
+    if (existing?.bonus_claimed_at !== null && existing?.bonus_claimed_at !== undefined) return false;
+    if (existing) {
+      const result = this.db
+        .prepare(
+          'UPDATE chest_daily SET bonus_claimed_at = ? WHERE user_id = ? AND day = ? AND bonus_claimed_at IS NULL'
+        )
+        .run(now, userId, day);
+      return Number(result.changes) > 0;
+    }
+    try {
+      this.db
+        .prepare('INSERT INTO chest_daily (user_id, day, bonus_claimed_at) VALUES (?, ?, ?)')
+        .run(userId, day, now);
+      return true;
+    } catch {
+      // Another tab claimed the same day first.
+      return false;
+    }
   }
 
   public requestFriendship(from: number, to: number, now: number): { id: number; autoAccepted: boolean } {

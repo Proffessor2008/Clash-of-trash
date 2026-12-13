@@ -3,6 +3,9 @@ import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
 import { generateTag } from './auth';
 import type {
+  ChestDailyRecord,
+  ChestRecord,
+  CreateChestInput,
   DeckRecord,
   FriendEntry,
   InviteRecord,
@@ -109,6 +112,26 @@ const STATEMENTS = [
     day TEXT NOT NULL,
     cards TEXT NOT NULL,
     claimed_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, day)
+  )`,
+  `CREATE TABLE IF NOT EXISTS chests (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    slot INTEGER NOT NULL,
+    tier TEXT NOT NULL,
+    source TEXT NOT NULL,
+    rewards TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    opened_at BIGINT
+  )`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_chests_open_slot ON chests (user_id, slot) WHERE opened_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_chests_user ON chests (user_id, opened_at)',
+  `CREATE TABLE IF NOT EXISTS chest_daily (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    ranked_wins INTEGER NOT NULL DEFAULT 0,
+    drops INTEGER NOT NULL DEFAULT 0,
+    bonus_claimed_at BIGINT,
     PRIMARY KEY (user_id, day)
   )`,
   `CREATE TABLE IF NOT EXISTS card_telemetry (
@@ -704,6 +727,117 @@ export class PostgresStore implements DataStore {
       'INSERT INTO shop_claims (user_id, day, cards, claimed_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
       [userId, day, JSON.stringify(cards), now]
     );
+  }
+
+  // -------------------------------------------------------------- chests
+
+  private toChest(row: Row): ChestRecord {
+    let rewards: ChestRecord['rewards'] = { coins: 0, cards: [] };
+    try {
+      rewards = JSON.parse(String(row.rewards)) as ChestRecord['rewards'];
+    } catch {
+      // Keep the chest screen alive even if a row is corrupted.
+    }
+    return {
+      id: Number(row.id),
+      userId: Number(row.user_id),
+      slot: Number(row.slot),
+      tier: String(row.tier) as ChestRecord['tier'],
+      source: String(row.source) as ChestRecord['source'],
+      rewards,
+      createdAt: Number(row.created_at),
+      openedAt: row.opened_at === null || row.opened_at === undefined ? null : Number(row.opened_at),
+    };
+  }
+
+  public async listChests(userId: number): Promise<ChestRecord[]> {
+    const result = await this.pool.query(
+      'SELECT * FROM chests WHERE user_id = $1 AND opened_at IS NULL ORDER BY slot',
+      [userId]
+    );
+    return result.rows.map((row) => this.toChest(row as Row));
+  }
+
+  public async getChest(userId: number, id: number): Promise<ChestRecord | null> {
+    const result = await this.pool.query('SELECT * FROM chests WHERE user_id = $1 AND id = $2', [userId, id]);
+    const row = result.rows[0] as Row | undefined;
+    return row ? this.toChest(row) : null;
+  }
+
+  public async createChest(userId: number, input: CreateChestInput): Promise<number> {
+    const result = await this.pool.query(
+      'INSERT INTO chests (user_id, slot, tier, source, rewards, created_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+      [userId, input.slot, input.tier, input.source, JSON.stringify(input.rewards), input.now]
+    );
+    return Number((result.rows[0] as Row).id);
+  }
+
+  public async markChestOpened(userId: number, id: number, now: number): Promise<boolean> {
+    const result = await this.pool.query(
+      'UPDATE chests SET opened_at = $1 WHERE user_id = $2 AND id = $3 AND opened_at IS NULL',
+      [now, userId, id]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  public async getChestDaily(userId: number, day: string): Promise<ChestDailyRecord> {
+    const result = await this.pool.query(
+      'SELECT ranked_wins, drops, bonus_claimed_at FROM chest_daily WHERE user_id = $1 AND day = $2',
+      [userId, day]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return {
+      rankedWins: Number(row?.ranked_wins ?? 0),
+      drops: Number(row?.drops ?? 0),
+      bonusClaimedAt:
+        row?.bonus_claimed_at === null || row?.bonus_claimed_at === undefined
+          ? null
+          : Number(row.bonus_claimed_at),
+    };
+  }
+
+  public async recordChestWin(userId: number, day: string): Promise<number> {
+    const result = await this.pool.query(
+      `INSERT INTO chest_daily (user_id, day, ranked_wins) VALUES ($1, $2, 1)
+       ON CONFLICT (user_id, day) DO UPDATE SET ranked_wins = chest_daily.ranked_wins + 1
+       RETURNING ranked_wins`,
+      [userId, day]
+    );
+    return Number((result.rows[0] as Row | undefined)?.ranked_wins ?? 1);
+  }
+
+  public async markChestDrop(userId: number, day: string): Promise<void> {
+    await this.pool.query('UPDATE chest_daily SET drops = drops + 1 WHERE user_id = $1 AND day = $2', [
+      userId,
+      day,
+    ]);
+  }
+
+  public async claimChestBonus(userId: number, day: string, now: number): Promise<boolean> {
+    const existing = await this.pool.query(
+      'SELECT bonus_claimed_at FROM chest_daily WHERE user_id = $1 AND day = $2',
+      [userId, day]
+    );
+    const row = existing.rows[0] as Row | undefined;
+    if (row?.bonus_claimed_at !== null && row?.bonus_claimed_at !== undefined) return false;
+    if (row) {
+      const updated = await this.pool.query(
+        'UPDATE chest_daily SET bonus_claimed_at = $1 WHERE user_id = $2 AND day = $3 AND bonus_claimed_at IS NULL',
+        [now, userId, day]
+      );
+      return (updated.rowCount ?? 0) > 0;
+    }
+    try {
+      await this.pool.query('INSERT INTO chest_daily (user_id, day, bonus_claimed_at) VALUES ($1, $2, $3)', [
+        userId,
+        day,
+        now,
+      ]);
+      return true;
+    } catch {
+      // Another request claimed the same day first.
+      return false;
+    }
   }
 
   public async requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }> {

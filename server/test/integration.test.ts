@@ -844,3 +844,97 @@ test('PvP: звуковые события боя приходят обоим и
   ca.close();
   cb.close();
 });
+
+
+test('сундуки: четыре слота пусты, бонус дня открывается один раз', async () => {
+  const me = await register();
+  const before = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(before.status, 200, JSON.stringify(before.body));
+  assert.equal(before.body.slots.length, 4);
+  assert.ok(before.body.slots.every((slot: any) => slot === null));
+  assert.equal(before.body.dailyBonus.available, true);
+
+  const daily = await api('POST', '/api/chests/daily/claim', {}, me.token);
+  assert.equal(daily.status, 200, JSON.stringify(daily.body));
+  assert.equal(daily.body.tier, 'common');
+  assert.equal(daily.body.source, 'daily');
+  assert.ok(daily.body.rewards.coins > 0);
+  assert.ok(daily.body.rewards.cards.length >= 1);
+  assert.ok(daily.body.profile.coins >= daily.body.rewards.coins);
+
+  const again = await api('POST', '/api/chests/daily/claim', {}, me.token);
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'daily_chest_claimed');
+
+  const shop = await api('GET', '/api/shop', undefined, me.token);
+  assert.equal(shop.status, 200, JSON.stringify(shop.body));
+  assert.equal(shop.body.dailyChest.available, false);
+});
+
+test('сундуки: победа в рейтинге может дать сундук, открытие выдаёт награды один раз', async () => {
+  const me = await register();
+  const result = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'normal', blueCrowns: 1, redCrowns: 0, duration: 90 },
+    me.token
+  );
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.ok(result.body.chest, 'при rng=0.1 и первой победе сундук должен выпасть');
+
+  const afterWin = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(afterWin.status, 200, JSON.stringify(afterWin.body));
+  assert.equal(afterWin.body.winsToday, 1);
+  const filled = afterWin.body.slots.filter((slot: any) => slot !== null);
+  assert.equal(filled.length, 1);
+  assert.equal(filled[0].tier, result.body.chest.tier);
+
+  const opened = await api('POST', `/api/chests/${filled[0].id}/open`, {}, me.token);
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  assert.ok(opened.body.rewards.coins > 0);
+  assert.ok(opened.body.rewards.cards.length >= 1);
+  assert.equal(opened.body.chest.id, filled[0].id);
+
+  const again = await api('POST', `/api/chests/${filled[0].id}/open`, {}, me.token);
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'chest_already_opened');
+
+  const afterOpen = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(afterOpen.body.slots.filter((slot: any) => slot !== null).length, 0);
+});
+
+test('сундуки: после четырёх побед новые не выпадают, даже если слоты свободны', async () => {
+  const me = await register();
+  for (let index = 0; index < 5; index += 1) {
+    const result = await api(
+      'POST',
+      '/api/match/bot-result',
+      { winner: 'blue', difficulty: 'normal', blueCrowns: 1, redCrowns: 0, duration: 60 },
+      me.token
+    );
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+  }
+
+  const chests = await api('GET', '/api/chests', undefined, me.token);
+  const filled = chests.body.slots.filter((slot: any) => slot !== null);
+  assert.equal(chests.body.winsToday, 4);
+  assert.equal(filled.length, 4, 'четыре слота должны быть заполнены, пятый сундук не создаётся');
+
+  // Освобождаем один слот: пятая победа уже была, поэтому новый сундук не падает.
+  const first = filled[0];
+  const opened = await api('POST', `/api/chests/${first.id}/open`, {}, me.token);
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  const afterOpen = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(afterOpen.body.slots.filter((slot: any) => slot !== null).length, 3);
+
+  const sixth = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'normal', blueCrowns: 1, redCrowns: 0, duration: 60 },
+    me.token
+  );
+  assert.equal(sixth.status, 200, JSON.stringify(sixth.body));
+  assert.equal(sixth.body.chest, null, 'после четырёх побед сундук не падает даже при свободном слоте');
+  const afterSixth = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(afterSixth.body.winsToday, 5);
+});

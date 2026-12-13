@@ -8,6 +8,7 @@ import { PostgresStore, requiresSsl } from '../src/postgres';
 import { CARD_ORDER } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
 import { utcDay } from '../src/telemetry';
+import { claimDailyChest, maybeDropChest, openChest } from '../src/chests';
 
 const mem = newDb();
 const adapter = mem.adapters.createPg();
@@ -25,11 +26,12 @@ const config = loadConfig({
 });
 
 let app: AppHandle;
+let store: PostgresStore;
 let base = '';
 let seq = 0;
 
 test.before(async () => {
-  const store = new PostgresStore('postgres://memory/arena', pool);
+  store = new PostgresStore('postgres://memory/arena', pool);
   await store.init();
   app = await createApp(config, store);
   const port = await app.listen();
@@ -229,4 +231,28 @@ test('PostgreSQL: телеметрия карт пишется и агрегир
   assert.equal(second.matches, 2);
   assert.equal(second.wins, 2);
   assert.equal(second.avgPlays, 4);
+});
+
+
+test('PostgreSQL: сундуки создаются, открываются и бонус дня идемпотентен', async () => {
+  const player = await register();
+  const deterministic = { ...config, rng: () => 0 };
+  const dropped = await maybeDropChest(store, deterministic, player.user.id);
+  assert.ok(dropped, 'при rng=0 сундук должен выпасть');
+  assert.equal((await store.listChests(player.user.id)).length, 1);
+
+  const opened = await openChest(store, player.user.id, dropped.id, config.now());
+  assert.ok(opened.rewards.coins > 0);
+  assert.ok(opened.rewards.cards.length >= 1);
+  await assert.rejects(
+    () => openChest(store, player.user.id, dropped.id, config.now()),
+    /уже открыт/
+  );
+
+  const daily = await claimDailyChest(store, deterministic, player.user.id);
+  assert.equal(daily.tier, 'common');
+  await assert.rejects(
+    () => claimDailyChest(store, deterministic, player.user.id),
+    /уже открыт сегодня/
+  );
 });

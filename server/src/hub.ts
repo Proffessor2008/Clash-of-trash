@@ -17,6 +17,7 @@ import {
   settleRankedMatch,
 } from '../../src/game/progression';
 import { loadProfileState, persistProfileState } from './rewards';
+import { maybeDropChest, publicChest } from './chests';
 import type { CardId, ProfileState } from '../../src/game/types';
 
 interface Client {
@@ -760,6 +761,7 @@ export class Hub implements RealtimeNotifier {
       this.cancelDisconnect(participant.userId);
       let reward = null;
       let trophyDelta = 0;
+      let chest: Awaited<ReturnType<typeof maybeDropChest>> = null;
       let profile = null as Awaited<ReturnType<Repo['getProfile']>> | null;
       try {
         const profileState = await loadProfileState(this.repo, participant.userId);
@@ -770,6 +772,13 @@ export class Hub implements RealtimeNotifier {
         reward = result.ranked ? settleRankedMatch(profileState, perspective, 'normal', crowns, deck) : null;
         if (reward) await persistProfileState(this.repo, participant.userId, profileState);
         trophyDelta = reward?.trophyDelta ?? 0;
+        if (result.ranked && result.winner === participant.team) {
+          try {
+            chest = await maybeDropChest(this.repo, this.config, participant.userId);
+          } catch (chestError) {
+            console.error('[arena] chest drop failed', participant.userId, chestError);
+          }
+        }
       } catch (error) {
         // A storage hiccup must never block the game-over screen
         console.error('[arena] reward settlement failed', participant.userId, error);
@@ -797,6 +806,7 @@ export class Hub implements RealtimeNotifier {
         cards: reward?.cards ?? [],
         blueStats: result.blueStats,
         redStats: result.redStats,
+        chest: chest ? publicChest(chest) : null,
         profile,
       });
       void this.broadcastPresence(participant.userId);

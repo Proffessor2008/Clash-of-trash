@@ -5,6 +5,7 @@ import type { ServerConfig } from './config';
 import { HttpError, json, type Router } from './http';
 import { settleBotMatch, loadProfileState, persistProfileState } from './rewards';
 import { dailyOffer, lotPrice, moscowDay, nextMoscowMidnight, paidDailyOffer } from './daily';
+import { claimDailyChest, maybeDropChest, openChest, publicChest } from './chests';
 import { MAX_CARD_LEVEL } from '../../src/game/progression';
 import type { CardId } from '../../src/game/types';
 import type { TelemetryQueryMode } from './telemetry';
@@ -326,12 +327,17 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       const claim = await repo.getShopClaim(userId!, day);
       const purchases = await repo.getShopLotPurchases(userId!, day);
       const profile = await loadProfileState(repo, userId!);
+      const chestDay = await repo.getChestDaily(userId!, day);
       json(res, 200, {
         day,
         cards: dailyOffer(userId!, day),
         claimed: Boolean(claim),
         resetAt: nextMoscowMidnight(config.now()),
         coins: profile.coins,
+        dailyChest: {
+          available: chestDay.bonusClaimedAt === null,
+          resetAt: nextMoscowMidnight(config.now()),
+        },
         lots: paidDailyOffer(userId!, day).map((cardId: CardId, slot: number) => ({
           slot,
           cardId,
@@ -401,6 +407,60 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
         cardProgress: await repo.getCardProgress(userId!),
         resetAt: nextMoscowMidnight(config.now()),
       });
+    },
+    { auth: true }
+  );
+
+  // -------------------------------------------------------------- chests
+
+  router.add(
+    'GET',
+    '/api/chests',
+    async ({ res, userId }) => {
+      const day = moscowDay(config.now());
+      const [chests, daily] = await Promise.all([
+        repo.listChests(userId!),
+        repo.getChestDaily(userId!, day),
+      ]);
+      const slots: Array<ReturnType<typeof publicChest> | null> = [0, 1, 2, 3].map(
+        (slot) => {
+          const chest = chests.find((entry) => entry.slot === slot);
+          return chest ? publicChest(chest) : null;
+        }
+      );
+      json(res, 200, {
+        slots,
+        dailyBonus: {
+          available: daily.bonusClaimedAt === null,
+          resetAt: nextMoscowMidnight(config.now()),
+        },
+        winsToday: daily.rankedWins,
+        maxWins: 4,
+        freeSlots: Math.max(0, 4 - chests.length),
+        resetAt: nextMoscowMidnight(config.now()),
+      });
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/chests/daily/claim',
+    async ({ res, userId }) => {
+      json(res, 200, await claimDailyChest(repo, config, userId!));
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/chests/:id/open',
+    async ({ res, params, userId }) => {
+      const chestId = Number(params.id);
+      if (!Number.isInteger(chestId) || chestId <= 0) {
+        throw new HttpError(400, 'invalid_chest', 'Некорректный сундук');
+      }
+      json(res, 200, await openChest(repo, userId!, chestId, config.now()));
     },
     { auth: true }
   );
@@ -494,6 +554,16 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       });
       await repo.finishMatch(matchId, { winner, blueCrowns, redCrowns, duration, now: config.now() });
 
+      let chest = null;
+      if (winner === 'blue') {
+        try {
+          chest = await maybeDropChest(repo, config, userId!);
+        } catch (error) {
+          // A chest must never break the battle result.
+          console.error('[arena] chest drop failed', error);
+        }
+      }
+
       json(res, 200, {
         matchId,
         trophyDelta: reward.trophyDelta,
@@ -501,6 +571,7 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
         streakBonus: reward.streakBonus,
         arenaChanged: reward.arenaChanged,
         cards: reward.cards,
+        chest: chest ? publicChest(chest) : null,
         profile: await repo.getProfile(userId!),
         cardProgress: await repo.getCardProgress(userId!),
       });

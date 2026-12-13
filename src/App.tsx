@@ -19,6 +19,9 @@ import type { TrainingOptions } from './game/matchRules';
 import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { ShopPanel } from './components/ShopPanel';
+import { ChestSlots } from './components/ChestSlots';
+import { ChestArt } from './components/ChestArt';
+import { CHEST_TIERS } from './game/chests';
 import { ProfilePanel } from './components/ProfilePanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { BattleModeModal } from './components/BattleModeModal';
@@ -30,7 +33,7 @@ import { ARENA_H, ARENA_W, CARDS, RIVER_Y } from './game/constants';
 import { GameEngine } from './game/engine';
 import { countUpgradableCards, getClaimableMilestones } from './game/progression';
 import { ArenaRenderer } from './game/renderer';
-import type { MatchEndWire, MatchState } from './game/net-protocol';
+import type { ChestDropWire, MatchEndWire, MatchState } from './game/net-protocol';
 import { CARD_ORDER } from './game/constants';
 import type { Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Team } from './game/types';
 import type { ArenaApi, DeckWire, SessionWire } from './net/api';
@@ -202,6 +205,7 @@ export function App() {
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
   const [onlineEnd, setOnlineEnd] = useState<MatchEndWire | null>(null);
   const [botReport, setBotReport] = useState<{ trophyDelta: number; cards: number; coins: number } | null>(null);
+  const [chestDrop, setChestDrop] = useState<ChestDropWire | null>(null);
   const [opponentAway, setOpponentAway] = useState<boolean>(false);
   const [teammateAway, setTeammateAway] = useState<boolean>(false);
   const [socketOnline, setSocketOnline] = useState<boolean>(true);
@@ -833,6 +837,7 @@ export function App() {
     setOnlineTeammate(null);
     setOnlineOpponentAvatar(undefined);
     setOnlineEnd(null);
+    setChestDrop(null);
     const engine = engineRef.current;
     if (engine) {
       engine.mode = 'bot';
@@ -863,6 +868,7 @@ export function App() {
     setOnlineTeammate(null);
     setOnlineOpponentAvatar(undefined);
     setOnlineEnd(null);
+    setChestDrop(null);
     const engine = engineRef.current;
     if (engine) {
       engine.setLocalRewards(true);
@@ -874,6 +880,7 @@ export function App() {
   const handleOnlineBattleStart = useCallback((handoff: OnlineHandoff) => {
     setPlayFlow(null);
     setIncomingInvite(null);
+    setChestDrop(null);
     const engine = engineRef.current;
     if (!engine) return;
     const { info, socket } = handoff;
@@ -951,6 +958,7 @@ export function App() {
         engine.result = result;
         setHud((prev) => (prev ? { ...prev, phase: 'gameover', result } : engine.getSnapshot()));
         setOnlineEnd(msg);
+        setChestDrop(msg.chest ?? null);
         setOpponentAway(false);
         setTeammateAway(false);
         void online.api
@@ -991,6 +999,7 @@ export function App() {
           duration: result.durationPlayed,
         });
         setBotReport({ trophyDelta: response.trophyDelta, cards: response.cards.length, coins: response.coins });
+        setChestDrop(response.chest ?? null);
         const session = await bot.api.me();
         applyServerProfile(session, bot.api);
       } catch {
@@ -1016,6 +1025,7 @@ export function App() {
     if (!engine) return;
     engine.setLocalRewards(true);
     setBotReport(null);
+    setChestDrop(null);
     engine.startMatch(mode, difficulty);
   };
 
@@ -1455,6 +1465,7 @@ export function App() {
             >
               <div className={`animate-tab-enter mx-auto w-full pb-3 ${MENU_PAGE_WIDTH[menuTab]}`}>
                 {menuTab === 'battle' && (
+                <>
                 <div className="grid justify-center gap-3 lg:grid-cols-[minmax(0,540px)_minmax(300px,340px)] lg:items-start">
                 <div className="flex flex-col rounded-3xl border border-cyan-400/30 bg-[#071022]/90 backdrop-blur-md px-4 sm:px-5 py-5 shadow-[0_24px_80px_rgba(0,0,0,0.78)]">
                   <div className="flex items-center justify-between gap-2">
@@ -1716,6 +1727,13 @@ export function App() {
                   </div>
                 </aside>
                 </div>
+                <ChestSlots
+                  api={accountRef.current?.api ?? null}
+                  onRequireAuth={() => setPlayFlow('login')}
+                  onSessionRefresh={() => void refreshSession()}
+                  onGoShop={() => setMenuTab('shop')}
+                />
+                </>
               )}
 
               {menuTab === 'friends' && (
@@ -1935,6 +1953,23 @@ export function App() {
                 <CrownCores count={hud.result.redCrowns} team="red" size="lg" />
               </div>
             </div>
+
+            {chestDrop && (
+              <div className="mt-3 flex items-center gap-3 rounded-2xl border border-amber-300/45 bg-amber-400/10 p-2.5 text-left">
+                <ChestArt tier={chestDrop.tier} className="h-16 w-16 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[9px] font-black uppercase tracking-[0.18em] text-amber-200/80">
+                    Получен сундук
+                  </div>
+                  <div className="truncate text-sm font-black text-amber-100">
+                    {CHEST_TIERS[chestDrop.tier].name}
+                  </div>
+                  <div className="text-[10px] font-semibold text-slate-400">
+                    Откройте вкладку «Бой», чтобы забрать награды
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Ranked trophy delta & card duplicate drops (vs Bot) */}
             {hud.result.reward && (() => {

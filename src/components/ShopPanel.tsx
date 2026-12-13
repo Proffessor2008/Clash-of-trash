@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CARDS } from '../game/constants';
 import type { CardId } from '../game/types';
-import type { ArenaApi } from '../net/api';
+import type { ArenaApi, ChestOpenWire } from '../net/api';
 import { UnitRig } from './UnitRig';
+import { CHEST_TIERS, CHEST_TIER_LIST } from '../game/chests';
+import { ChestArt } from './ChestArt';
+import { ChestModal } from './ChestModal';
 
 interface ShopPanelProps {
   api: ArenaApi | null;
@@ -16,6 +19,7 @@ interface ShopState {
   claimed: boolean;
   resetAt: number;
   coins: number;
+  dailyChest: { available: boolean; resetAt: number };
   lots: Array<{ slot: number; cardId: CardId; price: number; bought: boolean }>;
 }
 
@@ -32,6 +36,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [dailyChestResult, setDailyChestResult] = useState<ChestOpenWire | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
@@ -72,6 +77,100 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
 
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
+      <div className="relative overflow-hidden rounded-2xl border border-cyan-300/35 bg-gradient-to-br from-cyan-950/35 via-slate-950/70 to-slate-950/70 p-4 md:col-span-2">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-50"
+          style={{ background: 'radial-gradient(circle at 16% 40%, rgba(56,189,248,0.22), transparent 55%)' }}
+        />
+        <div className="relative flex flex-col items-center gap-3 sm:flex-row sm:items-center">
+          <ChestArt tier="common" state={state?.dailyChest?.available ? 'closed' : 'open'} className="h-28 w-28 shrink-0" />
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+              <h3 className="text-base font-black uppercase tracking-wide text-cyan-100">Бонусный сундук дня</h3>
+              <span className="rounded-md border border-emerald-300/40 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-black uppercase text-emerald-200">
+                бесплатно
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
+              Один обычный сундук каждый день. Открывается моментально: монеты и карты без ожидания.
+            </p>
+            <div className="mt-1 text-[10px] font-bold tabular-nums text-slate-500">
+              Сброс через {state ? formatLeft((state.dailyChest?.resetAt ?? state.resetAt) - now) : '—'}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy || !state || !state.dailyChest?.available}
+            onClick={() => {
+              if (!state || !state.dailyChest?.available) return;
+              setBusy(true);
+              setError(null);
+              void api
+                .claimDailyChest()
+                .then((result) => {
+                  setDailyChestResult(result);
+                  setState((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          coins: result.profile.coins,
+                          dailyChest: { ...prev.dailyChest, available: false },
+                        }
+                      : prev
+                  );
+                  onSessionRefresh();
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось открыть сундук'))
+                .finally(() => setBusy(false));
+            }}
+            className={`w-full shrink-0 rounded-xl px-4 py-2.5 text-xs font-black uppercase tracking-wide transition-all sm:w-auto ${
+              state?.dailyChest?.available
+                ? 'bg-gradient-to-r from-cyan-300 to-sky-400 text-slate-950 hover:brightness-110 cursor-pointer'
+                : 'bg-slate-800 text-slate-500 cursor-default'
+            }`}
+          >
+            {state?.dailyChest?.available ? (busy ? 'Открываем…' : 'Открыть моментально') : 'Открыт сегодня'}
+          </button>
+        </div>
+        <ChestModal data={dailyChestResult} onClose={() => setDailyChestResult(null)} />
+      </div>
+
+      <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-4 md:col-span-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h3 className="text-base font-black uppercase tracking-wide text-slate-100">Типы сундуков</h3>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Шанс дропа за рейтинговую победу. Внутри — монеты и карты; эпический гарантирует эпик.
+            </p>
+          </div>
+          <span className="rounded-md border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-black uppercase text-cyan-200">
+            3 тира
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {CHEST_TIER_LIST.map((tier) => {
+            const def = CHEST_TIERS[tier];
+            return (
+              <div
+                key={tier}
+                className="relative overflow-hidden rounded-xl border bg-slate-950/80 p-2 text-center"
+                style={{ borderColor: `${def.accent}44` }}
+              >
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-25"
+                  style={{ background: `radial-gradient(circle at 50% 35%, ${def.accent}66, transparent 70%)` }}
+                />
+                <ChestArt tier={tier} className="relative z-10 mx-auto h-20 w-20" />
+                <div className="relative z-10 mt-0.5 truncate text-[10px] font-black text-slate-100">{def.name}</div>
+                <div className="relative z-10 text-[9px] font-bold uppercase tracking-wide" style={{ color: def.accentSoft }}>
+                  {def.dropWeight}% дроп
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 via-slate-950/60 to-slate-950/60 p-4">
         <div className="flex items-center justify-between gap-2">
           <div>

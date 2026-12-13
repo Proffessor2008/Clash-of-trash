@@ -1,4 +1,5 @@
 import type { CardId } from '../game/types';
+import type { ChestSource, ChestTier } from '../game/chests';
 
 export interface UserWire {
   id: number;
@@ -71,6 +72,38 @@ export interface CardRewardWire {
   canUpgradeNow: boolean;
 }
 
+export interface ChestWire {
+  id: number;
+  slot: number;
+  tier: ChestTier;
+  source: ChestSource;
+  createdAt: number;
+}
+
+export interface ChestRewardsWire {
+  coins: number;
+  cards: CardRewardWire[];
+}
+
+export interface ChestOpenWire {
+  chest: ChestWire | null;
+  tier: ChestTier;
+  source: ChestSource;
+  rewards: ChestRewardsWire;
+  profile: ProfileWire;
+  cardProgress: Record<string, { level: number; copies: number }>;
+  resetAt: number;
+}
+
+export interface ChestsWire {
+  slots: Array<ChestWire | null>;
+  dailyBonus: { available: boolean; resetAt: number };
+  winsToday: number;
+  maxWins: number;
+  freeSlots: number;
+  resetAt: number;
+}
+
 export interface BotResultWire {
   matchId: number;
   trophyDelta: number;
@@ -78,6 +111,7 @@ export interface BotResultWire {
   streakBonus: number;
   arenaChanged: 'up' | 'down' | 'none';
   cards: CardRewardWire[];
+  chest?: ChestWire | null;
   profile: ProfileWire;
   cardProgress: Record<string, { level: number; copies: number }>;
 }
@@ -209,6 +243,7 @@ export class ArenaApi {
     claimed: boolean;
     resetAt: number;
     coins: number;
+    dailyChest: { available: boolean; resetAt: number };
     lots: Array<{ slot: number; cardId: CardId; price: number; bought: boolean }>;
   }> {
     return this.request('GET', '/api/shop');
@@ -231,6 +266,18 @@ export class ArenaApi {
     cardProgress: Record<string, { level: number; copies: number }>;
   }> {
     return this.request('POST', '/api/shop/buy', { slot });
+  }
+
+  public chests(): Promise<ChestsWire> {
+    return this.request('GET', '/api/chests');
+  }
+
+  public openChest(chestId: number): Promise<ChestOpenWire> {
+    return this.request('POST', `/api/chests/${chestId}/open`, {});
+  }
+
+  public claimDailyChest(): Promise<ChestOpenWire> {
+    return this.request('POST', '/api/chests/daily/claim', {});
   }
 
   public requestFriend(userId: number): Promise<{ friendshipId: number; autoAccepted: boolean }> {

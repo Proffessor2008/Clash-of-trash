@@ -130,6 +130,14 @@ export interface MatchOverWire {
   redStats?: PlayerStats;
 }
 
+export interface ChestDropWire {
+  id: number;
+  slot: number;
+  tier: 'common' | 'rare' | 'epic';
+  source: 'win' | 'daily';
+  createdAt: number;
+}
+
 export interface MatchEndWire {
   t: 'match.end';
   /** Server-side finish reason (overtime, tiebreaker, timeout...). */
@@ -142,6 +150,7 @@ export interface MatchEndWire {
   ranked: boolean;
   byForfeit: boolean;
   trophyDelta: number;
+  chest?: ChestDropWire | null;
   coins?: number;
   cards?: Array<{ cardId: string; amount: number; canUpgradeNow: boolean }>;
   blueStats?: {
