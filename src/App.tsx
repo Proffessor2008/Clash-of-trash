@@ -1738,7 +1738,7 @@ export function App() {
           )}
 
           {menuTab === 'decks' && (
-            <div className="flex min-h-0 w-full flex-1 px-2 pb-1 pt-[max(0.5rem,var(--safe-t))] sm:px-3 sm:pt-[max(0.75rem,var(--safe-t))]">
+            <div className="flex min-h-0 w-full flex-1 px-2 pb-[max(0.5rem,var(--safe-b))] pt-[max(0.5rem,var(--safe-t))] sm:px-3 sm:pt-[max(0.75rem,var(--safe-t))] md:pb-1">
               <DeckModal
                 embedded
                 decks={hud.decks}
@@ -1772,9 +1772,11 @@ export function App() {
             </div>
           )}
 
-          {/* Persistent bottom dock — always visible, on every tab */}
+          {/* Persistent bottom dock — hidden only in the mobile deck editor */}
           <nav
-            className="relative z-40 shrink-0 px-2 pt-1 sm:px-4"
+            className={`relative z-40 shrink-0 px-2 pt-1 sm:px-4 ${
+              menuTab === 'decks' ? 'hidden md:block' : ''
+            }`}
             style={{
               paddingLeft: 'max(0.5rem, var(--safe-l))',
               paddingRight: 'max(0.5rem, var(--safe-r))',

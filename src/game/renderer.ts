@@ -2084,7 +2084,7 @@ export class ArenaRenderer {
         : cardId === 'golem' || cardId === 'dreadnought'
           ? 1.18
           : cardId === 'leviathan'
-            ? 1.25
+            ? 1.15
             : 1;
     const base = isBuilding ? radius * 4.8 : radius * 5.6;
     return base * wave * heavy * (SPRITE_SCALE[cardId] ?? 1);

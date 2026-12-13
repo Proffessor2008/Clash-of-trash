@@ -306,15 +306,16 @@ export const DeckModal: React.FC<DeckModalProps> = ({
           : 'w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-2xl border border-cyan-400/35 bg-[#081124]/97 shadow-[0_24px_80px_rgba(0,0,0,0.84)] overflow-hidden'
       }
     >
-      {/* Header */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-800 bg-slate-950/55">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-base sm:text-lg font-black tracking-wide text-slate-100 uppercase">
-              Колода и улучшения
+      {/* Header — compact on phones, full on tablet/desktop */}
+      <div className="flex shrink-0 items-center justify-between gap-1.5 px-2.5 sm:px-5 py-1.5 sm:py-3 border-b border-slate-800 bg-slate-950/55">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <h2 className="text-[13px] sm:text-lg font-black tracking-wide text-slate-100 uppercase">
+              <span className="sm:hidden">Колода</span>
+              <span className="hidden sm:inline">Колода и улучшения</span>
             </h2>
             <span
-              className={`px-2 py-0.5 rounded-md text-xs font-black tabular-nums border ${
+              className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-black tabular-nums border ${
                 ready
                   ? isBlue
                     ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
@@ -324,16 +325,16 @@ export const DeckModal: React.FC<DeckModalProps> = ({
             >
               {picked.length} / {DECK_SIZE}
             </span>
-            <span className="text-xs font-bold text-slate-300 tabular-nums">
+            <span className="text-[10px] sm:text-xs font-bold text-slate-300 tabular-nums">
               ср. <span className="text-amber-300">{getAverageCost(picked)}⚡</span>
             </span>
             {isBlue && (
-              <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[10.5px] font-extrabold tabular-nums">
+              <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[9px] sm:text-[10.5px] font-extrabold tabular-nums">
                 Башни Ур. {towerLevel}
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">
+          <p className="hidden sm:block text-[11px] text-slate-400 mt-0.5">
             {!isBlue
               ? 'Режим 2 игроков: дружеская дуэль с равными характеристиками (Ур. 1)'
               : inMatch
@@ -341,80 +342,92 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 : ''}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={randomizeDeck}
-          className="shrink-0 px-3 py-1.5 rounded-xl border border-fuchsia-400/45 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 text-[11px] font-black uppercase tracking-wide cursor-pointer transition-colors"
-          title="Случайная колода"
-        >
-          🎲 Случайно
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={randomizeDeck}
+            className="shrink-0 flex h-8 items-center justify-center rounded-lg border border-fuchsia-400/45 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 px-1.5 sm:px-3 py-1.5 sm:rounded-xl text-[11px] font-black uppercase tracking-wide cursor-pointer transition-colors"
+            title="Случайная колода"
+            aria-label="Случайная колода"
+          >
+            <span>🎲</span>
+            <span className="hidden sm:inline sm:ml-1">Случайно</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="md:hidden flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 text-lg leading-none cursor-pointer"
+            aria-label="Закрыть редактор колоды"
+            title="Готово"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
-      {/* Team switcher */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 sm:px-5 py-1.5 sm:py-2 border-b border-slate-800/80 bg-[#070f20]">
-        <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-950 border border-slate-800">
+      {/* Team switcher + deck presets share one compact scrollable row */}
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-2.5 sm:px-5 py-1 sm:py-2 border-b border-slate-800/80 bg-[#070f20]">
+        <div className="flex shrink-0 items-center gap-0.5 p-0.5 rounded-lg sm:rounded-xl bg-slate-950 border border-slate-800">
           <button
             type="button"
             onClick={() => switchTeam('blue')}
-            className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+            className={`px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-extrabold transition-colors cursor-pointer ${
               isBlue
                 ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
                 : 'text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
-            Синие (И1)
+            Синие<span className="hidden sm:inline"> (И1)</span>
           </button>
           <button
             type="button"
             onClick={() => switchTeam('red')}
-            className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+            className={`px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-extrabold transition-colors cursor-pointer ${
               !isBlue
                 ? 'bg-rose-500/25 text-rose-200 border border-rose-400/60'
                 : 'text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
-            Красные (И2)
+            Красные<span className="hidden sm:inline"> (И2)</span>
           </button>
         </div>
 
+        {presets && (
+          <div className="flex shrink-0 items-center gap-1">
+            {[0, 1, 2].map((slot) => {
+              const preset = presets.find((entry) => entry.slot === slot);
+              const active = activeSlot === slot;
+              return preset ? (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => onSelectPreset?.(slot)}
+                  className={`shrink-0 px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-[11px] font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
+                      : 'border-slate-700/80 bg-slate-900/80 hover:bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {preset.name || `Колода ${slot + 1}`}
+                </button>
+              ) : (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => onCreatePreset?.(slot)}
+                  className="shrink-0 px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-[11px] font-bold border border-dashed border-slate-600 text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  + Колода {slot + 1}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {presets && (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-3.5 sm:px-5 py-1.5 sm:py-2 border-b border-slate-800/80 bg-[#070f20]">
-          {[0, 1, 2].map((slot) => {
-            const preset = presets.find((entry) => entry.slot === slot);
-            const active = activeSlot === slot;
-            return preset ? (
-              <button
-                key={slot}
-                type="button"
-                onClick={() => onSelectPreset?.(slot)}
-                className={`shrink-0 px-3 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                  active
-                    ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
-                    : 'border-slate-700/80 bg-slate-900/80 hover:bg-slate-800 text-slate-300'
-                }`}
-              >
-                {preset.name || `Колода ${slot + 1}`}
-              </button>
-            ) : (
-              <button
-                key={slot}
-                type="button"
-                onClick={() => onCreatePreset?.(slot)}
-                className="shrink-0 px-3 py-1 rounded-lg text-[11px] font-bold border border-dashed border-slate-600 text-slate-400 hover:text-slate-200 cursor-pointer"
-              >
-                + Колода {slot + 1}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {/* The eight deck slots */}
-      <div className="relative z-20 shrink-0 px-3.5 sm:px-5 pt-2 sm:pt-3 pb-2 border-b border-slate-800/70 bg-[#081124]/98">
-        <div className="short-hide flex items-center justify-between mb-1.5">
+      <div className="relative z-20 shrink-0 px-2.5 sm:px-5 pt-1.5 sm:pt-3 pb-1.5 sm:pb-2 border-b border-slate-800/70 bg-[#081124]/98">
+        <div className="short-hide hidden sm:flex items-center justify-between mb-1.5">
           <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
             Боевая колода · 8 слотов
           </span>
@@ -422,7 +435,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
             {selectedSlot !== null ? `Слот ${selectedSlot + 1} выбран` : 'Кликните слот, чтобы выбрать'}
           </span>
         </div>
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-4 gap-2 sm:gap-2.5 md:grid-cols-8">
+        <div className="mx-auto grid w-full max-w-5xl grid-cols-4 gap-1.5 sm:gap-2.5 md:grid-cols-8">
           {draft.map((id, index) => {
             const card = id ? CARDS[id] : null;
             return (
@@ -450,7 +463,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                   if (dragId) assign(dragId, index);
                   setDragId(null);
                 }}
-                className={`relative h-24 sm:h-28 rounded-xl border-2 flex flex-col items-center justify-center transition-all cursor-pointer select-none ${
+                className={`relative h-20 sm:h-28 rounded-xl border-2 flex flex-col items-center justify-center transition-all cursor-pointer select-none ${
                   dropSlot === index
                     ? 'border-fuchsia-400 bg-fuchsia-500/20 scale-[1.03]'
                     : selectedSlot === index
@@ -464,7 +477,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               >
                 {card ? (
                   <>
-                    <UnitRig cardId={card.id} mode="thumb" className="w-16 h-12" />
+                    <UnitRig cardId={card.id} mode="thumb" className="w-14 h-10 sm:w-16 sm:h-12" />
                     <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-slate-100 leading-tight text-center px-0.5 truncate w-full">
                       {card.name}
                     </span>
@@ -493,7 +506,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       </div>
 
       {/* Collection — compact Clash-style grid */}
-      <div className="panel-scroll flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4">
+      <div className="panel-scroll flex-1 min-h-0 overflow-y-auto p-2 sm:p-4">
         <div className="mx-auto grid max-w-6xl grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
           {CARD_ORDER.map((id) => {
             const c = CARDS[id];
@@ -607,7 +620,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         </div>
       )}
 
-      <div className="flex shrink-0 items-center justify-between gap-3 px-3.5 sm:px-5 py-2 sm:py-2.5 border-t border-slate-800 bg-slate-950/70">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-2.5 sm:px-5 py-1.5 sm:py-2.5 border-t border-slate-800 bg-slate-950/70">
         <span className="text-xs text-slate-300">
           {ready ? 'Колода сохранена' : `Заполните ещё ${DECK_SIZE - picked.length} слот(а)`}
         </span>

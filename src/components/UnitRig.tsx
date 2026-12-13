@@ -781,21 +781,61 @@ const RigBody: React.FC<{
     return (
       <g className="us-bob">
         <g className="us-rig">
-          <circle r="48" fill={`url(#${uid}-aura)`} />
+          <circle r="46" fill={`url(#${uid}-aura)`} />
+          {[-1, 1].map((s) => (
+            <g key={'n' + s} transform={`translate(0, ${s * 15})`}>
+              <rect x="-30" y="-6.2" width="44" height="12.4" rx="5.4" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.8" />
+              <rect x="-24" y="-3.6" width="34" height="1.8" fill={light} opacity="0.55" />
+              <rect x="-2" y="-8.8" width="12" height="3" rx="1.5" fill="#991b1b" opacity="0.95" />
+              <circle cx="11" cy="0" r="6.2" fill={dark} stroke={accent} strokeWidth="1.6" />
+              <circle cx="11" cy="0" r="3" fill={accent} />
+              <circle cx="11" cy="0" r="1.2" fill="#ffffff" />
+              <g className="us-jet">
+                <polygon points="-29,-4.2 -44,0 -29,4.2" fill={accent} opacity="0.8" />
+                <polygon points="-29,-2 -37,0 -29,2" fill="#ffffff" opacity="0.9" />
+              </g>
+              <circle cx="-22" cy="0" r="1.6" fill="#f97316" />
+            </g>
+          ))}
+          {[-1, 1].map((s) => (
+            <g key={'w' + s}>
+              <path
+                d={`M9,${s * 8} L-3,${s * 30} L-19,${s * 32} L-15,${s * 10} Z`}
+                fill={`url(#${uid}-body)`}
+                stroke="#0b1220"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path d={`M6,${s * 10} L-6,${s * 28} L-15,${s * 29}`} fill="none" stroke="#991b1b" strokeWidth="2.6" strokeLinejoin="round" />
+              <path d={`M0,${s * 14} L-10,${s * 27}`} fill="none" stroke={light} strokeWidth="0.9" opacity="0.55" />
+              <path d={`M-9,${s * 31} L-17,${s * 32}`} fill="none" stroke="#991b1b" strokeWidth="2" />
+              <rect x="-6" y={`${s > 0 ? 18 : -20}`} width="8" height="2.4" rx="1.2" fill={dark} opacity="0.8" />
+            </g>
+          ))}
+          <path
+            d="M46,0 L26,-6.4 L8,-9.6 L-14,-8 L-23,0 L-14,8 L8,9.6 L26,6.4 Z"
+            fill={`url(#${uid}-body)`}
+            stroke="#0b1220"
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          <path d="M46,0 L26,-6.4 L8,-9.6 L-14,-8 L-23,0 L-14,8 L8,9.6 L26,6.4 Z" fill={`url(#${uid}-shade)`} />
+          <path d="M30,-2.6 L44,0 L30,2.6 Z" fill="#991b1b" />
+          <path d="M22,-1 L40,-0.4" stroke={light} strokeWidth="1" opacity="0.6" />
+          <path d="M14,-4.4 L3,-6 L-4,0 L3,6 L14,4.4 Z" fill="#0f172a" stroke="#94a3b8" strokeWidth="1.2" />
+          <path d="M11,-3.2 L5,-4 L1,0" fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.75" />
+          <path d="M-14,-7 L-21,0 L-14,7" fill="none" stroke={accent} strokeWidth="1.4" />
+          {[-1, 1].map((s) => (
+            <g key={'c' + s} transform={`translate(0, ${s * 30})`}>
+              <rect x="2" y="-1.6" width="30" height="3.2" rx="1.6" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="0.8" />
+              <circle cx="33" cy="0" r="2.2" fill="#991b1b" />
+              <circle cx="-8" cy="0" r="2" fill={accent} opacity="0.8" />
+            </g>
+          ))}
           <g className="us-jet">
-            <polygon points="-16,-4 -40,0 -16,4" fill={accent} opacity="0.85" />
-            <polygon points="-16,-2 -34,0 -16,2" fill="#ffffff" opacity="0.9" />
+            <polygon points="-23,-5 -36,0 -23,5" fill={accent} opacity="0.55" />
           </g>
-          <path d="M-18,0 L2,-34 L16,-12 L30,0 L16,12 L2,34 Z" fill={`url(#${uid}-body)`} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M-18,0 L2,-34 L16,-12 L30,0 L16,12 L2,34 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M6,-24 L14,-12 L14,12 L6,24 L-6,18 L-6,-18 Z" fill={dark} opacity="0.55" />
-          <path d="M12,-9 Q24,-6 28,0 Q24,6 12,9 Z" fill="#bae6fd" opacity="0.9" stroke="#ffffff" strokeWidth="1" />
-          <path d="M16,-4 Q22,-3 24,0 L16,0 Z" fill="#ffffff" opacity="0.8" />
-          <circle cx="2" cy="-34" r="2.4" fill="#ef4444" />
-          <circle cx="2" cy="34" r="2.4" fill="#22c55e" />
-          <rect x="-10" y="-30" width="12" height="4" rx="2" fill={dark} stroke={accent} strokeWidth="1" transform="rotate(-20)" />
-          <rect x="-10" y="26" width="12" height="4" rx="2" fill={dark} stroke={accent} strokeWidth="1" transform="rotate(20)" />
-          <circle cx="26" cy="0" r="2" fill="#ffffff" />
+          <circle className="us-core" cx="-6" cy="0" r="4.4" fill={coreFill} />
         </g>
       </g>
     );
@@ -910,43 +950,67 @@ const RigBody: React.FC<{
     return (
       <g className="us-bob">
         <g className="us-rig">
-          <circle r="54" fill={`url(#${uid}-aura)`} />
+          <circle r="56" fill={`url(#${uid}-aura)`} />
           <g className="us-jet">
-            <polygon points="-26,-6 -56,0 -26,6" fill={accent} opacity="0.7" />
+            {[-8, 0, 8].map((y) => (
+              <polygon key={y} points={`-36,${y - 4} -50,${y} -36,${y + 4}`} fill={accent} opacity="0.65" />
+            ))}
           </g>
-          {[-1, 1].map((side) => (
-            <g key={side} transform={`translate(-4, ${side * 30})`}>
-              <rect x="-14" y="-4" width="26" height="8" rx="4" fill={dark} stroke="#0b1220" strokeWidth="1.6" />
-              <g className="us-wheel">
-                <circle r="11" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.6" />
-                <circle r="7" fill={dark} stroke={accent} strokeWidth="1.4" />
-                <circle r="3" fill={accent} />
-              </g>
-              <path d="M-4,-16 L-4,16" stroke={accent} strokeWidth="1.2" opacity="0.6" />
+          <path
+            d="M52,0 L20,-16 L-16,-28 L-34,-28 L-36,-10 L-36,10 L-34,28 L-16,28 L20,16 Z"
+            fill={`url(#${uid}-metal)`}
+            stroke="#0b1220"
+            strokeWidth="2.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M52,0 L20,-16 L-16,-28 L-34,-28 L-36,-10 L-36,10 L-34,28 L-16,28 L20,16 Z"
+            fill={`url(#${uid}-shade)`}
+          />
+          <path d="M44,-1 L18,-10 L-14,-20 L-30,-20 L-32,-7 L-32,7 L-30,20 L-14,20 L18,10 Z" fill={light} opacity="0.16" />
+          <path d="M46,0 L20,-11 L-16,-22 M46,0 L20,11 L-16,22" fill="none" stroke={dark} strokeWidth="1.2" opacity="0.7" />
+          <path d="M36,-6 L8,-14 M36,6 L8,14 M26,-9 L-6,-18 M26,9 L-6,18" fill="none" stroke={dark} strokeWidth="1" opacity="0.55" />
+          {[-24, -14, -4, 6, 16].map((x, i) => (
+            <g key={x}>
+              <rect x={x} y={-6 - i * 0.6} width="5" height="2" fill={accent} opacity="0.5" />
+              <rect x={x} y={4 + i * 0.6} width="5" height="2" fill={accent} opacity="0.5" />
             </g>
           ))}
-          <path d="M-30,0 L-18,-16 L14,-18 L28,-8 L34,0 L28,8 L14,18 L-18,16 Z" fill={`url(#${uid}-body)`} stroke="#0b1220" strokeWidth="2.8" strokeLinejoin="round" />
-          <path d="M-30,0 L-18,-16 L14,-18 L28,-8 L34,0 L28,8 L14,18 L-18,16 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M-14,-10 L8,-12 L16,-6 L-6,-2 Z" fill={dark} opacity="0.5" />
-          {[-1, 1].map((side) => (
-            <g key={side} transform={`translate(2, ${side * 21})`}>
-              <rect x="-12" y="-5.4" width="24" height="10.8" rx="3.4" fill="#1e293b" stroke={accent} strokeWidth="1.2" />
-              <rect x="10" y="-1.8" width="20" height="3.6" rx="1.8" fill={`url(#${uid}-metal)`} />
-              <circle cx="30" cy="0" r="2.2" fill={light} />
-              <rect x="-9" y="-9.6" width="13" height="4.4" rx="2.2" fill={accent} opacity="0.7" />
+          <path d="M-34,-12 L-22,-16 L-22,-8 L-34,-6 Z" fill={`url(#${uid}-steel)`} stroke="#0b1220" strokeWidth="1.4" />
+          <path d="M-34,12 L-22,16 L-22,8 L-34,6 Z" fill={`url(#${uid}-steel)`} stroke="#0b1220" strokeWidth="1.4" />
+          <path d="M-22,-15 L-4,-10 L-4,10 L-22,15 Z" fill={`url(#${uid}-steel)`} stroke="#0b1220" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M-22,-15 L-4,-10 L-4,10 L-22,15 Z" fill={`url(#${uid}-shade)`} />
+          <path d="M-18,-9 L-8,-7 L-8,7 L-18,9 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.4" />
+          <path d="M-16,-4 L-10,-3 L-10,3 L-16,4 Z" fill={accent} opacity="0.9" />
+          <circle cx="-17" cy="-12" r="4" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.2" />
+          <circle cx="-17" cy="12" r="4" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.2" />
+          <circle cx="-17" cy="-12" r="1.6" fill={accent} />
+          <circle cx="-17" cy="12" r="1.6" fill={accent} />
+          <rect x="-2" y="-5" width="16" height="10" rx="2" fill="#0b1220" stroke={accent} strokeWidth="1.2" />
+          <rect x="2" y="-2.4" width="10" height="2" fill="#38bdf8" opacity="0.9" />
+          <rect x="2" y="0.6" width="10" height="2" fill="#38bdf8" opacity="0.6" />
+          <path d="M-36,-8 L-40,-6 L-40,6 L-36,8 Z" fill={`url(#${uid}-steel)`} stroke="#0b1220" strokeWidth="1.4" />
+          {[-8, 0, 8].map((y) => (
+            <g key={'e' + y}>
+              <circle cx="-37" cy={y} r="4.6" fill="#0b1220" stroke={accent} strokeWidth="1.2" />
+              <circle cx="-37" cy={y} r="2.8" fill="#38bdf8" />
+              <circle cx="-37" cy={y} r="1.2" fill="#ffffff" />
             </g>
           ))}
-          <rect x="-14" y="-5" width="12" height="10" rx="2.4" fill={dark} stroke={accent} strokeWidth="1" />
-          {[-2.4, 0, 2.4].map((y) => (
-            <circle key={y} cx="-8" cy={y} r="1.1" fill={light} />
+          {[
+            [10, -9],
+            [10, 9],
+            [-2, -12],
+            [-2, 12],
+            [24, -7],
+            [24, 7],
+          ].map(([x, y], i) => (
+            <g key={i}>
+              <circle cx={x} cy={y} r="2.2" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="0.8" />
+              <rect x={x - 0.6} y={y - 4} width="1.2" height="3" fill={accent} />
+            </g>
           ))}
-          <path d="M-22,-11 L-8,-13 M-22,11 L-8,13" stroke={light} strokeWidth="1.1" opacity="0.5" />
-          <rect x="-6" y="-6" width="24" height="12" rx="4" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.4" />
-          <rect x="0" y="-3" width="12" height="3" rx="1.5" fill={accent} />
-          <polygon points="18,-8 26,0 18,8 12,0" fill="#ffffff" />
-          <path d="M-30,0 L-42,-10 L-38,0 L-42,10 Z" fill={accent} opacity="0.9" />
-          <circle className="us-core" r="6" fill={coreFill} />
-          <circle cx="-16" cy="0" r="2.4" fill="#fde68a" />
+          <circle className="us-core" cx="-10" cy="0" r="3.4" fill={coreFill} />
         </g>
       </g>
     );
