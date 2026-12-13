@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArenasModal } from './components/ArenasModal';
-import { CardArt } from './components/CardArt';
+import { UnitRig } from './components/UnitRig';
 import { DeckModal } from './components/DeckModal';
 import { UnitShowcase } from './components/UnitShowcase';
-import { UnitRig } from './components/UnitRig';
 import { Avatar } from './components/Avatar';
 import { PlayFlow } from './components/PlayFlow';
 import { ArenaSocket } from './net/socket';
@@ -2004,7 +2003,7 @@ export function App() {
                               : 'border-slate-700/80'
                           }`}
                         >
-                          <CardArt cardId={cr.cardId} team="blue" className="w-9 h-9" />
+                          <UnitRig mode="thumb" cardId={cr.cardId} team="blue" className="w-9 h-9" />
                           <span className="text-[10px] font-bold text-slate-200 truncate w-full text-center mt-0.5">
                             {CARDS[cr.cardId].name}
                           </span>

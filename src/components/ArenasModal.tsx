@@ -3,7 +3,7 @@ import { ARENAS, TROPHIES_PER_ARENA, getArenaForTrophies, getArenaProgress, getM
 import { CARDS } from '../game/constants';
 import { getMilestonePreviewLabel } from '../game/progression';
 import type { ArenaTheme, CardReward, ProfileState } from '../game/types';
-import { CardArt } from './CardArt';
+import { UnitRig } from './UnitRig';
 
 interface ArenasModalProps {
   profile: ProfileState;
@@ -158,7 +158,7 @@ export const ArenasModal: React.FC<ArenasModalProps> = ({
                   style={{ animationDelay: `${idx * 70}ms` }}
                   className="animate-reward-pop relative flex flex-col items-center rounded-xl border border-white/15 bg-slate-950/90 p-1.5"
                 >
-                  <CardArt cardId={cr.cardId} team="blue" className="w-10 h-10" />
+                  <UnitRig mode="thumb" cardId={cr.cardId} team="blue" className="w-10 h-10" />
                   <span className="text-[10px] font-bold text-slate-200 truncate w-full text-center mt-0.5">
                     {CARDS[cr.cardId].name}
                   </span>

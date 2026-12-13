@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CARDS } from '../game/constants';
 import type { CardId } from '../game/types';
 import type { ArenaApi } from '../net/api';
-import { CardArt } from './CardArt';
+import { UnitRig } from './UnitRig';
 
 interface ShopPanelProps {
   api: ArenaApi | null;
@@ -102,7 +102,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
                   className="w-16 h-16 rounded-xl border border-white/15 flex items-center justify-center"
                   style={{ backgroundImage: `radial-gradient(circle at 50% 48%, ${card.accent}33, #020617 75%)` }}
                 >
-                  <CardArt cardId={cardId} team="blue" className="w-14 h-14" />
+                  <UnitRig mode="thumb" cardId={cardId} team="blue" className="w-14 h-14" />
                 </div>
                 <div className="mt-1 text-xs font-black text-slate-100 leading-tight">{card.name}</div>
                 <div className="text-[9.5px] font-bold text-amber-300/90 uppercase tracking-wide">
@@ -167,7 +167,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
                   className="w-14 h-14 rounded-xl border border-white/15 flex items-center justify-center"
                   style={{ backgroundImage: `radial-gradient(circle at 50% 48%, ${card.accent}33, #020617 75%)` }}
                 >
-                  <CardArt cardId={lot.cardId} team="blue" className="w-12 h-12" />
+                  <UnitRig mode="thumb" cardId={lot.cardId} team="blue" className="w-12 h-12" />
                 </div>
                 <div className="mt-1 text-[11px] font-black text-slate-100 leading-tight">{card.name}</div>
                 <div className="text-[9px] font-bold text-fuchsia-300/90 uppercase tracking-wide">+3 карты</div>

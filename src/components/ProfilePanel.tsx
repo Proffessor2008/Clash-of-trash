@@ -3,7 +3,7 @@ import { CARDS, CARD_ORDER } from '../game/constants';
 import { getTowerLevelForTrophies } from '../game/progression';
 import type { CardId, ProfileState } from '../game/types';
 import type { ArenaApi } from '../net/api';
-import { CardArt } from './CardArt';
+import { UnitRig } from './UnitRig';
 
 interface ProfilePanelProps {
   api: ArenaApi | null;
@@ -96,7 +96,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
             className="w-14 h-14 rounded-xl border border-white/15 bg-slate-950 flex items-center justify-center shrink-0"
             style={{ backgroundImage: `radial-gradient(circle at 50% 48%, ${CARDS[favorite.id].accent}33, #020617 75%)` }}
           >
-            <CardArt cardId={favorite.id} team="blue" className="w-12 h-12" />
+            <UnitRig mode="thumb" cardId={favorite.id} team="blue" className="w-12 h-12" />
           </div>
           <div className="min-w-0">
             <div className="text-sm font-black text-slate-100">{CARDS[favorite.id].name}</div>
@@ -112,7 +112,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
         <div className="grid grid-cols-4 gap-1.5">
           {deck.map((id, index) => (
             <div key={`${id}-${index}`} className="relative aspect-[3/4] rounded-lg border border-cyan-500/40 bg-cyan-950/20 flex flex-col items-center justify-center p-1">
-              <CardArt cardId={id} team="blue" className="w-9 h-9" />
+              <UnitRig mode="thumb" cardId={id} team="blue" className="w-9 h-9" />
               <span className="text-[8px] font-bold text-slate-200 truncate w-full text-center">{CARDS[id].name}</span>
             </div>
           ))}

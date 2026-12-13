@@ -202,33 +202,27 @@ export const WaveFigure: React.FC<{ cardId: CardId; uid: string; single?: boolea
   }
 
   if (cardId === 'colossus') {
-    const legs = [
-      { x: -26, y: -1, d: '0s' },
-      { x: 0, y: -1, d: '0.35s' },
-      { x: 26, y: -1, d: '0.7s' },
-      { x: -26, y: 1, d: '0.5s' },
-      { x: 0, y: 1, d: '0.15s' },
-      { x: 26, y: 1, d: '0.9s' },
-    ];
     return (
       <g className="us-bob">
         <g className="us-rig">
           <circle r="86" fill={`url(#${uid}-halo)`} />
-          {legs.map((leg, i) => (
-            <g key={i} transform={`translate(${leg.x}, ${leg.y * 30}) scale(1, ${leg.y})`}>
-              <g className="us-leg" style={{ animationDelay: leg.d }}>
-                <path
-                  d="M0,0 L10,18 L2,34"
-                  fill="none"
-                  stroke="#334155"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="2" cy="34" r="4" fill="#facc15" />
+          {[-1, 1].map((side) =>
+            [-20, 0, 20].map((x, i) => (
+              <g key={side + '-' + x} transform={`translate(${x}, ${side * 15})`}>
+                <g className="us-leg" style={{ animationDelay: `${i * 0.2 + (side > 0 ? 0.1 : 0)}s` }}>
+                  <path
+                    d={`M0,0 L${side * 7},10 L${side * 4},24`}
+                    fill="none"
+                    stroke="#334155"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx={side * 4} cy={24} r="3.2" fill="#facc15" />
+                </g>
               </g>
-            </g>
-          ))}
+            ))
+          )}
           {[0, 1, 2].map((i) => (
             <g key={i} transform={`translate(${-38 - i * 10}, ${6 + i * 6})`}>
               <circle className="us-smoke" r={4 + i * 1.4} fill="#64748b" opacity="0.35" style={{ animationDelay: `${i * 0.3}s` }} />

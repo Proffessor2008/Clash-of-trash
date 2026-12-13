@@ -2077,8 +2077,15 @@ export class ArenaRenderer {
   /** Same sizing rules for a live unit and for the placement ghost. */
   private rigSpriteSizeFor(cardId: CardId, radius: number, isBuilding: boolean): number {
     const wave = cardId === 'shards' || cardId === 'wasps' || cardId === 'raider' || cardId === 'duelist' || cardId === 'pyromancer' || cardId === 'colossus' ? 1.5 : 1;
-    // Push units must feel heavy: an extra size step on the battlefield.
-    const heavy = cardId === 'golem' || cardId === 'colossus' || cardId === 'dreadnought' || cardId === 'leviathan' ? 1.58 : 1;
+    // Push units are heavy, but the colossus is a walker: it must not dwarf the bridge.
+    const heavy =
+      cardId === 'colossus'
+        ? 0.58
+        : cardId === 'golem' || cardId === 'dreadnought'
+          ? 1.18
+          : cardId === 'leviathan'
+            ? 1.25
+            : 1;
     const base = isBuilding ? radius * 4.8 : radius * 5.6;
     return base * wave * heavy * (SPRITE_SCALE[cardId] ?? 1);
   }
@@ -2149,9 +2156,34 @@ export class ArenaRenderer {
       }
       ctx.rotate(cur);
     }
-    // The ballista points its bolt up; the red side mirrors it down to face its enemy.
-    if (u.isBuilding && u.cardId === 'crossbow' && u.team === 'red') ctx.scale(1, -1);
+    // The ballista turns toward its shot; its bolt points up, hence the +90° offset.
+    if (u.isBuilding && u.cardId === 'crossbow') ctx.rotate(cur + Math.PI / 2);
     ctx.drawImage(sprite, -size / 2, -size * 0.55, size, size);
+    // Live string draw on the battlefield: the static sprite cannot animate its bow.
+    if (u.cardId === 'crossbow' && u.attackAnim > 0.05) {
+      const k = size / 160;
+      const pull = Math.sin(Math.min(1, u.attackAnim) * Math.PI) * 12;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.lineWidth = Math.max(1, 1.4 * k * 2);
+      ctx.beginPath();
+      ctx.moveTo(-32 * k, 8 * k);
+      ctx.lineTo(0, (16 + pull) * k);
+      ctx.lineTo(32 * k, 8 * k);
+      ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = Math.max(1.2, 2.4 * k * 2);
+      ctx.beginPath();
+      ctx.moveTo(0, (12 + pull) * k);
+      ctx.lineTo(0, -30 * k);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, -36 * k);
+      ctx.lineTo(4 * k, -28 * k);
+      ctx.lineTo(-4 * k, -28 * k);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
     return true;
   }

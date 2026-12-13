@@ -16,7 +16,7 @@ import {
   type TrainingOptions,
 } from '../game/matchRules';
 import type { CardId, Difficulty } from '../game/types';
-import { CardArt } from './CardArt';
+import { UnitRig } from './UnitRig';
 
 interface TrainingSetupProps {
   playerDeck: CardId[];
@@ -601,7 +601,7 @@ export const TrainingSetup: React.FC<TrainingSetupProps> = ({ playerDeck, initia
                         : 'border-slate-700/70 bg-slate-900/50 hover:border-slate-500'
                     }`}
                   >
-                    <CardArt cardId={id} team="blue" className="h-8 w-8" />
+                    <UnitRig mode="thumb" cardId={id} team="blue" className="h-8 w-8" />
                     <span className="mt-0.5 w-full truncate text-center text-[7.5px] font-bold text-slate-200">
                       {card.name}
                     </span>
