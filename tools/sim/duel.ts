@@ -90,7 +90,7 @@ const cases: Case[] = [
   { a: 'raider', b: 'pylon', expect: 'a', note: 'building-only pressure out-trades the turret' },
   { a: 'raider', b: 'swarm', expect: 'b', note: 'swarm free-hits a building-only raider' },
   { a: 'colossus', b: 'sniper', expect: 'b', note: 'sniper out-ranges and free-hits the siege walker' },
-  { a: 'colossus', b: 'pylon', expect: 'a', note: '180 range beats the 152 turret' },
+  { a: 'colossus', b: 'pylon', expect: 'a', note: '230 range beats the 152 turret' },
   { a: 'shards', b: 'imp', expect: 'b', note: 'one blast wipes the trio' },
   { a: 'shards', b: 'archer', expect: 'b', note: 'archer one-shots each shard' },
   { a: 'pyromancer', b: 'duelist', expect: 'b', note: 'two 300-damage swings end the caster' },

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArenasModal } from './components/ArenasModal';
 import { UnitRig } from './components/UnitRig';
+import { FieldRigs } from './components/FieldRigs';
 import { DeckModal } from './components/DeckModal';
 import { UnitShowcase } from './components/UnitShowcase';
 import { Avatar } from './components/Avatar';
@@ -261,6 +262,8 @@ export function App() {
       (team, slot) => triggerDeny(team, slot)
     );
     const renderer = new ArenaRenderer();
+    renderer.liveUnitRigs = true;
+    engine.liveSpellVisuals = true;
     engineRef.current = engine;
     rendererRef.current = renderer;
     setHud(engine.getSnapshot());
@@ -1368,6 +1371,8 @@ export function App() {
             }}
             className="block w-full h-full touch-none cursor-crosshair"
           />
+
+          <FieldRigs engineRef={engineRef} rendererRef={rendererRef} width={canvasSize.w} height={canvasSize.h} />
 
           {/* Compact desktop hotkey legend subtly floating outside the bridge lanes only when PC 2P upright mode is chosen */}
           {isLocal2P && !flipP2 && hud.phase === 'playing' && (

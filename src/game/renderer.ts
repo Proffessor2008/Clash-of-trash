@@ -222,6 +222,8 @@ function drawTileGlyph(
 
 export class ArenaRenderer {
   public quality: GraphicsQuality = 'high';
+  /** Troop bodies are rendered by the live SVG layer (same rigs as the previews). */
+  public liveUnitRigs = false;
 
   public setQuality(quality: GraphicsQuality): void {
     this.quality = quality;
@@ -799,7 +801,7 @@ export class ArenaRenderer {
         u.cardId === 'leviathan' ||
         u.cardId === 'bulwark'
       ) {
-        this.drawUnitHp(ctx, u);
+        if (!this.liveUnit(u)) this.drawUnitHp(ctx, u);
       }
     }
 
@@ -1403,6 +1405,9 @@ export class ArenaRenderer {
 
     const leftUnlocked = engine.isPocketUnlocked(pv.team, 'left');
     const rightUnlocked = engine.isPocketUnlocked(pv.team, 'right');
+    // Both enemy side towers are down: draw one continuous pocket instead of
+    // two halves separated by a dead centre strip.
+    const mergedPocket = leftUnlocked && rightUnlocked;
 
     const baseRect =
       pv.team === 'blue'
@@ -1410,19 +1415,27 @@ export class ArenaRenderer {
         : { x: PLAY_LEFT + 2, y: PLAY_TOP + 2, w: PLAY_RIGHT - PLAY_LEFT - 4, h: RIVER_TOP - DEPLOY_MARGIN_RIVER + 4 - PLAY_TOP };
 
     const validRects = [baseRect];
-    if (leftUnlocked) {
+    if (mergedPocket) {
       validRects.push(
         pv.team === 'blue'
-          ? { x: PLAY_LEFT + 2, y: POCKET_BLUE_MIN_Y - 6, w: ARENA_W / 2 - PLAY_LEFT - 8, h: RIVER_TOP - DEPLOY_MARGIN_RIVER - POCKET_BLUE_MIN_Y + 12 }
-          : { x: PLAY_LEFT + 2, y: RIVER_BOTTOM + DEPLOY_MARGIN_RIVER - 6, w: ARENA_W / 2 - PLAY_LEFT - 8, h: POCKET_RED_MAX_Y - (RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) + 12 }
+          ? { x: PLAY_LEFT + 2, y: POCKET_BLUE_MIN_Y - 6, w: PLAY_RIGHT - PLAY_LEFT - 4, h: RIVER_TOP - DEPLOY_MARGIN_RIVER - POCKET_BLUE_MIN_Y + 12 }
+          : { x: PLAY_LEFT + 2, y: RIVER_BOTTOM + DEPLOY_MARGIN_RIVER - 6, w: PLAY_RIGHT - PLAY_LEFT - 4, h: POCKET_RED_MAX_Y - (RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) + 12 }
       );
-    }
-    if (rightUnlocked) {
-      validRects.push(
-        pv.team === 'blue'
-          ? { x: ARENA_W / 2 + 6, y: POCKET_BLUE_MIN_Y - 6, w: PLAY_RIGHT - ARENA_W / 2 - 8, h: RIVER_TOP - DEPLOY_MARGIN_RIVER - POCKET_BLUE_MIN_Y + 12 }
-          : { x: ARENA_W / 2 + 6, y: RIVER_BOTTOM + DEPLOY_MARGIN_RIVER - 6, w: PLAY_RIGHT - ARENA_W / 2 - 8, h: POCKET_RED_MAX_Y - (RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) + 12 }
-      );
+    } else {
+      if (leftUnlocked) {
+        validRects.push(
+          pv.team === 'blue'
+            ? { x: PLAY_LEFT + 2, y: POCKET_BLUE_MIN_Y - 6, w: ARENA_W / 2 - PLAY_LEFT - 8, h: RIVER_TOP - DEPLOY_MARGIN_RIVER - POCKET_BLUE_MIN_Y + 12 }
+            : { x: PLAY_LEFT + 2, y: RIVER_BOTTOM + DEPLOY_MARGIN_RIVER - 6, w: ARENA_W / 2 - PLAY_LEFT - 8, h: POCKET_RED_MAX_Y - (RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) + 12 }
+        );
+      }
+      if (rightUnlocked) {
+        validRects.push(
+          pv.team === 'blue'
+            ? { x: ARENA_W / 2 + 6, y: POCKET_BLUE_MIN_Y - 6, w: PLAY_RIGHT - ARENA_W / 2 - 8, h: RIVER_TOP - DEPLOY_MARGIN_RIVER - POCKET_BLUE_MIN_Y + 12 }
+            : { x: ARENA_W / 2 + 6, y: RIVER_BOTTOM + DEPLOY_MARGIN_RIVER - 6, w: PLAY_RIGHT - ARENA_W / 2 - 8, h: POCKET_RED_MAX_Y - (RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) + 12 }
+        );
+      }
     }
 
     if (showForbiddenHatch) {
@@ -1430,17 +1443,24 @@ export class ArenaRenderer {
       const oppH = pv.team === 'blue' ? RIVER_TOP - PLAY_TOP : PLAY_BOTTOM - (RIVER_BOTTOM + DEPLOY_MARGIN_RIVER - 6);
       ctx.save();
       ctx.fillStyle = this.hatchPattern ?? 'rgba(244, 63, 94, 0.12)';
-      if (!leftUnlocked) ctx.fillRect(PLAY_LEFT + 2, oppY, ARENA_W / 2 - PLAY_LEFT - 4, oppH);
-      else {
+      if (mergedPocket) {
+        // Full-width locked strip above the merged pocket (no centre seam).
         const lockH = pv.team === 'blue' ? POCKET_BLUE_MIN_Y - 8 - PLAY_TOP : PLAY_BOTTOM - (POCKET_RED_MAX_Y + 8);
         const lockY = pv.team === 'blue' ? PLAY_TOP : POCKET_RED_MAX_Y + 8;
-        ctx.fillRect(PLAY_LEFT + 2, lockY, ARENA_W / 2 - PLAY_LEFT - 4, lockH);
-      }
-      if (!rightUnlocked) ctx.fillRect(ARENA_W / 2 + 2, oppY, PLAY_RIGHT - ARENA_W / 2 - 4, oppH);
-      else {
-        const lockH = pv.team === 'blue' ? POCKET_BLUE_MIN_Y - 8 - PLAY_TOP : PLAY_BOTTOM - (POCKET_RED_MAX_Y + 8);
-        const lockY = pv.team === 'blue' ? PLAY_TOP : POCKET_RED_MAX_Y + 8;
-        ctx.fillRect(ARENA_W / 2 + 2, lockY, PLAY_RIGHT - ARENA_W / 2 - 4, lockH);
+        ctx.fillRect(PLAY_LEFT + 2, lockY, PLAY_RIGHT - PLAY_LEFT - 4, lockH);
+      } else {
+        if (!leftUnlocked) ctx.fillRect(PLAY_LEFT + 2, oppY, ARENA_W / 2 - PLAY_LEFT - 4, oppH);
+        else {
+          const lockH = pv.team === 'blue' ? POCKET_BLUE_MIN_Y - 8 - PLAY_TOP : PLAY_BOTTOM - (POCKET_RED_MAX_Y + 8);
+          const lockY = pv.team === 'blue' ? PLAY_TOP : POCKET_RED_MAX_Y + 8;
+          ctx.fillRect(PLAY_LEFT + 2, lockY, ARENA_W / 2 - PLAY_LEFT - 4, lockH);
+        }
+        if (!rightUnlocked) ctx.fillRect(ARENA_W / 2 + 2, oppY, PLAY_RIGHT - ARENA_W / 2 - 4, oppH);
+        else {
+          const lockH = pv.team === 'blue' ? POCKET_BLUE_MIN_Y - 8 - PLAY_TOP : PLAY_BOTTOM - (POCKET_RED_MAX_Y + 8);
+          const lockY = pv.team === 'blue' ? PLAY_TOP : POCKET_RED_MAX_Y + 8;
+          ctx.fillRect(ARENA_W / 2 + 2, lockY, PLAY_RIGHT - ARENA_W / 2 - 4, lockH);
+        }
       }
       ctx.restore();
     }
@@ -1497,6 +1517,48 @@ export class ArenaRenderer {
               : pv.cardId === 'pyromancer'
                 ? (def.splashRadius ?? 55)
                 : 0;
+
+    if (pv.cardId === 'log') {
+      const dir = pv.team === 'blue' ? -1 : 1;
+      const bridgeStart = pv.team === 'blue' ? RIVER_BOTTOM : RIVER_TOP;
+      const enemyTowerY = TOWER_POSITIONS[getEnemyTeam(pv.team)].left.y;
+      const endY = gy + dir * (Math.abs(enemyTowerY - bridgeStart) + 5);
+      const halfW = (def.spellRadius ?? 30) * 1.05;
+      const top = Math.min(gy, endY);
+      const height = Math.abs(endY - gy);
+      // Full travel corridor of the rolling log.
+      ctx.globalAlpha = affordable ? 0.2 : 0.1;
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(gx - halfW, top, halfW * 2, height);
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(gx - halfW * 0.55, top, halfW * 1.1, height);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = affordable ? 'rgba(251, 191, 36, 0.9)' : 'rgba(248, 113, 113, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -t * 60;
+      for (const ex of [gx - halfW, gx + halfW]) {
+        ctx.beginPath();
+        ctx.moveTo(ex, gy);
+        ctx.lineTo(ex, endY);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      const logSprite = getRigSprite('log', pv.team);
+      if (logSprite) {
+        const size = Math.max(64, (def.spellRadius ?? 30) * 3.6);
+        ctx.globalAlpha = affordable ? 0.6 : 0.28;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(dir < 0 ? -Math.PI / 2 : Math.PI / 2);
+        ctx.drawImage(logSprite, -size / 2, -size * 0.55, size, size);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      return;
+    }
 
     if (areaR > 0) {
       const ringColor =
@@ -1612,6 +1674,18 @@ export class ArenaRenderer {
       ctx.moveTo(gx, gy + 7);
       ctx.lineTo(gx, gy + 18);
       ctx.stroke();
+
+      // Spells also get a model ghost, matching the card and the field rig.
+      const spellGhost = getRigSprite(pv.cardId, pv.team);
+      if (spellGhost) {
+        const ghostSize = Math.max(48, (def.radius ?? 16) * 3.1);
+        ctx.globalAlpha = affordable ? 0.8 : 0.38;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.drawImage(spellGhost, -ghostSize / 2, -ghostSize * 0.5, ghostSize, ghostSize);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
     } else {
       const offsets =
         def.count === 4 ? SWARM_OFFSETS : def.count === 3 ? TRIO_OFFSETS : [{ dx: 0, dy: 0 }];
@@ -2118,6 +2192,15 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
+  /** Troop bodies are drawn by the live SVG layer so preview and field share animations. */
+  private liveUnit(u: Unit): boolean {
+    return this.liveUnitRigs && u.deployTimer <= 0;
+  }
+
+  public spriteSizeFor(u: Unit): number {
+    return this.rigSpriteSize(u);
+  }
+
   /** Draws the exact SVG rig used by the deck preview. Returns false until it is cached. */
   private drawRigSprite(
     ctx: CanvasRenderingContext2D,
@@ -2291,7 +2374,7 @@ export class ArenaRenderer {
       ctx.translate(u.x, drawY);
       const s = 0.45 + spawnK * 0.55;
       ctx.scale(s, s);
-      if (!this.drawRigSprite(ctx, u, 0, 0, 0, 0.28 + spawnK * 0.72, 1 / s, false)) {
+      if (!this.liveUnit(u) && !this.drawRigSprite(ctx, u, 0, 0, 0, 0.28 + spawnK * 0.72, 1 / s, false)) {
         this.drawArchetypeGeometry(ctx, u.cardId, u.team, 0, 0, u.angle, u.radius, u.attackAnim, u.hitFlash, t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
       }
     } else {
@@ -2299,7 +2382,7 @@ export class ArenaRenderer {
       if (veil) {
         ctx.save();
         ctx.globalAlpha = 0.3 + Math.sin(t * 3.4 + u.id) * 0.05;
-        if (!this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
+        if (!this.liveUnit(u) && !this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
           this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
         }
         ctx.restore();
@@ -2312,7 +2395,7 @@ export class ArenaRenderer {
         ctx.ellipse(u.x, drawY + 2, u.radius + 5, (u.radius + 5) * 0.6, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-      } else if (!this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
+      } else if (!this.liveUnit(u) && !this.drawRigSprite(ctx, u, u.x + stunJx, drawY, u.angle, 1)) {
         this.drawArchetypeGeometry(ctx, u.cardId, u.team, u.x + stunJx, drawY, u.angle, u.radius, u.attackAnim, u.hitFlash, frozen ? u.id : t, lifeRatio, u.walkPhase, u.chargeRatio, spawnProg, u.spawnPulse);
       }
       this.drawMeleeSwing(ctx, u, drawY);
@@ -4702,6 +4785,8 @@ export class ArenaRenderer {
   }
 
   private drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, t: number): void {
+    // Orb and flak fly as live rigs on the SVG layer, with their real cast animations.
+    if (this.liveUnitRigs && (p.kind === 'orb' || p.kind === 'flak' || p.kind === 'log')) return;
     if (p.kind === 'log') {
       ctx.save();
       ctx.translate(p.x, p.y + 6);
@@ -4936,6 +5021,45 @@ export class ArenaRenderer {
       ctx.lineTo(-20, -3.4);
       ctx.lineTo(-17, 0);
       ctx.lineTo(-20, 3.4);
+      ctx.closePath();
+      ctx.fill();
+    } else if (p.kind === 'necro') {
+      // Necromancer crystal lance: green-cyan shard with a long spectral trail.
+      const trail = ctx.createLinearGradient(-40, 0, 2, 0);
+      trail.addColorStop(0, 'rgba(52, 211, 153, 0)');
+      trail.addColorStop(0.45, 'rgba(52, 211, 153, 0.55)');
+      trail.addColorStop(1, 'rgba(224, 242, 254, 0.95)');
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-44, 0);
+      ctx.lineTo(-4, 0);
+      ctx.stroke();
+      const halo = ctx.createRadialGradient(6, 0, 1, 6, 0, 13);
+      halo.addColorStop(0, '#ffffff');
+      halo.addColorStop(0.45, '#7dd3fc');
+      halo.addColorStop(1, 'rgba(52, 211, 153, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(6, 0, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(4, -6);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(4, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(6, -2.4);
+      ctx.lineTo(6, 2.4);
       ctx.closePath();
       ctx.fill();
     } else if (p.kind === 'air') {

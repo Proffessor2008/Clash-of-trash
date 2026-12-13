@@ -39,6 +39,8 @@ interface Stat {
   elixir: number;
   crowns: number;
   opponentCrowns: number;
+  towerHpFor: number;
+  towerHpAgainst: number;
 }
 
 const stats = new Map<CardId, Stat>();
@@ -53,6 +55,8 @@ for (const id of CARD_ORDER) {
     elixir: 0,
     crowns: 0,
     opponentCrowns: 0,
+    towerHpFor: 0,
+    towerHpAgainst: 0,
   });
 }
 
@@ -83,7 +87,15 @@ function randomDeck(): CardId[] {
   return shuffle(CARD_ORDER).slice(0, 8);
 }
 
-function addSide(deck: CardId[], statsSide: PlayerStats, outcome: 'win' | 'loss' | 'draw', crowns: number, opponentCrowns: number): void {
+function addSide(
+  deck: CardId[],
+  statsSide: PlayerStats,
+  outcome: 'win' | 'loss' | 'draw',
+  crowns: number,
+  opponentCrowns: number,
+  towerHp: number,
+  opponentTowerHp: number
+): void {
   for (const cardId of new Set(deck)) {
     const row = stats.get(cardId)!;
     row.matches += 1;
@@ -92,6 +104,8 @@ function addSide(deck: CardId[], statsSide: PlayerStats, outcome: 'win' | 'loss'
     else row.draws += 1;
     row.crowns += crowns;
     row.opponentCrowns += opponentCrowns;
+    row.towerHpFor += towerHp;
+    row.towerHpAgainst += opponentTowerHp;
     const byCard = statsSide.byCard?.[cardId];
     row.plays += byCard?.plays ?? 0;
     row.elixir += byCard?.elixir ?? 0;
@@ -113,13 +127,13 @@ for (let i = 0; i < totalMatches; i++) {
   errors += result.errors.length;
   if (result.winner === 'draw' || result.winner === 'timeout') {
     draws++;
-    addSide(blue, result.blueStats, 'draw', result.blueCrowns, result.redCrowns);
-    addSide(red, result.redStats, 'draw', result.redCrowns, result.blueCrowns);
+    addSide(blue, result.blueStats, 'draw', result.blueCrowns, result.redCrowns, result.blueTowerHp, result.redTowerHp);
+    addSide(red, result.redStats, 'draw', result.redCrowns, result.blueCrowns, result.redTowerHp, result.blueTowerHp);
   } else {
     decided++;
     const blueWon = result.winner === 'blue';
-    addSide(blue, result.blueStats, blueWon ? 'win' : 'loss', result.blueCrowns, result.redCrowns);
-    addSide(red, result.redStats, blueWon ? 'loss' : 'win', result.redCrowns, result.blueCrowns);
+    addSide(blue, result.blueStats, blueWon ? 'win' : 'loss', result.blueCrowns, result.redCrowns, result.blueTowerHp, result.redTowerHp);
+    addSide(red, result.redStats, blueWon ? 'loss' : 'win', result.redCrowns, result.blueCrowns, result.redTowerHp, result.blueTowerHp);
   }
   if ((i + 1) % 50 === 0) {
     process.stdout.write('\r' + (i + 1) + '/' + totalMatches + ' matches');
@@ -134,6 +148,10 @@ const rows = [...stats.values()]
     const wp = games > 0 ? row.wins / games : 0;
     const ci = games > 0 ? 1.96 * Math.sqrt((wp * (1 - wp)) / games) * 100 : 0;
     const crownTotal = row.crowns + row.opponentCrowns;
+    const avgCrownFor = row.matches > 0 ? row.crowns / row.matches : 0;
+    const avgCrownAgainst = row.matches > 0 ? row.opponentCrowns / row.matches : 0;
+    const avgCrownDiff = avgCrownFor - avgCrownAgainst;
+    const avgHpMargin = row.matches > 0 ? (row.towerHpFor - row.towerHpAgainst) / row.matches : 0;
     return {
       ...row,
       cost: CARDS[row.cardId].cost,
@@ -142,6 +160,11 @@ const rows = [...stats.values()]
       ci: ci,
       useRate: sideDecks > 0 ? (row.matches / sideDecks) * 100 : 0,
       crownShare: crownTotal > 0 ? (row.crowns / crownTotal) * 100 : null,
+      avgCrownFor,
+      avgCrownAgainst,
+      avgCrownDiff,
+      avgHpMargin,
+      quality: avgCrownDiff + avgHpMargin / 3000,
       avgPlays: row.matches > 0 ? row.plays / row.matches : 0,
       avgElixir: row.matches > 0 ? row.elixir / row.matches : 0,
     };
@@ -154,11 +177,14 @@ console.log(
 );
 console.log('errors:', errorsSeen.size ? Array.from(errorsSeen).slice(0, 6).join(' | ') : 'none');
 console.log('');
-console.log('card        cost    n     win%   95%CI   use%   crown%  plays/elixir');
+console.log('card        cost    n     win%   95%CI   use%   crown%  crowns    hp±   q     plays/elixir');
 const outliers: string[] = [];
+const qualityOutliers: string[] = [];
 for (const row of rows) {
   const flag = row.winRate !== null && row.matches >= minSample && (row.winRate < 45 || row.winRate > 55);
+  const qualityFlag = row.matches >= minSample && Math.abs(row.quality) > 0.6;
   if (flag) outliers.push(row.cardId + ' ' + row.winRate!.toFixed(1) + '%');
+  if (qualityFlag) qualityOutliers.push(row.cardId + ' q=' + row.quality.toFixed(2));
   console.log(
     row.cardId.padEnd(11) +
       String(row.cost).padStart(3) +
@@ -167,15 +193,19 @@ for (const row of rows) {
       '  ±' + row.ci.toFixed(1).padStart(4) +
       '  ' + row.useRate.toFixed(1).padStart(5) +
       '  ' + (row.crownShare === null ? '   —' : row.crownShare.toFixed(1).padStart(5)) +
+      '  ' + row.avgCrownFor.toFixed(1) + '-' + row.avgCrownAgainst.toFixed(1) +
+      '  ' + (row.avgHpMargin >= 0 ? '+' : '') + Math.round(row.avgHpMargin).toString().padStart(4) +
+      '  ' + (row.quality >= 0 ? '+' : '') + row.quality.toFixed(2).padStart(5) +
       '  ' + row.avgPlays.toFixed(2) + '/' + row.avgElixir.toFixed(1) +
-      (flag ? '  <-- OUT' : '')
+      (flag || qualityFlag ? '  <-- OUT' : '')
   );
 }
 console.log('');
 console.log('outliers (|winrate-50| > 5 with n >= ' + minSample + '): ' + (outliers.join(', ') || 'none'));
+console.log('quality outliers (|crownDiff + hpMargin/3000| > 0.6): ' + (qualityOutliers.join(', ') || 'none'));
 fs.writeFileSync(
   '.tmp/card-audit.csv',
-  'card_id,name,cost,matches,wins,losses,draws,win_rate,ci95,use_rate,crown_share,plays,elixir\n' +
+  'card_id,name,cost,matches,wins,losses,draws,win_rate,ci95,use_rate,crown_share,avg_crowns_for,avg_crowns_against,avg_crown_diff,avg_hp_margin,quality,plays,elixir\n' +
     rows
       .map((r) =>
         [
@@ -190,6 +220,11 @@ fs.writeFileSync(
           r.ci.toFixed(2),
           r.useRate.toFixed(2),
           r.crownShare === null ? '' : r.crownShare.toFixed(2),
+          r.avgCrownFor.toFixed(3),
+          r.avgCrownAgainst.toFixed(3),
+          r.avgCrownDiff.toFixed(3),
+          r.avgHpMargin.toFixed(1),
+          r.quality.toFixed(3),
           r.plays,
           r.elixir,
         ].join(',')

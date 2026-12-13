@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameEngine } from '../../src/game/engine';
-import type { CardId, GameAudio, HudSnapshot, SoundCue } from '../../src/game/types';
+import { ARENA_W, POCKET_BLUE_MIN_Y, POCKET_RED_MAX_Y, RIVER_BOTTOM } from '../../src/game/constants';
+import type { CardId, GameAudio, HudSnapshot, SoundCue, Team } from '../../src/game/types';
 import { OnlineSoundRecorder } from '../src/onlineAudio';
 import type { MatchState } from '../../src/game/net-protocol';
 import { hudFromState, resultFromEnd, resultFromOver, syncEngineFromState } from '../../src/net/remoteMatch';
@@ -187,4 +188,95 @@ test('онлайн: звуковые события из снапшота про
     { id: 'melee' },
     { id: 'towerShot', heavy: true },
   ]);
+});
+test('территория: две снесённые боковые башни объединяют зоны высадки', () => {
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.mode = 'online';
+  engine.phase = 'playing';
+  const centerX = ARENA_W / 2;
+  const bluePocketY = POCKET_BLUE_MIN_Y + 20;
+  const redPocketY = POCKET_RED_MAX_Y - 20;
+
+  const destroySideTowers = (team: Team, slots: Array<'left' | 'right'>): void => {
+    for (const tower of engine.towers) {
+      if (tower.team === team && tower.slot !== 'citadel' && slots.includes(tower.slot)) {
+        tower.destroyed = true;
+      }
+    }
+  };
+
+  // No side tower destroyed: the forward centre strip is not deployable.
+  assert.equal(engine.isInsideTerritory('blue', 'fighter', centerX, bluePocketY), false);
+  assert.equal(engine.isInsideTerritory('red', 'fighter', centerX, redPocketY), false);
+
+  // One side tower: only its half opens, the centre stays blocked.
+  destroySideTowers('red', ['left']);
+  assert.equal(engine.isPocketUnlocked('blue', 'left'), true);
+  assert.equal(engine.isInsideTerritory('blue', 'fighter', ARENA_W / 2 - 60, bluePocketY), true);
+  assert.equal(engine.isInsideTerritory('blue', 'fighter', centerX, bluePocketY), false);
+  assert.ok(
+    engine.clampDropPoint('blue', 'fighter', centerX, bluePocketY).y >= RIVER_BOTTOM + 16,
+    'при одной башне центр должен откатываться в базовую зону'
+  );
+
+  // Both side towers: the pockets merge into one continuous deployable area.
+  destroySideTowers('red', ['right']);
+  assert.equal(engine.isInsideTerritory('blue', 'fighter', centerX, bluePocketY), true);
+  const clampedBlue = engine.clampDropPoint('blue', 'fighter', centerX, bluePocketY);
+  assert.ok(Math.abs(clampedBlue.x - centerX) < 1);
+  assert.ok(Math.abs(clampedBlue.y - bluePocketY) < 1, 'центр не должен откатываться в базу');
+
+  // Red uses the same merged rule for the destroyed blue towers.
+  destroySideTowers('blue', ['left', 'right']);
+  assert.equal(engine.isInsideTerritory('red', 'fighter', centerX, redPocketY), true);
+  const clampedRed = engine.clampDropPoint('red', 'fighter', centerX, redPocketY);
+  assert.ok(Math.abs(clampedRed.y - redPocketY) < 1);
+});
+
+test('деплой: юнит — валидная цель, получает урон и может погибнуть, но не двигается и не атакует', () => {
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.mode = 'online';
+  engine.phase = 'playing';
+  engine.units = [];
+
+  const spawn = (
+    engine as unknown as {
+      spawnSingleUnit: (team: Team, cardId: CardId, x: number, y: number, deploy?: number) => void;
+    }
+  ).spawnSingleUnit.bind(engine);
+  spawn('blue', 'fighter', 270, 300, 30);
+  spawn('red', 'fighter', 270, 278, 0);
+
+  const blue = engine.units.find((unit) => unit.team === 'blue')!;
+  const red = engine.units.find((unit) => unit.team === 'red')!;
+  assert.ok(blue.deployTimer > 0);
+  assert.equal(blue.hp, blue.maxHp);
+
+  // Enemies acquire and shoot a deploying unit immediately.
+  assert.equal((engine as any).canUnitTarget(red, blue), true);
+  const redTower = engine.towers.find((tower) => tower.team === 'red' && tower.slot !== 'citadel')!;
+  assert.equal((engine as any).canTowerTarget(redTower, blue), true);
+
+  const startX = blue.x;
+  const startY = blue.y;
+  const startHp = blue.hp;
+  for (let i = 0; i < 45; i += 1) engine.step(1 / 30);
+
+  assert.ok(blue.deployTimer > 0, 'деплой ещё идёт');
+  assert.ok(blue.hp < startHp, 'юнит получает урон во время деплоя');
+  assert.equal(blue.x, startX, 'юнит не двигается во время деплоя');
+  assert.equal(blue.y, startY);
+  assert.equal(blue.lockedTargetKey, null, 'юнит не выбирает цель');
+  assert.equal(blue.attackAnim, 0, 'юнит не атакует');
+
+  // Death during deploy is allowed; cleanup removes the unit.
+  (engine as any).applyDamage(
+    'red',
+    { key: `u:${blue.id}`, kind: 'unit', unit: blue, x: blue.x, y: blue.y, radius: blue.radius },
+    99999,
+    true
+  );
+  engine.step(1 / 30);
+  assert.equal(blue.hp, 0);
+  assert.equal(engine.units.some((unit) => unit.id === blue.id), false);
 });

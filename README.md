@@ -52,6 +52,7 @@ npm run sim:2v2              # 2v2: пары из пула архетипов
 npm run sim:matrix           # 9 колод × 20 боёв на пару
 npm run sim:live -- "http://127.0.0.1:8787/api/balance/cards?mode=ranked&days=30" 500 200
                              # live-аудит 45–55% / 25% по серверной телеметрии
+npm run sim:crossbow         # регрессия: Арбалет не переключается на вторую башню
 ```
 
 ## Документация
@@ -66,6 +67,8 @@ npm run sim:live -- "http://127.0.0.1:8787/api/balance/cards?mode=ranked&days=30
   crown share, таблица `card_telemetry` и `GET /api/balance/cards`.
 - [docs/CARD_AUDIT_2026-12-13.md](docs/CARD_AUDIT_2026-12-13.md) — полный аудит 31 карты
   по live-телеметрии, 600 случайным матчам и 1v1-матрице.
+- [docs/WITCH_PLAN.md](docs/WITCH_PLAN.md) — план внедрения и баланс Некромантки
+  (аналог Ведьмы), плюс геометрический фикс Арбалета: башни отодвинуты, 270 дальности.
 
 ## Структура
 

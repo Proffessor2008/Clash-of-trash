@@ -69,6 +69,8 @@ function unitWeight(cardId: CardId): number {
       return 5.2;
     case 'sniper':
       return 4.6;
+    case 'necromancer':
+      return 4.6;
     case 'valkyrie':
       return 4.1;
     case 'cryomage':
@@ -637,6 +639,19 @@ export function decideAiMove(
       if (medicPick) return medicPick;
     }
 
+    // Moving spawner anchors the defensive line and keeps raising blockers
+    if (
+      player.energy >= 5.6 &&
+      !units.some((u) => u.team === team && u.cardId === 'necromancer' && u.hp > 0)
+    ) {
+      const necroPick = tryPlace(
+        'necromancer',
+        urgentLane.bridgeX + towardCenter * 22 + jitter(12),
+        clampDefenseY(team, threat.y - dir * 112)
+      );
+      if (necroPick) return necroPick;
+    }
+
     // General ground push counter
     if (difficulty === 'tactician' || closeDanger) {
       if (player.energy < 3) return null;
@@ -712,6 +727,7 @@ export function decideAiMove(
         const supY = clampDefenseY(team, team === 'red' ? RIVER_TOP - 32 : RIVER_BOTTOM + 32);
         const sup =
           tryPlace('cryomage', supX, supY) ??
+          tryPlace('necromancer', supX, supY) ??
           tryPlace('archer', supX, supY) ??
           tryPlace('sniper', supX, clampDefenseY(team, supY - dir * 56)) ??
           tryPlace('interceptor', supX + jitter(16), supY) ??

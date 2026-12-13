@@ -37,7 +37,8 @@ export type CardId =
   | 'duelist'
   | 'pyromancer'
   | 'colossus'
-  | 'glitch';
+  | 'glitch'
+  | 'necromancer';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -80,6 +81,8 @@ export interface CardDef {
   stunDuration?: number;
   spawnInterval?: number;
   spawnCount?: number;
+  /** Card spawned by a passive spawner unit (Necromancer). */
+  spawnCardId?: CardId;
   deathSpawnCount?: number;
   duration?: number;
   projectileSpeed?: number;
@@ -217,6 +220,7 @@ export type ProjectileKind =
   | 'log'
   | 'flak'
   | 'fire'
+  | 'necro'
   | 'rail';
 
 export interface Projectile {

@@ -243,6 +243,8 @@ export class GameEngine {
   public towers: Tower[] = createTowers({ blue: 1, red: 1 });
   public units: Unit[] = [];
   public projectiles: Projectile[] = [];
+  /** Spell impacts are animated by live rigs, so the old canvas blasts are skipped. */
+  public liveSpellVisuals = false;
   public hasteZones: HasteZone[] = [];
   public bombs: TimedBomb[] = [];
   /** When true (server battles), transient effects are queued for clients. */
@@ -775,16 +777,20 @@ export class GameEngine {
     if (x < PLAY_LEFT + pad || x > PLAY_RIGHT - pad || y < PLAY_TOP + pad || y > PLAY_BOTTOM - pad) {
       return false;
     }
-    if (def.role === 'spell') return true;
+    if (def.role === 'spell' && cardId !== 'log') return true;
     // The drill tunnels from the citadel, so it may surface anywhere on the arena
     if (cardId === 'drill') return true;
 
     const leftUnlocked = this.isPocketUnlocked(team, 'left');
     const rightUnlocked = this.isPocketUnlocked(team, 'right');
+    // Both enemy side towers are down: the two forward pockets are one
+    // continuous deployable area, including the centre strip between them.
+    const mergedPocket = leftUnlocked && rightUnlocked;
 
     if (team === 'blue') {
       if (y >= RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) return true;
       if (y >= POCKET_BLUE_MIN_Y && y <= RIVER_TOP - DEPLOY_MARGIN_RIVER) {
+        if (mergedPocket) return true;
         if (leftUnlocked && x <= ARENA_W / 2 - 6) return true;
         if (rightUnlocked && x >= ARENA_W / 2 + 6) return true;
       }
@@ -792,6 +798,7 @@ export class GameEngine {
     } else {
       if (y <= RIVER_TOP - DEPLOY_MARGIN_RIVER) return true;
       if (y <= POCKET_RED_MAX_Y && y >= RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) {
+        if (mergedPocket) return true;
         if (leftUnlocked && x <= ARENA_W / 2 - 6) return true;
         if (rightUnlocked && x >= ARENA_W / 2 + 6) return true;
       }
@@ -862,14 +869,16 @@ export class GameEngine {
 
     if (cardId === 'drill') return { x, y };
 
-    if (def.role !== 'spell') {
+    if (def.role !== 'spell' || cardId === 'log') {
       const leftUnlocked = this.isPocketUnlocked(team, 'left');
       const rightUnlocked = this.isPocketUnlocked(team, 'right');
+      const mergedPocket = leftUnlocked && rightUnlocked;
 
       if (team === 'blue') {
         const inLeftPocket = leftUnlocked && x <= ARENA_W / 2 - 6 && rawY < RIVER_Y;
         const inRightPocket = rightUnlocked && x >= ARENA_W / 2 + 6 && rawY < RIVER_Y;
-        if (inLeftPocket || inRightPocket) {
+        const inMergedPocket = mergedPocket && rawY < RIVER_Y;
+        if (inMergedPocket || inLeftPocket || inRightPocket) {
           y = Math.max(POCKET_BLUE_MIN_Y, Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y));
         } else {
           y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, y);
@@ -877,7 +886,8 @@ export class GameEngine {
       } else {
         const inLeftPocket = leftUnlocked && x <= ARENA_W / 2 - 6 && rawY > RIVER_Y;
         const inRightPocket = rightUnlocked && x >= ARENA_W / 2 + 6 && rawY > RIVER_Y;
-        if (inLeftPocket || inRightPocket) {
+        const inMergedPocket = mergedPocket && rawY > RIVER_Y;
+        if (inMergedPocket || inLeftPocket || inRightPocket) {
           y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, Math.min(POCKET_RED_MAX_Y, y));
         } else {
           y = Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y);
@@ -919,20 +929,13 @@ export class GameEngine {
       const clamped = this.clampDropPoint(team, cardId, x, y);
       x = clamped.x;
       y = clamped.y;
-    } else if (def.role === 'troop') {
+    } else if (def.role === 'troop' || cardId === 'log') {
       if (!this.isInsideTerritory(team, cardId, x, y)) return false;
       const pushed = this.pushOutOfStructures(cardId, x, y);
       x = pushed.x;
       y = pushed.y;
       if (!this.isInsideTerritory(team, cardId, x, y)) return false;
     } else if (!this.isValidDrop(team, cardId, x, y)) {
-      return false;
-    }
-
-    const onOwnHalf = team === 'blue' ? y > RIVER_Y : y < RIVER_Y;
-    if (cardId === 'log' && !onOwnHalf) {
-      if (this.isAudioLive()) this.audio?.playCantAfford();
-      this.onDenyCard?.(team, slot);
       return false;
     }
 
@@ -1037,7 +1040,7 @@ export class GameEngine {
       slowTimer: 0,
       freezeTimer: 0,
       stunTimer: 0,
-      spawnTimer: spawnInterval > 0 ? 1.25 : 0,
+      spawnTimer: spawnInterval > 0 ? (cardId === 'necromancer' ? 1.0 : 1.25) : 0,
       spawnInterval,
       spawnPulse: 0,
       chargeRatio: 0,
@@ -1129,7 +1132,7 @@ export class GameEngine {
       const towerFreeze = scaled.towerFreezeDuration ?? def.towerFreezeDuration ?? 2.1;
 
       for (const u of this.units) {
-        if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0) continue;
+        if (u.team !== enemy || u.hp <= 0) continue;
         if (Math.hypot(u.x - x, u.y - y) <= r + u.radius) {
           u.freezeTimer = Math.max(u.freezeTimer, unitFreeze);
           u.slowTimer = Math.max(u.slowTimer, unitFreeze + 1.1);
@@ -1244,8 +1247,11 @@ export class GameEngine {
       const dir = blue ? -1 : 1;
       const startX = Math.max(PLAY_LEFT + 30, Math.min(PLAY_RIGHT - 30, x));
       const startY = Math.max(PLAY_TOP + 24, Math.min(PLAY_BOTTOM - 24, y));
-      const travel = 360;
-      const endY = Math.max(PLAY_TOP + 20, Math.min(PLAY_BOTTOM - 20, startY + dir * travel));
+      // Fixed siege range: from the own bridge head to the enemy side tower (+5 px past it).
+      const startBridgeY = team === 'blue' ? RIVER_BOTTOM : RIVER_TOP;
+      const enemyTowerY = TOWER_POSITIONS[getEnemyTeam(team)].left.y;
+      const travelDist = Math.abs(enemyTowerY - startBridgeY) + 5;
+      const endY = startY + dir * travelDist;
       this.projectiles.push({
         id: this.nextId++,
         team,
@@ -1257,8 +1263,7 @@ export class GameEngine {
         targetX: startX,
         targetY: endY,
         targetKey: null,
-        // Reach the enemy tower in ~1.5 s regardless of map spacing
-        speed: Math.max(1, Math.abs(endY - startY) / 1.5),
+        speed: Math.max(1, travelDist / 1.5),
         progress: 0,
         duration: 0,
         arcHeight: 0,
@@ -1319,7 +1324,7 @@ export class GameEngine {
       const stun = scaled.stunDuration ?? def.stunDuration ?? 0.7;
 
       for (const u of this.units) {
-        if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0) continue;
+        if (u.team !== enemy || u.hp <= 0) continue;
         const uy = u.y - getUnitAltitude(u.cardId);
         if (Math.hypot(u.x - x, uy - y) > r + u.radius) continue;
         this.applyDamage(
@@ -1426,6 +1431,23 @@ export class GameEngine {
     if (this.isAudioLive()) {
       this.audio?.playDeploy(team, def.role);
     }
+  }
+
+  private spawnNecroShards(u: Unit): void {
+    const count = CARDS.necromancer.spawnCount ?? 2;
+    const nx = Math.cos(u.angle);
+    const ny = Math.sin(u.angle);
+    for (let i = 0; i < count; i++) {
+      const off = (i - (count - 1) / 2) * 26;
+      const sx = u.x + nx * (u.radius + 10) - ny * off;
+      const sy = u.y + ny * (u.radius + 10) + nx * off;
+      this.spawnSingleUnit(u.team, 'shards', sx, sy, 0.3, u.level);
+    }
+    u.spawnPulse = 1;
+    this.spawnRing(u.x, u.y, 12, u.radius * 2.4, '#a855f7', 0.45, true);
+    this.spawnRing(u.x, u.y, 8, u.radius * 1.6, '#34d399', 0.34, true);
+    this.spawnBurst(u.x, u.y - 8, 14, ['#a855f7', '#34d399', '#e9d5ff'], 26, 90, 2.2, 4.6, 0.25, 0.5, 'shard', true);
+    if (this.isAudioLive()) this.audio?.playFactorySpawn();
   }
 
   private spawnFactoryWave(u: Unit, count: number): void {
@@ -1893,7 +1915,7 @@ export class GameEngine {
   }
 
   private canUnitTarget(attacker: Unit, candidate: Unit): boolean {
-    if (candidate.team === attacker.team || candidate.hp <= 0 || candidate.deployTimer > 0) {
+    if (candidate.team === attacker.team || candidate.hp <= 0) {
       return false;
     }
     // A hidden assassin cannot be picked as a target at all until it strikes
@@ -1912,7 +1934,7 @@ export class GameEngine {
     }
     if (key.startsWith('u:')) {
       const id = Number(key.slice(2));
-      const u = this.units.find((un) => un.id === id && un.team === enemyTeam && un.hp > 0 && un.deployTimer <= 0);
+      const u = this.units.find((un) => un.id === id && un.team === enemyTeam && un.hp > 0);
       if (!u) return null;
       if (attacker && !this.canUnitTarget(attacker, u)) return null;
       return { key, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius };
@@ -2129,7 +2151,7 @@ export class GameEngine {
                 if (u.stealthCooldown === 0 && CARDS[u.cardId].stealth && !u.stealthRevealed)
                     u.stealthed = true;
             }
-            if (!u.isBuilding && (Math.abs(u.kbX) > 1 || Math.abs(u.kbY) > 1)) {
+            if (u.deployTimer <= 0 && !u.isBuilding && (Math.abs(u.kbX) > 1 || Math.abs(u.kbY) > 1)) {
                 u.x += u.kbX * dt;
                 u.y += u.kbY * dt;
                 const damp = Math.pow(0.015, dt);
@@ -2218,6 +2240,14 @@ export class GameEngine {
                     drag: 0.96,
                     additive: true,
                 });
+            }
+            // Moving spawner: the Necromancer keeps walking and shooting while raising shards
+            if (u.cardId === 'necromancer') {
+                u.spawnTimer -= dt * atkRate;
+                if (u.spawnTimer <= 0) {
+                    u.spawnTimer = u.spawnInterval;
+                    this.spawnNecroShards(u);
+                }
             }
             // Passive drone spawner building (Factory)
             if (u.cardId === 'reactor') {
@@ -2453,7 +2483,7 @@ export class GameEngine {
             const enemy = getEnemyTeam(u.team);
             const rad = CARDS.valkyrie.whirlwindRadius ?? 56;
             for (const c of this.units) {
-                if (c.team !== enemy || c.hp <= 0 || c.deployTimer > 0 || c.moveLayer !== 'ground')
+                if (c.team !== enemy || c.hp <= 0 || c.moveLayer !== 'ground')
                     continue;
                 if (Math.hypot(c.x - u.x, c.y - u.y) <= rad + c.radius) {
                     this.applyDamage(u.team, { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius }, u.damage);
@@ -2549,7 +2579,10 @@ export class GameEngine {
             const mx = u.x + Math.cos(u.angle) * 24;
             const my = u.y - 5 + Math.sin(u.angle) * 18;
             const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 6;
-            this.applyDamage(u.team, target, u.damage, false);
+            const towerDamage = target.kind === 'tower'
+                ? Math.round(u.damage * (CARDS.sniper.towerDamageMultiplier ?? 1))
+                : u.damage;
+            this.applyDamage(u.team, target, towerDamage, false);
             this.beams.push({
                 x1: mx,
                 y1: my,
@@ -2784,7 +2817,7 @@ export class GameEngine {
                 duration: Math.max(0.55, flightDist / (CARDS.mortar.projectileSpeed ?? 300)),
                 arcHeight: Math.min(158, 44 + flightDist * 0.34),
                 damage: u.damage,
-                towerDamageMultiplier: 0.88,
+                towerDamageMultiplier: 0.55,
                 splashRadius: CARDS.mortar.splashRadius ?? 60,
                 slowDuration: 0,
                 knockback: 0,
@@ -2801,7 +2834,7 @@ export class GameEngine {
             const radius = CARDS.drill.range ?? 56;
             const enemy = getEnemyTeam(u.team);
             for (const c of this.units) {
-                if (c.team !== enemy || c.hp <= 0 || c.deployTimer > 0) continue;
+                if (c.team !== enemy || c.hp <= 0) continue;
                 if (c.moveLayer !== 'ground') continue;
                 if (Math.hypot(c.x - u.x, c.y - u.y) > radius + c.radius) continue;
                 this.applyDamage(
@@ -2863,7 +2896,7 @@ export class GameEngine {
                 this.audio?.playArrow();
             return;
         }
-        if (u.cardId === 'archer' || u.cardId === 'interceptor' || u.cardId === 'cryomage') {
+        if (u.cardId === 'archer' || u.cardId === 'interceptor' || u.cardId === 'cryomage' || u.cardId === 'necromancer') {
             const startAlt = u.moveLayer === 'air' ? getUnitAltitude(u.cardId) : 6;
             const targetAlt = target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4;
             const speed = CARDS[u.cardId].projectileSpeed ?? 440;
@@ -2871,7 +2904,7 @@ export class GameEngine {
             const sy = u.y - startAlt + Math.sin(u.angle) * (u.radius * 0.55);
             const ty = target.y - targetAlt;
             const ang = Math.atan2(ty - sy, target.x - sx);
-            const kind = u.cardId === 'archer' ? 'arrow' : u.cardId === 'cryomage' ? 'frost' : 'air';
+            const kind = u.cardId === 'archer' ? 'arrow' : u.cardId === 'cryomage' ? 'frost' : u.cardId === 'necromancer' ? 'necro' : 'air';
             this.projectiles.push({
                 id: this.nextId++,
                 team: u.team,
@@ -2928,7 +2961,7 @@ export class GameEngine {
                 const nx = dx / d;
                 const ny = dy / d;
                 const weightOf = (x: Unit) =>
-                    x.isBuilding
+                    x.isBuilding || x.deployTimer > 0
                         ? 0
                         : x.cardId === 'golem' || x.cardId === 'dreadnought'
                             ? 0.16
@@ -2954,7 +2987,7 @@ export class GameEngine {
             }
         }
         for (const u of this.units) {
-            if (u.hp <= 0 || u.isBuilding)
+            if (u.hp <= 0 || u.isBuilding || u.deployTimer > 0)
                 continue;
             if (u.moveLayer === 'ground') {
                 for (const t of this.towers) {
@@ -2996,6 +3029,17 @@ export class GameEngine {
             u.y = Math.max(PLAY_TOP + u.radius, Math.min(PLAY_BOTTOM - u.radius, u.y));
         }
     }
+
+  /**
+   * Towers defend their own bank only. The bridge deck and the river itself are neutral:
+   * a unit standing on the bridge cannot be shot, even if its radius touches the bank.
+   */
+  private canTowerTarget(t: Tower, u: Unit): boolean {
+    if (u.team === t.team || u.hp <= 0 || u.stealthed) return false;
+    if (t.team === 'red' && u.y > RIVER_TOP) return false;
+    if (t.team === 'blue' && u.y < RIVER_BOTTOM) return false;
+    return true;
+  }
 
   private updateTowers(dt: number): void {
         for (const t of this.towers) {
@@ -3081,12 +3125,11 @@ export class GameEngine {
             if (t.lockedTargetKey) {
                 const id = Number(t.lockedTargetKey.slice(2));
                 const locked = this.units.find(
-                    (u) => u.id === id && u.team === enemy && u.hp > 0 && u.deployTimer <= 0
+                    (u) => u.id === id && u.team === enemy && u.hp > 0
                 );
                 if (locked) {
-                    const visible = !locked.stealthed;
                     const d = Math.hypot(locked.x - t.x, locked.y - t.y) - t.radius - locked.radius;
-                    if (visible && d <= t.range) {
+                    if (d <= t.range && this.canTowerTarget(t, locked)) {
                         best = locked;
                         bestDist = d;
                     }
@@ -3095,9 +3138,8 @@ export class GameEngine {
             }
             if (!best) {
                 for (const u of this.units) {
-                    if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
-                        continue;
-                    if (u.stealthed) continue;
+                    if (u.team !== enemy || u.hp <= 0) continue;
+                    if (!this.canTowerTarget(t, u)) continue;
                     const d = Math.hypot(u.x - t.x, u.y - t.y) - t.radius - u.radius;
                     if (d <= t.range && d < bestDist) {
                         bestDist = d;
@@ -3159,7 +3201,7 @@ export class GameEngine {
                 const enemy = getEnemyTeam(p.team);
                 const hit = p.hitIds ?? (p.hitIds = []);
                 for (const u of this.units) {
-                    if (u.team !== enemy || u.hp <= 0 || u.moveLayer !== 'ground' || u.deployTimer > 0) continue;
+                    if (u.team !== enemy || u.hp <= 0 || u.moveLayer !== 'ground') continue;
                     if (hit.includes(u.id)) continue;
                     if (Math.abs(u.x - p.x) > p.splashRadius + u.radius) continue;
                     if (Math.abs(u.y - p.y) > p.splashRadius + u.radius) continue;
@@ -3277,7 +3319,7 @@ export class GameEngine {
         const r = p.splashRadius || 46;
         const slow = p.slowDuration || 2.5;
         for (const u of this.units) {
-            if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+            if (u.team !== enemy || u.hp <= 0)
                 continue;
             const uy = u.y - getUnitAltitude(u.cardId);
             if (Math.hypot(u.x - p.targetX, uy - p.targetY) <= r + u.radius) {
@@ -3303,7 +3345,7 @@ export class GameEngine {
         const enemy = getEnemyTeam(p.team);
         const r = p.splashRadius || 55;
         for (const u of this.units) {
-            if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+            if (u.team !== enemy || u.hp <= 0)
                 continue;
             const uy = u.y - getUnitAltitude(u.cardId);
             if (Math.hypot(u.x - p.targetX, uy - p.targetY) <= r + u.radius) {
@@ -3360,7 +3402,7 @@ export class GameEngine {
         // Flak and the meteor are the only two area spells that reach the air layer
         const hitsAir = isOrb || p.kind === 'flak';
         for (const u of this.units) {
-            if (u.team !== enemy || u.hp <= 0 || u.deployTimer > 0)
+            if (u.team !== enemy || u.hp <= 0)
                 continue;
             if (!hitsAir && u.moveLayer === 'air')
                 continue;
@@ -3384,6 +3426,10 @@ export class GameEngine {
             if (Math.hypot(t.x - p.targetX, t.y - p.targetY) <= r + t.radius) {
                 this.applyDamage(p.team, { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius }, towerDmg, hitsAir);
             }
+        }
+        if (this.liveSpellVisuals && (isOrb || p.kind === 'flak')) {
+            this.addShake(6);
+            return;
         }
         if (p.kind === 'flak') {
             // Mid-air cluster detonation: no scorch on the floor, just a shrapnel halo

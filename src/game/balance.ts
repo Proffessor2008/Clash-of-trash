@@ -1,4 +1,4 @@
-import { CARDS, TOWER_CONFIG } from './constants';
+import { BRIDGE_LEFT_X, BRIDGE_RIGHT_X, CARDS, RIVER_TOP, TOWER_CONFIG, TOWER_POSITIONS } from './constants';
 import { getScaledCardStats, getStatMultiplier } from './progression';
 import type { CardDef, CardId } from './types';
 
@@ -152,6 +152,8 @@ export function getStatBudget(cardId: CardId): BudgetBreakdown {
     value = multiplyBy(value, Math.min(1, (def.duration ?? 40) / 40), 'время жизни', multipliers);
   }
 
+  if (def.spawnCardId) value = multiplyBy(value, 1.2, 'спавнер', multipliers);
+
   const expected = BALANCE_RULES.valuePerElixir * Math.pow(def.cost, BALANCE_RULES.costExponent);
   return {
     cardId,
@@ -278,6 +280,7 @@ export function getBreakpoints(): Breakpoint[] {
     atLeast('tower_two_shots_drone', 'Башня убивает дрона за 2 выстрела', laneShot * 2, droneHp),
     atLeast('citadel_two_shots_drone', 'Цитадель убивает дрона за 2 выстрела', citadelShot * 2, droneHp),
     atLeast('sniper_two_shots_archer', 'Рейлган убивает стрелка за 2 выстрела', sniperDamage * 2, archerHp),
+    equals('sniper_tower_damage', 'Рейлган бьёт башню на 55% (165)', Math.round(sniperDamage * (CARDS.sniper.towerDamageMultiplier ?? 1)), 165),
     atLeast('fighter_four_shots_archer', 'Страж убивает стрелка за 4 удара', fighterDamage * 4, archerHp),
     below(
       'bulwark_armor_blunts_drone',
@@ -286,8 +289,17 @@ export function getBreakpoints(): Breakpoint[] {
       (CARDS.swarm.damage ?? 0) * 0.75
     ),
     atLeast('mortar_outranges_tower', 'Гаубица бьёт дальше башни', CARDS.mortar.range ?? 0, TOWER_CONFIG.lane.range),
-    atLeast('sniper_outranges_tower', 'Рейлган бьёт дальше башни', CARDS.sniper.range ?? 0, TOWER_CONFIG.citadel.range),
+    below('mortar_below_sniper', 'Гаубица не перестреливает Рейлган (235 < 240)', CARDS.mortar.range ?? 0, CARDS.sniper.range ?? 0),
+    atLeast('sniper_outranges_tower', 'Рейлган бьёт дальше боковой башни', CARDS.sniper.range ?? 0, TOWER_CONFIG.lane.range),
     atLeast('crossbow_outranges_sniper', 'Арбалет бьёт дальше Рейлгана', CARDS.crossbow.range ?? 0, CARDS.sniper.range ?? 0),
+    equals('lane_tower_reaches_bank', 'Боковая башня простреливает ровно до своего берега', TOWER_CONFIG.lane.range, RIVER_TOP - TOWER_POSITIONS.red.left.y),
+    atLeast(
+      'side_tower_spacing',
+      'Расстояние между боковыми башнями больше дальности + 2 радиуса башни + 2 радиуса юнита',
+      BRIDGE_RIGHT_X - BRIDGE_LEFT_X,
+      TOWER_CONFIG.lane.range + 2 * TOWER_CONFIG.lane.radius + 2 * Math.max(...Object.values(CARDS).map((c) => c.radius ?? 0))
+    ),
+    equals('citadel_stops_after_side_towers', 'Цитадель достаёт 2 клетки вперёд от переднего края боковых башен', TOWER_CONFIG.citadel.range, 166.6),
     atLeast('imp_pair_blast_kills_archer', 'Две Искры взрывом убивают стрелка', (CARDS.imp.deathBlast ?? 0) * 2, archerHp),
     below('frost_does_not_kill_drone', 'Крио-Нова не убивает дрона уроном', frostDamage, droneHp),
 
@@ -315,8 +327,8 @@ export function getBreakpoints(): Breakpoint[] {
     above('pyromancer_survives_orb_log', 'Пиромант переживает Энергошар + Бревно (95 HP)', pyroHp, orbDamage + logDamage),
     atLeast('two_orbs_kill_pyromancer', 'Два Энергошара убивают Пироманта', orbDamage * 2, pyroHp),
     above('pyromancer_survives_rail', 'Один выстрел Рейлгана не убивает Пироманта', pyroHp, sniperDamage),
-    atLeast('colossus_outranges_lane_tower', 'Колосс бьёт дальше боковой башни (180 > 176)', colossusRange, TOWER_CONFIG.lane.range),
-    below('colossus_cannot_outrange_citadel', 'Колосс не перебивает Цитадель (180 < 188)', colossusRange, TOWER_CONFIG.citadel.range),
+    atLeast('colossus_outranges_lane_tower', 'Колосс бьёт дальше боковой башни (230 > 226)', colossusRange, TOWER_CONFIG.lane.range),
+    atLeast('colossus_outranges_citadel', 'Колосс перебивает Цитадель (230 > 166.6)', colossusRange, TOWER_CONFIG.citadel.range),
     above('colossus_survives_four_orbs', 'Колосс переживает 4 Энергошара (1380)', colossusHp, orbDamage * 4),
     atLeast('five_orbs_kill_colossus', 'Пятый Энергошар добивает Колосса (1725)', orbDamage * 5, colossusHp),
 
@@ -434,6 +446,14 @@ export interface CounterRule {
  * Это не «мнение»: balance-audit падает, если ответов меньше двух или они дороже.
  */
 export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> = {
+  necromancer: [
+    { card: 'valkyrie', reason: 'Круговой сплэш стирает Осколков и бьёт саму некромантку.' },
+    { card: 'pyromancer', reason: 'Сплэш 55 по земле и воздуху не даёт осколкам накопиться.' },
+    { card: 'flak', reason: 'Дешёвый залп убивает двух Осколков сразу.' },
+    { card: 'stalker', reason: 'Невидимый убийца снимает 630 HP до первого спавна.' },
+    { card: 'sniper', reason: 'Два выстрела Рейлгана ровно в 630 HP.' },
+    { card: 'pylon', reason: 'Дальность 152 перестреливает её 145.' },
+  ],
   fighter: [
     { card: 'swarm', reason: 'Рой окружает и перемалывает одиночную цель.' },
     { card: 'valkyrie', reason: 'Круговой сплэш не даёт зажать себя в угол.' },

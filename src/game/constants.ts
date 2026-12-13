@@ -11,13 +11,17 @@ export const PLAY_RIGHT = ARENA_W - WALL_PAD_X;
 export const PLAY_TOP = WALL_PAD_Y;
 export const PLAY_BOTTOM = ARENA_H - WALL_PAD_Y;
 
+/** Renderer/placement grid. The Citadel stops at the far edge of the first cell after the side towers. */
+export const TILE_SIZE = 32.8;
+export const CITADEL_RANGE = 166.6; // 76 + 166.6 = 242.6 = 2 cells forward from the side tower's front edge (150 + 27 + 2×32.8)
+
 export const RIVER_Y = ARENA_H / 2; // 410
 export const RIVER_HALF_H = 34;
 export const RIVER_TOP = RIVER_Y - RIVER_HALF_H; // 376
 export const RIVER_BOTTOM = RIVER_Y + RIVER_HALF_H; // 444
 
-export const BRIDGE_LEFT_X = 138;
-export const BRIDGE_RIGHT_X = 402;
+export const BRIDGE_LEFT_X = 100;
+export const BRIDGE_RIGHT_X = 440;
 export const BRIDGE_HALF_W = 42;
 
 export const DEPLOY_MARGIN_RIVER = 16;
@@ -46,14 +50,14 @@ export const TOWER_CONFIG = {
   lane: {
     maxHp: 1700,
     damage: 78,
-    range: 176,
+    range: 226,
     attackInterval: 0.88,
     radius: 27,
   },
   citadel: {
     maxHp: 3000,
     damage: 108,
-    range: 188,
+    range: CITADEL_RANGE,
     attackInterval: 0.94,
     radius: 36,
   },
@@ -61,14 +65,14 @@ export const TOWER_CONFIG = {
 
 export const TOWER_POSITIONS = {
   red: {
-    left: { x: BRIDGE_LEFT_X, y: 184 },
-    right: { x: BRIDGE_RIGHT_X, y: 184 },
-    citadel: { x: ARENA_W / 2, y: 84 },
+    left: { x: BRIDGE_LEFT_X, y: 150 },
+    right: { x: BRIDGE_RIGHT_X, y: 150 },
+    citadel: { x: ARENA_W / 2, y: 76 },
   },
   blue: {
-    left: { x: BRIDGE_LEFT_X, y: ARENA_H - 184 },
-    right: { x: BRIDGE_RIGHT_X, y: ARENA_H - 184 },
-    citadel: { x: ARENA_W / 2, y: ARENA_H - 84 },
+    left: { x: BRIDGE_LEFT_X, y: ARENA_H - 150 },
+    right: { x: BRIDGE_RIGHT_X, y: ARENA_H - 150 },
+    citadel: { x: ARENA_W / 2, y: ARENA_H - 76 },
   },
 } as const;
 
@@ -194,6 +198,7 @@ export const CARD_ORDER: CardId[] = [
   'duelist',
   'pyromancer',
   'colossus',
+  'necromancer',
   'glitch',
 ];
 
@@ -318,7 +323,7 @@ export const CARDS: Record<CardId, CardDef> = {
     role: 'troop',
     rarity: 'core',
     count: 1,
-    hp: 540,
+    hp: 440,
     damage: 110,
     attackInterval: 0.98,
     range: 96,
@@ -342,17 +347,18 @@ export const CARDS: Record<CardId, CardDef> = {
     isNew: true,
     count: 1,
     hp: 350,
-    damage: 315,
+    damage: 300,
     attackInterval: 2.4,
-    range: 216,
-    sightRange: 230,
+    towerDamageMultiplier: 0.55,
+    range: 240,
+    sightRange: 250,
     speed: 49,
     radius: 14,
     moveLayer: 'ground',
     targets: 'ground',
     deployTime: 0.89,
     accent: '#c084fc',
-    description: 'Наводится лазером со сверхдальней дистанции и пробивает цель мощным рельсовым лучом.',
+    description: 'Наводится лазером со сверхдальней дистанции и пробивает цель мощным рельсовым лучом. По башням бьёт на 55% (165): снимает юнитов, а не сносит вышку за один заход.',
   },
   golemite: {
     id: 'golemite',
@@ -490,8 +496,8 @@ export const CARDS: Record<CardId, CardDef> = {
     hp: 560,
     damage: 42,
     attackInterval: 0.34,
-    range: 300,
-    sightRange: 300,
+    range: 285,
+    sightRange: 285,
     speed: 0,
     radius: 19,
     moveLayer: 'ground',
@@ -501,7 +507,7 @@ export const CARDS: Record<CardId, CardDef> = {
     deployTime: 2.5,
     accent: '#f59e0b',
     description:
-      'Дальнобойная осадная турель: бьёт по земле с дистанции 300 и очень быстро, но не видит воздух. Энергошар сносит её примерно за 1.7 попадания.',
+      'Дальнобойная осадная турель: бьёт по земле с дистанции 285. У края реки на линии башни достаёт только её; по центру не достаёт ни одну. Воздух не видит. Энергошар сносит её примерно за 1.7 попадания.',
   },
   reactor: {
     id: 'reactor',
@@ -654,30 +660,30 @@ export const CARDS: Record<CardId, CardDef> = {
   mortar: {
     id: 'mortar',
     name: 'Гаубица',
-    subtitle: 'Осадная артиллерия',
+    subtitle: 'Осадная артиллерия · 235',
     cost: 4,
     role: 'troop',
     rarity: 'rare',
     isNew: true,
     count: 1,
     hp: 340,
-    damage: 230,
+    damage: 260,
     attackInterval: 2.7,
-    range: 246,
+    range: 235,
     minRange: 80,
-    sightRange: 246,
+    sightRange: 260,
     speed: 42,
     radius: 13.5,
     moveLayer: 'ground',
     targets: 'ground',
     attackType: 'artillery',
     riverCrossing: 'bridge',
-    splashRadius: 50,
+    splashRadius: 38,
     projectileSpeed: 300,
     deployTime: 0.85,
     accent: '#fb923c',
     description:
-      'Стреляет навесом дальше башен (246), но не видит воздух и имеет мёртвую зону 66 — подошедшего врага она не достанет. Пушка разбирает паки и башни.',
+      'Стреляет навесом на 235 — дальше боковой башни (226), но ближе Рейлгана (240), поэтому не перестреливает его. Не видит воздух, мёртвая зона 80, сплэш 38. По башням бьёт на 55%.',
   },
   leviathan: {
     id: 'leviathan',
@@ -832,7 +838,7 @@ export const CARDS: Record<CardId, CardDef> = {
     rarity: 'rare',
     isNew: true,
     count: 1,
-    hp: 800,
+    hp: 760,
     damage: 300,
     attackInterval: 1.5,
     range: 24,
@@ -875,6 +881,35 @@ export const CARDS: Record<CardId, CardDef> = {
     description:
       'Кибер-маг в робе с плазменным жезлом: вокруг летают угли, за снарядом тянется оранжево-фуксиевый след. Сплэш 55 по земле и воздуху — это урон без контроля, в отличие от Криоманта. Переживает Энергошар с 255 HP, но умирает от двух шаров.',
   },
+  necromancer: {
+    id: 'necromancer',
+    name: 'Некромантка',
+    subtitle: 'Спавнер · 2 Осколка / 6.5с',
+    cost: 5,
+    role: 'troop',
+    rarity: 'epic',
+    isNew: true,
+    count: 1,
+    hp: 630,
+    damage: 105,
+    attackInterval: 1.4,
+    range: 145,
+    sightRange: 165,
+    speed: 58,
+    radius: 14,
+    moveLayer: 'ground',
+    targets: 'both',
+    attackType: 'ranged',
+    riverCrossing: 'bridge',
+    projectileSpeed: 420,
+    deployTime: 0.55,
+    spawnCardId: 'shards',
+    spawnCount: 2,
+    spawnInterval: 6.5,
+    accent: '#34d399',
+    description:
+      'Кибер-некромантка в рваной робе: над плечом парит дрон-череп, в руках посох с кристаллом. Пока жива, поднимает из разломов 2 Осколка каждые 6.5с (первый через 1с) и продолжает идти и стрелять. Осколки блокируют путь танкам, но гибнут от любого сплэша.',
+  },
   colossus: {
     id: 'colossus',
     name: 'Колосс',
@@ -885,10 +920,10 @@ export const CARDS: Record<CardId, CardDef> = {
     isNew: true,
     count: 1,
     hp: 1600,
-    damage: 180,
+    damage: 170,
     attackInterval: 1.8,
-    range: 180,
-    sightRange: 190,
+    range: 230,
+    sightRange: 240,
     speed: 40,
     radius: 20,
     moveLayer: 'ground',
@@ -962,6 +997,11 @@ export const DECK_PRESETS: DeckPreset[] = [
     id: 'classic',
     name: 'Классика',
     cards: ['fighter', 'archer', 'golem', 'swarm', 'interceptor', 'pylon', 'haste', 'orb'],
+  },
+  {
+    id: 'necro-control',
+    name: 'Некро-контроль',
+    cards: ['necromancer', 'fighter', 'archer', 'duelist', 'pylon', 'golem', 'flak', 'orb'],
   },
   {
     id: 'river-rush',

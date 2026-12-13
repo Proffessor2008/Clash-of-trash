@@ -23,6 +23,10 @@ interface MatchOutcome {
   winner: Team | 'draw' | 'timeout';
   blueCrowns: number;
   redCrowns: number;
+  blueTowerHp: number;
+  redTowerHp: number;
+  blueTowersAlive: number;
+  redTowersAlive: number;
   seconds: number;
   seen: Set<CardId>;
   errors: string[];
@@ -115,10 +119,19 @@ export function runMatch(
     }
   }
 
+  const towerHp = (team: Team): number =>
+    engine.towers.filter((t) => t.team === team).reduce((sum, t) => sum + Math.max(0, t.hp), 0);
+  const towersAlive = (team: Team): number =>
+    engine.towers.filter((t) => t.team === team && t.hp > 0).length;
+
   return {
     winner: engine.result?.winner ?? 'timeout',
     blueCrowns: engine.result?.blueCrowns ?? 0,
     redCrowns: engine.result?.redCrowns ?? 0,
+    blueTowerHp: towerHp('blue'),
+    redTowerHp: towerHp('red'),
+    blueTowersAlive: towersAlive('blue'),
+    redTowersAlive: towersAlive('red'),
     seconds: Math.round(engine.elapsed),
     seen,
     errors: Array.from(new Set(errors)),
@@ -173,6 +186,8 @@ function main(): void {
     draws: number;
     aCrowns: number;
     bCrowns: number;
+    aHp: number;
+    bHp: number;
     avgSec: number;
   }
   const rows: Row[] = [];
@@ -185,6 +200,8 @@ function main(): void {
       let draws = 0;
       let aCrowns = 0;
       let bCrowns = 0;
+      let aHp = 0;
+      let bHp = 0;
       let totalSec = 0;
       for (let k = 0; k < runs; k++) {
         const swapped = k % 2 === 1;
@@ -204,9 +221,13 @@ function main(): void {
         if (swapped) {
           aCrowns += r.redCrowns;
           bCrowns += r.blueCrowns;
+          aHp += r.redTowerHp;
+          bHp += r.blueTowerHp;
         } else {
           aCrowns += r.blueCrowns;
           bCrowns += r.redCrowns;
+          aHp += r.blueTowerHp;
+          bHp += r.redTowerHp;
         }
       }
       rows.push({
@@ -218,6 +239,8 @@ function main(): void {
         draws,
         aCrowns,
         bCrowns,
+        aHp,
+        bHp,
         avgSec: Math.round(totalSec / Math.max(1, runs)),
       });
     }
@@ -230,12 +253,14 @@ function main(): void {
     draws: number;
     crowns: number;
     conceded: number;
+    hp: number;
+    concededHp: number;
   }
   const stats = new Map<string, Stat>();
   const stat = (name: string): Stat => {
     const existing = stats.get(name);
     if (existing) return existing;
-    const created: Stat = { games: 0, wins: 0, losses: 0, draws: 0, crowns: 0, conceded: 0 };
+    const created: Stat = { games: 0, wins: 0, losses: 0, draws: 0, crowns: 0, conceded: 0, hp: 0, concededHp: 0 };
     stats.set(name, created);
     return created;
   };
@@ -248,6 +273,8 @@ function main(): void {
     a.draws += r.draws;
     a.crowns += r.aCrowns;
     a.conceded += r.bCrowns;
+    a.hp += r.aHp;
+    a.concededHp += r.bHp;
     const b = stat(r.b);
     b.games += r.games;
     b.wins += r.bWins;
@@ -255,17 +282,24 @@ function main(): void {
     b.draws += r.draws;
     b.crowns += r.bCrowns;
     b.conceded += r.aCrowns;
+    b.hp += r.bHp;
+    b.concededHp += r.aHp;
   }
 
-  console.log('deck\tpoints\twinrate\tcrown%\tgames\twins\tlosses\tdraws');
+  console.log('deck\tpoints\twinrate\tcrown%\ttowers±\thp±\tgames\twins\tlosses\tdraws');
   for (const [name, s] of stats) {
     const decided = s.wins + s.losses;
     const wr = decided > 0 ? ((s.wins / decided) * 100).toFixed(1) : 'n/a';
     const points = s.games > 0 ? (((s.wins + s.draws * 0.5) / s.games) * 100).toFixed(1) : 'n/a';
     const crownShare =
       s.crowns + s.conceded > 0 ? ((s.crowns / (s.crowns + s.conceded)) * 100).toFixed(1) : 'n/a';
+    const towerDiff = s.games > 0 ? (s.crowns - s.conceded) / s.games : 0;
+    const hpMargin = s.games > 0 ? (s.hp - s.concededHp) / s.games : 0;
     console.log(
-      name + '\t' + points + '%\t' + wr + '%\t' + crownShare + '%\t' + s.games + '\t' + s.wins + '\t' + s.losses + '\t' + s.draws
+      name + '\t' + points + '%\t' + wr + '%\t' + crownShare + '%\t' +
+      (towerDiff >= 0 ? '+' : '') + towerDiff.toFixed(2) + '\t' +
+      (hpMargin >= 0 ? '+' : '') + Math.round(hpMargin) + '\t' +
+      s.games + '\t' + s.wins + '\t' + s.losses + '\t' + s.draws
     );
   }
 
