@@ -15,3 +15,28 @@ server/data/
 .env
 .env.*
 !.env.example
+
+# Android / TWA signing and build artifacts
+android.keystore
+*.jks
+*.keystore
+app-release-*.apk
+*.aab
+*.idsig
+.gradle/
+build/
+app/build/
+manifest-checksum.txt
+
+# Bubblewrap/TWA generated wrapper (rebuild with bubblewrap init)
+app/
+gradle/
+gradlew
+gradlew.bat
+build.gradle
+settings.gradle
+gradle.properties
+twa-manifest.json
+store_icon.png
+assetlinks.json
+

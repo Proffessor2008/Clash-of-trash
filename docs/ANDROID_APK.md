@@ -52,7 +52,7 @@ bubblewrap init --manifest https://clash-of-trash.onrender.com/manifest.json
 |---|---|
 | Application name | Trash Manal |
 | Short name | Trash Manal |
-| Application ID | `com.trashmanal.game` |
+| Application ID | `com.onrender.clash_of_trash.twa` |
 | Display mode | standalone |
 | Orientation | portrait |
 | Theme color | `#060913` |
@@ -82,7 +82,7 @@ keytool -list -v -keystore android.keystore -alias android
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.trashmanal.game",
+      "package_name": "com.onrender.clash_of_trash.twa",
       "sha256_cert_fingerprints": ["AA:BB:CC:...:99"]
     }
   }
@@ -105,7 +105,7 @@ https://clash-of-trash.onrender.com/.well-known/assetlinks.json
 
 5. Проверка ассоциации:
 - https://developers.google.com/digital-asset-links/tools/generator
-- https://play.google.com/store/apps/details?id=com.trashmanal.game после публикации.
+- https://play.google.com/store/apps/details?id=com.onrender.clash_of_trash.twa после публикации.
 
 Если включено Play App Signing, Google переподписывает AAB своим ключом.
 Добавьте в `sha256_cert_fingerprints` оба отпечатка: upload-key и App signing key
