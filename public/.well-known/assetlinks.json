@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.onrender.clash_of_trash.twa",
+      "sha256_cert_fingerprints": [
+        "12:1E:A3:92:FF:A4:E3:15:4B:F7:7E:5B:1D:39:E6:87:62:CF:A0:1F:A8:D4:79:A3:D5:84:2C:3A:28:9C:9B:BA"
+      ]
+    }
+  }
+]
