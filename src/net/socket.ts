@@ -14,6 +14,16 @@ export interface QueueStatusMessage {
   secondsLeft: number;
 }
 
+export interface DuoQueueStatusMessage {
+  t: 'duo.queue.status';
+  searching: boolean;
+  phase: 'pairing' | 'filling';
+  found: number;
+  needed: number;
+  secondsLeft: number;
+  message: string;
+}
+
 export interface HelloMessage {
   t: 'hello';
   user: unknown;
@@ -65,6 +75,7 @@ export type ServerMessage =
   | OpponentDisconnectedWire
   | OpponentReconnectedWire
   | QueueStatusMessage
+  | DuoQueueStatusMessage
   | HelloMessage
   | PresenceMessage
   | InviteMessage
@@ -77,6 +88,9 @@ export type ClientMessage =
   | { t: 'queue.join' }
   | { t: 'queue.poll' }
   | { t: 'queue.leave' }
+  | { t: 'duo.queue.join' }
+  | { t: 'duo.queue.poll' }
+  | { t: 'duo.queue.leave' }
   | { t: 'battle.invite'; toUserId: number }
   | { t: 'battle.accept'; inviteId: number }
   | { t: 'battle.decline'; inviteId: number }

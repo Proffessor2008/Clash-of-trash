@@ -7,7 +7,7 @@ import type { OnlineHandoff } from './OnlineModal';
 interface PlayFlowProps {
   apiBase: string;
   socketUrl: string;
-  mode: 'battle' | 'login';
+  mode: 'battle' | 'login' | 'duo';
   inviteTo?: number;
   acceptInviteId?: number;
   onClose: () => void;
@@ -42,9 +42,20 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [queue, setQueue] = useState<{ searching: boolean; secondsLeft: number }>({
+  const [queue, setQueue] = useState<{
+    searching: boolean;
+    secondsLeft: number;
+    found: number;
+    needed: number;
+    message: string;
+    phase: 'pairing' | 'filling';
+  }>({
     searching: false,
     secondsLeft: 0,
+    found: 0,
+    needed: 4,
+    message: '',
+    phase: 'pairing',
   });
 
   const sessionRef = useRef<SessionWire | null>(null);
@@ -59,7 +70,26 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
     (msg: ServerMessage) => {
       if (msg.t === 'queue.status') {
         deadlineRef.current = msg.searching ? Date.now() + msg.secondsLeft * 1000 : null;
-        setQueue({ searching: msg.searching, secondsLeft: msg.secondsLeft });
+        setQueue({
+          searching: msg.searching,
+          secondsLeft: msg.secondsLeft,
+          found: 0,
+          needed: 4,
+          message: '',
+          phase: 'pairing',
+        });
+        return;
+      }
+      if (msg.t === 'duo.queue.status') {
+        deadlineRef.current = msg.searching ? Date.now() + msg.secondsLeft * 1000 : null;
+        setQueue({
+          searching: msg.searching,
+          secondsLeft: msg.secondsLeft,
+          found: msg.found,
+          needed: msg.needed,
+          message: msg.message,
+          phase: msg.phase,
+        });
         return;
       }
       if (msg.t === 'match.resume') {
@@ -74,6 +104,9 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
             mode: msg.mode,
             ranked: msg.ranked,
             side: msg.side,
+            seat: msg.seat,
+            teammate: msg.teammate,
+            opponents: msg.opponents,
             opponent: msg.opponent,
           },
           socket,
@@ -112,7 +145,9 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       // or resends the bot match that was already created.
       socket.onStatus((connected) => {
         if (!connected || handoffRef.current || !joinedRef.current) return;
-        if (!acceptInviteId && !inviteTo) socket.send({ t: 'queue.poll' });
+        if (!acceptInviteId && !inviteTo) {
+          socket.send({ t: mode === 'duo' ? 'duo.queue.poll' : 'queue.poll' });
+        }
       });
       try {
         await socket.connect(next.token);
@@ -123,7 +158,9 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
             ? { t: 'battle.accept', inviteId: acceptInviteId }
             : inviteTo
               ? { t: 'battle.invite', toUserId: inviteTo }
-              : { t: 'queue.join' }
+              : mode === 'duo'
+                ? { t: 'duo.queue.join' }
+                : { t: 'queue.join' }
         );
       } catch {
         setError('Не удалось подключиться к серверу матчей');
@@ -169,16 +206,21 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
     const timer = window.setInterval(() => {
       if (deadlineRef.current === null) return;
       const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
-      setQueue((prev) => (prev.secondsLeft === left ? prev : { searching: true, secondsLeft: left }));
+      setQueue((prev) =>
+        prev.secondsLeft === left ? prev : { ...prev, searching: true, secondsLeft: left }
+      );
       if (left === 0 && !rejoinRef.current) {
         // If the start packet was lost, ask again: the server resends the
         // already-created bot match instead of starting a second 10s window.
         rejoinRef.current = true;
-        window.setTimeout(() => socketRef.current?.send({ t: 'queue.poll' }), 1200);
+        window.setTimeout(
+          () => socketRef.current?.send({ t: mode === 'duo' ? 'duo.queue.poll' : 'queue.poll' }),
+          1200
+        );
       }
     }, 250);
     return () => window.clearInterval(timer);
-  }, [stage, inviteTo, acceptInviteId]);
+  }, [stage, inviteTo, acceptInviteId, mode]);
 
   useEffect(() => {
     return () => {
@@ -191,7 +233,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   }, []);
 
   const cancel = () => {
-    socketRef.current?.send({ t: 'queue.leave' });
+    socketRef.current?.send({ t: mode === 'duo' ? 'duo.queue.leave' : 'queue.leave' });
     socketRef.current?.close();
     socketRef.current = null;
     onClose();
@@ -222,12 +264,14 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-black uppercase tracking-wide text-white">
-              {mode === 'battle' ? 'Поиск боя' : 'Аккаунт'}
+              {mode === 'battle' ? 'Поиск боя' : mode === 'duo' ? 'Поиск 2×2' : 'Аккаунт'}
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {mode === 'battle'
                 ? 'Аккаунт нужен для сохранения прогресса'
-                : 'Войдите, чтобы прогресс сохранялся на всех устройствах'}
+                : mode === 'duo'
+                  ? 'Командный бой · без рейтинга и наград'
+                  : 'Войдите, чтобы прогресс сохранялся на всех устройствах'}
             </p>
           </div>
           <button
@@ -315,12 +359,34 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
                 ? 'Принимаем приглашение…'
                 : inviteTo
                   ? 'Приглашение отправлено…'
-                  : `Поиск боя… ${queue.secondsLeft}с`}
+                  : mode === 'duo'
+                    ? queue.found >= 2
+                      ? `Найдено ${queue.found}/4 игроков`
+                      : 'Поиск 2×2 · 1/4'
+                    : `Поиск боя… ${queue.secondsLeft}с`}
             </div>
+            {mode === 'duo' && !acceptInviteId && !inviteTo && (
+              <div className="mt-2 flex items-center justify-center gap-1.5">
+                {[0, 1, 2, 3].map((index) => (
+                  <span
+                    key={index}
+                    className={`h-2.5 w-2.5 rounded-full border ${
+                      index < queue.found
+                        ? 'border-cyan-200 bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.7)]'
+                        : 'border-slate-600 bg-slate-900'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
             <p className="mt-2 text-[11.5px] leading-snug text-slate-400">
               {inviteTo
                 ? 'Бой начнётся, когда друг примет приглашение. Кубки и карты за дружеский бой не меняются.'
-                : 'Если живой соперник не найдётся за 10 секунд, сервер подберёт бота со случайной сложностью — вы всё равно начнёте бой.'}
+                : mode === 'duo'
+                  ? queue.found >= 2
+                    ? `Найдено ${queue.found}/4. Ещё до ${queue.secondsLeft} с — затем пустые места займут боты.`
+                    : 'Сначала найдём второго игрока, затем 10 секунд будем добирать ещё двоих. Пустые места займут боты.'
+                  : 'Если живой соперник не найдётся за 10 секунд, сервер подберёт бота со случайной сложностью — вы всё равно начнёте бой.'}
             </p>
             {session && (
               <div className="mt-2 text-[10.5px] text-slate-500">

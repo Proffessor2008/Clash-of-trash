@@ -51,6 +51,7 @@ export interface ProjectileState {
 
 export interface PlayerStateWire {
   energy: number;
+  maxEnergy?: number;
   hand: CardId[];
   next: CardId;
   crowns: number;
@@ -79,6 +80,8 @@ export interface MatchState {
   phase: string;
   blue: PlayerStateWire;
   red: PlayerStateWire;
+  blue2?: PlayerStateWire;
+  red2?: PlayerStateWire;
   units: UnitState[];
   towers: TowerState[];
   projectiles: ProjectileState[];
@@ -97,9 +100,13 @@ export interface OpponentWire {
 export interface MatchStartWire {
   t: 'match.start';
   matchId: number;
-  mode: 'ranked' | 'friendly' | 'bot';
+  mode: 'ranked' | 'friendly' | 'bot' | '2v2';
   ranked: boolean;
   side: Team;
+  /** 2v2 seat: 0 or 1. Absent in 1v1. */
+  seat?: 0 | 1;
+  teammate?: OpponentWire | null;
+  opponents?: OpponentWire[];
   opponent: OpponentWire | null;
   difficulty?: 'normal' | 'tactician';
 }
@@ -158,19 +165,25 @@ export interface OpponentDisconnectedWire {
   t: 'match.opponent_disconnected';
   matchId: number;
   secondsLeft: number;
+  /** True when the disconnected player is the local player's 2v2 teammate. */
+  teammate?: boolean;
 }
 
 export interface OpponentReconnectedWire {
   t: 'match.opponent_reconnected';
   matchId: number;
+  teammate?: boolean;
 }
 
 export interface MatchResumeWire {
   t: 'match.resume';
   matchId: number;
-  mode: 'ranked' | 'friendly';
+  mode: 'ranked' | 'friendly' | '2v2';
   ranked: boolean;
   side: Team;
+  seat?: 0 | 1;
+  teammate?: OpponentWire | null;
+  opponents?: OpponentWire[];
   opponent: OpponentWire | null;
 }
 

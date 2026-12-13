@@ -12,14 +12,17 @@ import type {
 export type { MatchState, PlayerStateWire, ProjectileState, TowerState, UnitState };
 
 export interface BattlePlayer {
-  userId: number;
+  /** null for a bot seat. */
+  userId: number | null;
   team: Team;
+  seat: 0 | 1;
   deck: CardId[];
   levels: Record<CardId, number>;
   towerLevel: number;
+  bot?: boolean;
 }
 
-export type BattleMode = 'ranked' | 'friendly';
+export type BattleMode = 'ranked' | 'friendly' | '2v2';
 
 export interface BattleResult {
   matchId: number;
@@ -60,6 +63,7 @@ export class Battle {
   private readonly engine: GameEngine;
   private readonly players: BattlePlayer[];
   private readonly options: BattleOptions;
+  private readonly botControlled = new Set<number>();
   private readonly now: () => number;
   private readonly timer: NodeJS.Timeout;
   private lastTickAt: number;
@@ -75,9 +79,12 @@ export class Battle {
     this.now = options.now ?? Date.now;
     this.lastTickAt = this.now();
 
-    const blue = this.playerByTeam('blue');
-    const red = this.playerByTeam('red');
+    const blue = this.playerByTeamSeat('blue', 0);
+    const red = this.playerByTeamSeat('red', 0);
     if (!blue || !red) throw new Error('battle requires both teams');
+
+    const blueAlly = this.mode === '2v2' ? this.playerByTeamSeat('blue', 1) : undefined;
+    const redAlly = this.mode === '2v2' ? this.playerByTeamSeat('red', 1) : undefined;
 
     this.engine = new GameEngine(() => {}, undefined, { audio: null });
     this.engine.recordEffectEvents = true;
@@ -87,8 +94,19 @@ export class Battle {
       blue.levels,
       red.levels,
       blue.towerLevel,
-      red.towerLevel
+      red.towerLevel,
+      {
+        mode: this.mode === '2v2' ? '2v2' : 'online',
+        allyDecks: this.mode === '2v2'
+          ? { blue: blueAlly?.deck, red: redAlly?.deck }
+          : undefined,
+      }
     );
+    for (const player of this.players) {
+      if (player.userId === null || player.bot) {
+        this.engine.setSeatAi(player.team, player.seat, true);
+      }
+    }
 
     this.timer = setInterval(() => {
       try {
@@ -108,21 +126,42 @@ export class Battle {
   public applyPlay(userId: number, slot: number, x: number, y: number): boolean {
     if (this.ended) return false;
     const player = this.players.find((entry) => entry.userId === userId);
-    if (!player) return false;
-    return this.engine.tryPlayCard(player.team, slot, x, y, true);
+    if (!player || this.botControlled.has(userId)) return false;
+    return this.engine.tryPlayCard(player.team, slot, x, y, true, player.seat);
   }
 
   public applySelect(userId: number, slot: number | null): void {
     if (this.ended) return;
     const player = this.players.find((entry) => entry.userId === userId);
+    if (!player || this.botControlled.has(userId)) return;
+    this.engine.selectSlot(player.team, slot, player.seat);
+  }
+
+  /** Replaces a human seat with AI (2v2 disconnect) or gives control back. */
+  public setBotControlled(userId: number, controlled: boolean): void {
+    const player = this.players.find((entry) => entry.userId === userId);
     if (!player) return;
-    this.engine.selectSlot(player.team, slot);
+    if (controlled) this.botControlled.add(userId);
+    else this.botControlled.delete(userId);
+    this.engine.setSeatAi(player.team, player.seat, controlled);
   }
 
   public forfeit(userId: number): void {
     if (this.ended) return;
     const player = this.players.find((entry) => entry.userId === userId);
     if (!player) return;
+
+    if (this.mode === '2v2') {
+      this.setBotControlled(userId, true);
+      const humans = this.players.filter(
+        (entry) => entry.team === player.team && entry.userId !== null && !entry.bot
+      );
+      const allHumansDisconnected =
+        humans.length >= 2 &&
+        humans.every((entry) => entry.userId !== null && this.botControlled.has(entry.userId));
+      if (!allHumansDisconnected) return;
+    }
+
     const winner: Team = player.team === 'blue' ? 'red' : 'blue';
     const snap = this.engine.getSnapshot();
     this.finish(
@@ -135,8 +174,8 @@ export class Battle {
         redCrowns: snap.red.crowns,
         duration: Math.round(this.engine.elapsed),
         byForfeit: true,
-        blueStats: { ...this.engine.players.blue.stats },
-        redStats: { ...this.engine.players.red.stats },
+        blueStats: this.teamStats('blue'),
+        redStats: this.teamStats('red'),
         decks: this.decks(),
       }
     );
@@ -147,21 +186,25 @@ export class Battle {
     clearInterval(this.timer);
   }
 
-  public participants(): Array<{ userId: number; team: Team }> {
-    return this.players.map((player) => ({ userId: player.userId, team: player.team }));
+  public participants(): Array<{ userId: number; team: Team; seat: 0 | 1 }> {
+    return this.players
+      .filter((player): player is BattlePlayer & { userId: number } => player.userId !== null)
+      .map((player) => ({ userId: player.userId, team: player.team, seat: player.seat }));
   }
 
   public snapshot(): MatchState {
     const hud = this.engine.getSnapshot();
-    const wire = (team: 'blue' | 'red'): PlayerStateWire => {
-      const side = team === 'blue' ? hud.blue : hud.red;
+    const wire = (team: 'blue' | 'red', seat: 0 | 1): PlayerStateWire => {
+      const seatState = this.engine.seats[team][seat];
+      const fallback = team === 'blue' ? hud.blue : hud.red;
       return {
-        energy: round1(side.energy),
-        hand: side.hand,
-        next: side.nextCard,
-        crowns: side.crowns,
-        citadelHp: side.citadelHp,
-        selectedSlot: side.selectedSlot,
+        energy: round1(seatState?.energy ?? fallback.energy),
+        maxEnergy: seatState?.maxEnergy ?? fallback.maxEnergy,
+        hand: seatState?.hand ?? fallback.hand,
+        next: seatState?.queue[0] ?? fallback.nextCard,
+        crowns: fallback.crowns,
+        citadelHp: fallback.citadelHp,
+        selectedSlot: seatState?.selectedSlot ?? null,
       };
     };
 
@@ -173,8 +216,10 @@ export class Battle {
       doubleEnergy: this.engine.doubleEnergy,
       overtime: this.engine.overtime,
       phase: this.engine.phase,
-      blue: wire('blue'),
-      red: wire('red'),
+      blue: wire('blue', 0),
+      red: wire('red', 0),
+      blue2: this.engine.seats.blue.length > 1 ? wire('blue', 1) : undefined,
+      red2: this.engine.seats.red.length > 1 ? wire('red', 1) : undefined,
       units: this.engine.units.map((u) => ({
         id: u.id,
         c: u.cardId,
@@ -254,10 +299,34 @@ export class Battle {
       redCrowns: result.redCrowns,
       duration: result.durationPlayed,
       byForfeit: false,
-      blueStats: { ...result.blueStats },
-      redStats: { ...result.redStats },
+      blueStats: this.teamStats('blue'),
+      redStats: this.teamStats('red'),
       decks: this.decks(),
     };
+  }
+
+  private teamStats(team: Team): PlayerStats {
+    const total: PlayerStats = {
+      cardsPlayed: 0,
+      energySpent: 0,
+      towerDamage: 0,
+      unitsDestroyed: 0,
+      byCard: {},
+    };
+    for (const player of this.engine.seats[team] ?? []) {
+      total.cardsPlayed += player.stats.cardsPlayed;
+      total.energySpent += player.stats.energySpent;
+      total.towerDamage += player.stats.towerDamage;
+      total.unitsDestroyed += player.stats.unitsDestroyed;
+      for (const [cardId, stats] of Object.entries(player.stats.byCard)) {
+        if (!stats) continue;
+        const id = cardId as CardId;
+        const current = (total.byCard[id] ??= { plays: 0, elixir: 0 });
+        current.plays += stats.plays;
+        current.elixir += stats.elixir;
+      }
+    }
+    return total;
   }
 
   private decks(): Record<Team, CardId[]> {
@@ -281,10 +350,12 @@ export class Battle {
 
   private broadcast(): void {
     const state = this.snapshot();
-    for (const player of this.players) this.options.onState(player.userId, state);
+    for (const player of this.players) {
+      if (player.userId !== null) this.options.onState(player.userId, state);
+    }
   }
 
-  private playerByTeam(team: Team): BattlePlayer | undefined {
-    return this.players.find((player) => player.team === team);
+  private playerByTeamSeat(team: Team, seat: 0 | 1): BattlePlayer | undefined {
+    return this.players.find((player) => player.team === team && player.seat === seat);
   }
 }

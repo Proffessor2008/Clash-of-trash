@@ -3,16 +3,26 @@ import { ArenasModal } from './components/ArenasModal';
 import { CardArt } from './components/CardArt';
 import { DeckModal } from './components/DeckModal';
 import { UnitShowcase } from './components/UnitShowcase';
+import { UnitRig } from './components/UnitRig';
 import { Avatar } from './components/Avatar';
 import { PlayFlow } from './components/PlayFlow';
 import { ArenaSocket } from './net/socket';
 import { loadStoredSession } from './net/session';
 import { loadQuality, saveQuality, type GraphicsQuality } from './game/quality';
+import {
+  getBattleMode,
+  loadBattleMode,
+  saveBattleMode,
+  type BattleModeId,
+} from './game/battleModes';
+import type { TrainingOptions } from './game/matchRules';
 import type { OnlineHandoff } from './components/OnlineModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { ShopPanel } from './components/ShopPanel';
 import { ProfilePanel } from './components/ProfilePanel';
 import { SettingsPanel } from './components/SettingsPanel';
+import { BattleModeModal } from './components/BattleModeModal';
+import { TrainingSetup } from './components/TrainingSetup';
 import { PlayerTray } from './components/PlayerTray';
 import { ARENAS, getArenaForTrophies, getArenaProgress } from './game/arenas';
 import { sound } from './game/audio';
@@ -139,6 +149,7 @@ export function App() {
     socket: ArenaSocket;
     api: ArenaApi;
     side: Team;
+    seat: 0 | 1;
     matchId: number;
     mode: string;
     baseHud: HudSnapshot;
@@ -164,10 +175,14 @@ export function App() {
   const [showDeck, setShowDeck] = useState<boolean>(false);
   const [showUnits, setShowUnits] = useState<boolean>(false);
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [showModes, setShowModes] = useState<boolean>(false);
+  const [showTraining, setShowTraining] = useState<boolean>(false);
+  const [lastTrainingOptions, setLastTrainingOptions] = useState<TrainingOptions | null>(null);
+  const [battleMode, setBattleMode] = useState<BattleModeId>(() => loadBattleMode());
   const [menuTab, setMenuTab] = useState<MenuTab>('battle');
   const [account, setAccount] = useState<{ id: number; nick: string; tag: string } | null>(null);
   const [showArenas, setShowArenas] = useState<boolean>(false);
-  const [playFlow, setPlayFlow] = useState<'battle' | 'login' | null>(null);
+  const [playFlow, setPlayFlow] = useState<'battle' | 'login' | 'duo' | null>(null);
   const [inviteTarget, setInviteTarget] = useState<number | null>(null);
   const [acceptInviteId, setAcceptInviteId] = useState<number | null>(null);
   const [incomingInvite, setIncomingInvite] = useState<{
@@ -183,10 +198,12 @@ export function App() {
   const [deckSlots, setDeckSlots] = useState<DeckWire[]>([]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [onlineOpponent, setOnlineOpponent] = useState<string | null>(null);
+  const [onlineTeammate, setOnlineTeammate] = useState<string | null>(null);
   const [onlineOpponentAvatar, setOnlineOpponentAvatar] = useState<string | undefined>(undefined);
   const [onlineEnd, setOnlineEnd] = useState<MatchEndWire | null>(null);
   const [botReport, setBotReport] = useState<{ trophyDelta: number; cards: number; coins: number } | null>(null);
   const [opponentAway, setOpponentAway] = useState<boolean>(false);
+  const [teammateAway, setTeammateAway] = useState<boolean>(false);
   const [socketOnline, setSocketOnline] = useState<boolean>(true);
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({ w: 420, h: 638 });
 
@@ -808,8 +825,10 @@ export function App() {
     onlineStateRef.current = null;
     botMatchRef.current = null;
     setOpponentAway(false);
+    setTeammateAway(false);
     setSocketOnline(true);
     setOnlineOpponent(null);
+    setOnlineTeammate(null);
     setOnlineOpponentAvatar(undefined);
     setOnlineEnd(null);
     const engine = engineRef.current;
@@ -836,8 +855,10 @@ export function App() {
     botMatchRef.current = null;
     onlineStateRef.current = null;
     setOpponentAway(false);
+    setTeammateAway(false);
     setSocketOnline(true);
     setOnlineOpponent(null);
+    setOnlineTeammate(null);
     setOnlineOpponentAvatar(undefined);
     setOnlineEnd(null);
     const engine = engineRef.current;
@@ -866,17 +887,25 @@ export function App() {
 
     dragsRef.current.clear();
     syncDraggingSlots();
+    engine.setLocalRewards(false);
     onlineRef.current = {
       socket,
       api: handoff.api,
       side: info.side,
+      seat: info.seat ?? 0,
       matchId: info.matchId,
       mode: info.mode,
       baseHud: engine.getSnapshot(),
     };
     onlineStateRef.current = null;
-    setOnlineOpponent(info.opponent?.nick ?? 'Соперник');
-    setOnlineOpponentAvatar(info.opponent?.avatar);
+    const opponentNames = info.opponents?.length
+      ? info.opponents.map((entry) => entry.nick)
+      : info.opponent
+        ? [info.opponent.nick]
+        : [];
+    setOnlineOpponent(opponentNames.join(' + ') || 'Соперник');
+    setOnlineTeammate(info.teammate ? `${info.teammate.nick} #${info.teammate.tag}` : null);
+    setOnlineOpponentAvatar(info.opponents?.[0]?.avatar ?? info.opponent?.avatar);
     setOnlineEnd(null);
     engine.mode = 'online';
     engine.phase = 'playing';
@@ -896,9 +925,13 @@ export function App() {
       if (msg.t === 'match.state') {
         lastOnlineStateAtRef.current = Date.now();
         onlineStateRef.current = msg;
-        syncEngineFromState(engine, msg, online.side);
+        syncEngineFromState(engine, msg, online.side, online.seat);
         const localSelected = engine.players.blue.selectedSlot;
-        setHud((prev) => (prev ? hudFromState(msg, online.side, online.baseHud, prev, localSelected) : prev));
+        setHud((prev) =>
+          prev
+            ? hudFromState(msg, online.side, online.baseHud, prev, localSelected, online.seat)
+            : prev
+        );
       } else if (msg.t === 'match.over') {
         const result = resultFromOver(msg, online.side);
         // The engine is the source of every HUD snapshot; it must own the final
@@ -906,6 +939,8 @@ export function App() {
         // replaces the game-over screen with a result-less snapshot.
         engine.phase = 'gameover';
         engine.result = result;
+        setOpponentAway(false);
+        setTeammateAway(false);
         setHud((prev) => (prev ? { ...prev, phase: 'gameover', result } : engine.getSnapshot()));
         return;
       } else if (msg.t === 'match.end') {
@@ -915,18 +950,22 @@ export function App() {
         setHud((prev) => (prev ? { ...prev, phase: 'gameover', result } : engine.getSnapshot()));
         setOnlineEnd(msg);
         setOpponentAway(false);
+        setTeammateAway(false);
         void online.api
           .me()
           .then((session) => applyServerProfile(session, online.api))
           .catch(() => undefined);
       } else if (msg.t === 'match.opponent_disconnected') {
-        setOpponentAway(true);
+        if (msg.teammate) setTeammateAway(true);
+        else setOpponentAway(true);
       } else if (msg.t === 'match.opponent_reconnected') {
-        setOpponentAway(false);
+        if (msg.teammate) setTeammateAway(false);
+        else setOpponentAway(false);
       }
     });
 
     setOpponentAway(false);
+    setTeammateAway(false);
     setSocketOnline(socket.isOpen());
     socket.onStatus((connected) => setSocketOnline(connected));
   }, [syncDraggingSlots]);
@@ -987,8 +1026,19 @@ export function App() {
 
   const getWinnerHeading = () => {
     if (!hud.result) return { title: '', color: '' };
+    if (hud.mode === 'training') {
+      return {
+        title: 'ТРЕНИРОВКА ЗАВЕРШЕНА',
+        color: hud.result.winner === 'red' ? 'text-rose-300' : 'text-emerald-300',
+      };
+    }
     if (hud.result.winner === 'draw') {
       return { title: 'НИЧЬЯ', color: 'text-amber-300' };
+    }
+    if (hud.mode === '2v2') {
+      return hud.result.winner === 'blue'
+        ? { title: 'ПОБЕДА КОМАНДЫ!', color: 'text-cyan-300' }
+        : { title: 'ПОРАЖЕНИЕ КОМАНДЫ', color: 'text-rose-400' };
     }
     if (hud.mode === 'bot' || hud.mode === 'online') {
       return hud.result.winner === 'blue'
@@ -1007,6 +1057,36 @@ export function App() {
   const activeTabIndex = Math.max(0, MENU_TABS.findIndex((tab) => tab.id === menuTab));
   const gamesPlayed = hud.profile.wins + hud.profile.losses + hud.profile.draws;
   const winrate = gamesPlayed > 0 ? Math.round((hud.profile.wins / gamesPlayed) * 100) : 0;
+  const battleModeInfo = getBattleMode(battleMode);
+  const timeLabel = hud.mode === 'training' && !hud.timeLimit ? '∞' : formatTimer(hud.timeLeft);
+  const chooseBattleMode = (mode: BattleModeId) => {
+    setBattleMode(mode);
+    saveBattleMode(mode);
+    setShowModes(false);
+  };
+
+  const handleBattleCta = () => {
+    if (!battleModeInfo.available) return;
+    if (battleMode === 'training') {
+      setShowTraining(true);
+      return;
+    }
+    if (battleMode === 'local2p') {
+      startMatch('local2p');
+      return;
+    }
+    setInviteTarget(null);
+    setPlayFlow(battleMode === 'duo' ? 'duo' : 'battle');
+  };
+
+  const startTraining = (options: TrainingOptions) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setLastTrainingOptions(options);
+    setShowTraining(false);
+    engine.startTraining(options);
+    setHud(engine.getSnapshot());
+  };
 
   return (
     <div
@@ -1052,18 +1132,22 @@ export function App() {
             {/* Center match countdown timer, arena tier & surge indicator */}
             <div className="flex flex-col items-center shrink-0 px-1.5">
               <div className="text-[8px] font-extrabold uppercase tracking-wider text-amber-200/85 leading-none mb-0.5 tabular-nums">
-                Арена {hud.arena.roman} · 🏆{hud.profile.trophies}
+                {hud.mode === 'training'
+                  ? 'Тренировка · без наград'
+                  : hud.mode === '2v2'
+                    ? '2×2 · без рейтинга'
+                    : 'Арена ' + hud.arena.roman + ' · 🏆' + hud.profile.trophies}
               </div>
               <div
                 className={`px-2.5 py-0.5 rounded-lg border font-black text-base sm:text-lg leading-tight tabular-nums tracking-tight ${
                   hud.doubleEnergy
                     ? 'border-fuchsia-400/80 bg-fuchsia-950/60 text-amber-200 animate-surge'
-                    : hud.timeLeft <= 15
+                    : hud.timeLimit && hud.timeLeft <= 15
                       ? 'border-rose-400/80 bg-rose-950/60 text-rose-200'
                       : 'border-slate-600/80 bg-slate-950/85 text-slate-100'
                 }`}
               >
-                {formatTimer(hud.timeLeft)}
+                {timeLabel}
               </div>
               <div className="flex items-center gap-1 mt-0.5 text-[9px] font-black tabular-nums leading-none">
                 <span className="text-cyan-300">{hud.blue.crowns}</span>
@@ -1087,7 +1171,12 @@ export function App() {
                   </span>
                   {onlineOpponentAvatar && <Avatar value={onlineOpponentAvatar} className="w-4 h-4" />}
                   <span className="truncate max-w-[96px]">
-                    {onlineOpponent ?? (hud.mode === 'bot' ? 'ИИ' : 'Красные')}
+                    {onlineOpponent ??
+                      (hud.mode === 'bot' || hud.mode === 'training'
+                        ? 'ИИ'
+                        : hud.mode === '2v2'
+                          ? 'Соперники'
+                          : 'Красные')}
                   </span>
                 </span>
               </div>
@@ -1182,7 +1271,7 @@ export function App() {
                     : 'bg-slate-900 text-slate-100 border border-slate-700'
                 }`}
               >
-                {formatTimer(hud.timeLeft)}
+                {timeLabel}
                 {hud.tripleEnergy ? ' ×3' : hud.doubleEnergy ? ' ×2' : ''}
               </span>
               <button
@@ -1252,11 +1341,13 @@ export function App() {
         ref={stageRef}
         className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center"
       >
-        {(opponentAway || !socketOnline) && onlineRef.current && (
+        {(opponentAway || teammateAway || !socketOnline) && onlineRef.current && (
           <div className="absolute top-1 left-1/2 -translate-x-1/2 z-30 rounded-lg border border-amber-400/60 bg-amber-500/20 px-3 py-1 text-[10px] font-black text-amber-100 backdrop-blur-sm">
             {!socketOnline
               ? 'Переподключение…'
-              : 'Соперник отключился — ждём возвращения'}
+              : teammateAway
+                ? 'Союзник отключился — за него играет ИИ'
+                : 'Соперник отключился — за него играет ИИ'}
           </div>
         )}
         <div
@@ -1285,6 +1376,29 @@ export function App() {
           )}
         </div>
       </main>
+
+      {/* 2V2 ALLY TRAY — read-only view of the teammate's hand */}
+      {showActiveHud && hud.ally && (
+        <div className="relative z-20 w-full shrink-0 mt-1">
+          <div className="mx-auto mb-0.5 flex max-w-[560px] items-center justify-between px-2 text-[8px] font-black uppercase tracking-wider text-cyan-300/70">
+            <span className="truncate">
+              Союзник{onlineTeammate ? ` · ${onlineTeammate}` : ''}
+            </span>
+            <span className="text-slate-500">только просмотр</span>
+          </div>
+          <PlayerTray
+            team="blue"
+            player={hud.ally}
+            doubleEnergy={hud.doubleEnergy}
+            tripleEnergy={hud.tripleEnergy}
+            compact
+            readOnly
+            draggingSlot={null}
+            deniedSlot={null}
+            onCardPointerDown={() => undefined}
+          />
+        </div>
+      )}
 
       {/* BOTTOM BLUE PLAYER DECK TRAY */}
       {showActiveHud && (
@@ -1334,7 +1448,7 @@ export function App() {
                         <div className="text-[9px] font-black uppercase tracking-[0.24em] text-cyan-300/90">
                           Кибер-Фэнтези Арена
                         </div>
-                        <h1 className="text-[22px] font-black tracking-tight text-white leading-none sm:text-2xl">
+                        <h1 className="text-[20px] font-black tracking-tight text-white leading-none min-[360px]:text-[22px] sm:text-2xl">
                           TRASH <span className="bg-gradient-to-r from-cyan-300 via-sky-100 to-rose-300 bg-clip-text text-transparent">MANAL</span>
                         </h1>
                       </div>
@@ -1398,37 +1512,57 @@ export function App() {
                       </div>
                       <span className="text-[10px] font-black uppercase text-emerald-300">онлайн</span>
                     </div>
-                  ) : (
+                  ) : battleMode === 'ranked' ? (
                     <button
                       type="button"
                       onClick={() => setPlayFlow('login')}
                       className="mt-3 w-full rounded-xl border border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-bold text-cyan-100 cursor-pointer"
                     >
-                      Для игры нужен аккаунт — войти или зарегистрироваться
+                      Для рейтинга нужен аккаунт — войти или зарегистрироваться
                     </button>
-                  )}
+                  ) : null}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInviteTarget(null);
-                      setPlayFlow('battle');
-                    }}
-                    className="mt-3 w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xl tracking-wide uppercase shadow-[0_8px_30px_rgba(34,211,238,0.45)] transition-all cursor-pointer"
+                  <div className="mt-3 flex items-stretch gap-2">
+                    <button
+                      type="button"
+                      disabled={!battleModeInfo.available}
+                      onClick={handleBattleCta}
+                      className={`flex-1 rounded-2xl py-4 font-black text-xl uppercase tracking-wide transition-all ${
+                        battleModeInfo.available
+                          ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 text-slate-950 shadow-[0_8px_30px_rgba(34,211,238,0.45)] hover:brightness-110 active:scale-[0.98] cursor-pointer'
+                          : 'border border-slate-700 bg-slate-900/85 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {battleModeInfo.cta}
+                    </button>
+
+                    {/* Mode picker, attached to the right of the battle CTA */}
+                    <button
+                      type="button"
+                      onClick={() => setShowModes(true)}
+                      aria-label={`Выбрать режим боя. Сейчас: ${battleModeInfo.title}`}
+                      aria-haspopup="dialog"
+                      aria-expanded={showModes}
+                      title="Выбрать режим боя"
+                      className="group relative flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-[#062246] bg-gradient-to-b from-[#1b3f6b] via-[#0e2a4c] to-[#081a32] text-white shadow-[0_4px_0_#041421,inset_0_2px_0_rgba(120,220,255,0.25)] transition-all hover:border-cyan-400/50 hover:brightness-110 active:translate-y-[3px] active:shadow-[0_1px_0_#041421] cursor-pointer sm:w-[72px]"
+                    >
+                      <span className="pointer-events-none absolute inset-x-1 top-0.5 h-1/2 rounded-t-xl bg-gradient-to-b from-white/15 to-transparent" />
+                      <span className="relative text-xl leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)]">
+                        {battleModeInfo.icon}
+                      </span>
+                      <span className="relative text-[8px] font-black uppercase tracking-wide text-cyan-200">
+                        Режим
+                      </span>
+                      <span className="absolute right-1 top-0.5 text-[10px] leading-none text-cyan-300/80">▾</span>
+                    </button>
+                  </div>
+                  <p
+                    className={`mt-1.5 text-center text-[10px] font-semibold ${
+                      battleModeInfo.available ? 'text-slate-400' : 'text-amber-200/90'
+                    }`}
                   >
-                    В бой
-                  </button>
-                  <p className="mt-1.5 text-center text-[10px] font-semibold text-slate-400">
-                    Найдём живого игрока в сети, иначе — бой против ИИ
+                    {battleModeInfo.hint}
                   </p>
-
-                  <button
-                    type="button"
-                    onClick={() => startMatch('local2p')}
-                    className="mt-2.5 w-full py-2.5 rounded-2xl border border-rose-400/45 bg-gradient-to-r from-rose-500/18 via-fuchsia-500/12 to-cyan-500/18 hover:from-rose-500/28 hover:to-cyan-500/28 active:scale-[0.98] text-slate-100 font-extrabold text-sm cursor-pointer"
-                  >
-                    2 игрока · один экран
-                  </button>
 
                   <div className="mt-3 flex items-center gap-2">
                     <button
@@ -1545,7 +1679,7 @@ export function App() {
                           key={`${cardId}-${index}`}
                           className="relative flex aspect-[3/4] flex-col items-center justify-center overflow-hidden rounded-lg border border-cyan-500/25 bg-slate-950/70 p-0.5"
                         >
-                          <CardArt cardId={cardId} team="blue" className="h-full w-full" />
+                          <UnitRig cardId={cardId} mode="thumb" team="blue" className="rig-thumb h-full w-full" />
                           <span className="absolute inset-x-0 bottom-0 truncate bg-slate-950/85 px-0.5 text-center text-[8px] font-bold leading-[13px] text-slate-200">
                             {CARDS[cardId].name}
                           </span>
@@ -1707,9 +1841,21 @@ export function App() {
               >
                 Колода
               </button>
+              {hud.mode === 'training' && (
+                <button
+                  type="button"
+                  onClick={() => setShowTraining(true)}
+                  className="w-full py-2.5 rounded-xl border border-emerald-400/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 font-bold text-sm cursor-pointer"
+                >
+                  Настройки тренировки
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => startMatch(hud.mode)}
+                onClick={() => {
+                  if (hud.mode === 'training' && lastTrainingOptions) startTraining(lastTrainingOptions);
+                  else startMatch(hud.mode);
+                }}
                 className="w-full py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-sm cursor-pointer"
               >
                 Начать заново
@@ -1745,7 +1891,7 @@ export function App() {
             <div className="mt-3 flex items-center justify-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/80 py-2.5 px-4">
               <div className="flex flex-col items-center gap-1">
                 <span className="text-[10px] font-black uppercase text-cyan-300">
-                  {hud.mode === 'bot' || hud.mode === 'online' ? 'Вы' : 'Синие'}
+                  {hud.mode === 'bot' || hud.mode === 'online' || hud.mode === '2v2' || hud.mode === 'training' ? 'Вы' : 'Синие'}
                 </span>
                 <CrownCores count={hud.result.blueCrowns} team="blue" size="lg" />
               </div>
@@ -1754,7 +1900,7 @@ export function App() {
               </div>
               <div className="flex flex-col items-center gap-1">
                 <span className="text-[10px] font-black uppercase text-rose-400">
-                  {hud.mode === 'bot' ? 'ИИ' : hud.mode === 'online' ? 'Соперник' : 'Красные'}
+                  {hud.mode === 'bot' || hud.mode === 'training' ? 'ИИ' : hud.mode === 'online' || hud.mode === '2v2' ? 'Соперник' : 'Красные'}
                 </span>
                 <CrownCores count={hud.result.redCrowns} team="red" size="lg" />
               </div>
@@ -1908,60 +2054,97 @@ export function App() {
 
             {onlineEnd && (
               <div className="mt-3 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-2 text-center text-xs font-bold text-cyan-100">
-                {onlineEnd.ranked
-                  ? `Рейтинг: ${onlineEnd.trophyDelta >= 0 ? '+' : ''}${onlineEnd.trophyDelta} кубков · 🪙 +${onlineEnd.coins ?? 0}`
-                  : 'Дружеский бой · рейтинг не изменился'}
+                {hud.mode === '2v2'
+                  ? '2×2 · без рейтинга и наград'
+                  : onlineEnd.ranked
+                    ? `Рейтинг: ${onlineEnd.trophyDelta >= 0 ? '+' : ''}${onlineEnd.trophyDelta} кубков · 🪙 +${onlineEnd.coins ?? 0}`
+                    : 'Дружеский бой · рейтинг не изменился'}
                 {onlineEnd.byForfeit ? ' · бой завершён досрочно' : ''}
               </div>
             )}
 
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onlineRef.current || botMatchRef.current) leaveMatchToMenu();
-                  else engineRef.current?.returnToMenu();
-                }}
-                className="flex-1 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
-              >
-                {onlineRef.current ? 'В меню' : 'В меню'}
-              </button>
-              {hud.mode === 'bot' && (
+            {hud.mode === 'training' && (
+              <div className="mt-3 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-center text-[11px] font-bold text-emerald-100">
+                Тренировка · кубки, карты и монеты не начисляются
+              </div>
+            )}
+
+            {hud.mode === 'training' ? (
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowDeck(true)}
-                  className={`flex-1 py-2.5 rounded-xl border font-extrabold text-xs sm:text-sm cursor-pointer transition-colors flex items-center justify-center gap-1 ${
-                    upgradableCount > 0
-                      ? 'border-emerald-400/75 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200'
-                      : 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200'
-                  }`}
+                  onClick={() => engineRef.current?.returnToMenu()}
+                  className="min-w-[88px] flex-1 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
                 >
-                  <span>Карты</span>
-                  {upgradableCount > 0 && (
-                    <span className="px-1 rounded bg-emerald-400 text-slate-950 text-[9px] font-black">
-                      ↑{upgradableCount}
-                    </span>
-                  )}
+                  В меню
                 </button>
-              )}
-              {onlineRef.current ? (
                 <button
                   type="button"
-                  onClick={() => exitOnline()}
-                  className="flex-[1.35] py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-400 to-violet-400 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide cursor-pointer transition-all"
+                  onClick={() => setShowTraining(true)}
+                  className="min-w-[88px] flex-1 py-2.5 rounded-xl border border-emerald-400/55 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
                 >
-                  В лобби
+                  Настройки
                 </button>
-              ) : (
                 <button
                   type="button"
-                  onClick={() => startMatch(hud.mode)}
-                  className="flex-[1.35] py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide shadow-[0_6px_24px_rgba(34,211,238,0.4)] cursor-pointer transition-all"
+                  onClick={() => {
+                    if (lastTrainingOptions) startTraining(lastTrainingOptions);
+                    else setShowTraining(true);
+                  }}
+                  className="min-w-[88px] flex-[1.2] py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide shadow-[0_6px_24px_rgba(52,211,153,0.35)] cursor-pointer transition-all"
                 >
-                  Реванш
+                  Ещё раз
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onlineRef.current || botMatchRef.current) leaveMatchToMenu();
+                    else engineRef.current?.returnToMenu();
+                  }}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
+                >
+                  В меню
+                </button>
+                {hud.mode === 'bot' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDeck(true)}
+                    className={`flex-1 py-2.5 rounded-xl border font-extrabold text-xs sm:text-sm cursor-pointer transition-colors flex items-center justify-center gap-1 ${
+                      upgradableCount > 0
+                        ? 'border-emerald-400/75 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200'
+                        : 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200'
+                    }`}
+                  >
+                    <span>Карты</span>
+                    {upgradableCount > 0 && (
+                      <span className="px-1 rounded bg-emerald-400 text-slate-950 text-[9px] font-black">
+                        ↑{upgradableCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+                {onlineRef.current ? (
+                  <button
+                    type="button"
+                    onClick={() => exitOnline()}
+                    className="flex-[1.35] py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-400 to-violet-400 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide cursor-pointer transition-all"
+                  >
+                    В лобби
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => startMatch(hud.mode)}
+                    className="flex-[1.35] py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide shadow-[0_6px_24px_rgba(34,211,238,0.4)] cursor-pointer transition-all"
+                  >
+                    Реванш
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2036,6 +2219,26 @@ export function App() {
           onClose={() => setShowSettings(false)}
         />
       )}
+
+      {showModes && hud.phase === 'menu' && (
+        <BattleModeModal
+          selected={battleMode}
+          onSelect={chooseBattleMode}
+          onClose={() => setShowModes(false)}
+        />
+      )}
+
+      {showTraining &&
+        (hud.phase === 'menu' ||
+          (hud.phase === 'gameover' && hud.mode === 'training') ||
+          (hud.phase === 'paused' && hud.mode === 'training')) && (
+          <TrainingSetup
+            playerDeck={hud.decks.blue}
+            initial={lastTrainingOptions}
+            onStart={startTraining}
+            onClose={() => setShowTraining(false)}
+          />
+        )}
 
       {showDeck && (
         <DeckModal

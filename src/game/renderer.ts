@@ -1625,7 +1625,18 @@ export class ArenaRenderer {
         ctx.beginPath();
         ctx.arc(ux, uy, (def.radius ?? 14) + 5 * pulse, 0, Math.PI * 2);
         ctx.stroke();
-        this.drawArchetypeGeometry(ctx, pv.cardId, pv.team, ux, uy - alt, baseAngle, def.radius ?? 14, 0, 0, t, 1, 0, 0, 0);
+        const ghostSprite = getRigSprite(pv.cardId, pv.team);
+        if (ghostSprite) {
+          // The placement ghost must be the very same model as the card and the battlefield.
+          const size = this.rigSpriteSizeFor(pv.cardId, def.radius ?? 14, def.role === 'building');
+          ctx.save();
+          ctx.translate(ux, uy - alt);
+          if (def.role !== 'building') ctx.rotate(baseAngle);
+          ctx.drawImage(ghostSprite, -size / 2, -size * 0.55, size, size);
+          ctx.restore();
+        } else {
+          this.drawArchetypeGeometry(ctx, pv.cardId, pv.team, ux, uy - alt, baseAngle, def.radius ?? 14, 0, 0, t, 1, 0, 0, 0);
+        }
       }
     }
 
@@ -2060,27 +2071,18 @@ export class ArenaRenderer {
 
   /** In-arena size of a rasterised rig: same silhouette as the card preview. */
   private rigSpriteSize(u: Unit): number {
-    const wave = u.cardId === 'shards' || u.cardId === 'wasps' || u.cardId === 'raider' || u.cardId === 'duelist' || u.cardId === 'pyromancer' || u.cardId === 'colossus' ? 1.5 : 1;
-    // Heavy silhouettes must read as heavy: they get an extra size step, not a smaller rig.
-    const heavy =
-      u.cardId === 'golem' || u.cardId === 'colossus' || u.cardId === 'dreadnought' || u.cardId === 'leviathan' ? 1.28 : 1;
-    const base = u.isBuilding ? u.radius * 4.8 : u.radius * 5.6;
-    return base * wave * heavy * (SPRITE_SCALE[u.cardId] ?? 1);
+    return this.rigSpriteSizeFor(u.cardId, u.radius, u.isBuilding);
+  }
+
+  /** Same sizing rules for a live unit and for the placement ghost. */
+  private rigSpriteSizeFor(cardId: CardId, radius: number, isBuilding: boolean): number {
+    const wave = cardId === 'shards' || cardId === 'wasps' || cardId === 'raider' || cardId === 'duelist' || cardId === 'pyromancer' || cardId === 'colossus' ? 1.5 : 1;
+    const heavy = cardId === 'golem' || cardId === 'colossus' || cardId === 'dreadnought' || cardId === 'leviathan' ? 1.28 : 1;
+    const base = isBuilding ? radius * 4.8 : radius * 5.6;
+    return base * wave * heavy * (SPRITE_SCALE[cardId] ?? 1);
   }
 
   /** Vehicles and aircraft turn their hull toward the target; infantry keeps the card pose. */
-  private rigRotates(u: Unit): boolean {
-    if (u.isBuilding) return false;
-    return (
-      u.moveLayer === 'air' ||
-      u.cardId === 'raider' ||
-      u.cardId === 'mortar' ||
-      u.cardId === 'colossus' ||
-      u.cardId === 'leviathan' ||
-      u.cardId === 'drill'
-    );
-  }
-
   /** Bright sweep in front of melee troops so a hit reads as a weapon swing, not a lean. */
   private drawMeleeSwing(ctx: CanvasRenderingContext2D, u: Unit, drawY: number): void {
     const def = CARDS[u.cardId];
@@ -2138,26 +2140,16 @@ export class ArenaRenderer {
     ctx.translate(x, y);
     if (!u.isBuilding && rotate) {
       const punch = Math.sin(Math.min(1, u.attackAnim) * Math.PI);
-      if (this.rigRotates(u)) {
-        // Hull turns exactly toward the attack direction.
-        if (punch > 0) {
-          ctx.rotate(punch * 0.05);
-          ctx.translate(punch * 4, 0);
-          ctx.scale(1 + punch * 0.05, 1 - punch * 0.03);
-        }
-        ctx.rotate(cur);
-      } else {
-        // Infantry keeps the card pose and mirrors left/right.
-        const facing = Math.cos(cur) < -0.01 ? -1 : 1;
-        ctx.rotate(Math.max(-0.18, Math.min(0.18, Math.sin(cur) * 0.18)));
-        if (punch > 0) {
-          ctx.translate(facing * punch * 5.2, -punch * 1.2);
-          ctx.rotate(facing * punch * (u.cardId === 'valkyrie' ? 0.16 : 0.07));
-          ctx.scale(1 + punch * 0.06, 1 - punch * 0.035);
-        }
-        ctx.scale(facing, 1);
+      // Units turn with their movement/aim direction, exactly like the old canvas rigs.
+      if (punch > 0) {
+        ctx.rotate(punch * 0.05);
+        ctx.translate(punch * 4, 0);
+        ctx.scale(1 + punch * 0.05, 1 - punch * 0.03);
       }
+      ctx.rotate(cur);
     }
+    // The ballista points its bolt up; the red side mirrors it down to face its enemy.
+    if (u.isBuilding && u.cardId === 'crossbow' && u.team === 'red') ctx.scale(1, -1);
     ctx.drawImage(sprite, -size / 2, -size * 0.55, size, size);
     ctx.restore();
     return true;

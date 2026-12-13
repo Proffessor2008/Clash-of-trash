@@ -5,10 +5,11 @@ import type { ServerConfig } from './config';
 import type { DataStore as Repo } from './store';
 import type { MatchStart } from './matchmaking';
 import { Matchmaker } from './matchmaking';
+import { DuoMatchmaker, type DuoMatchStart, type DuoSeat } from './duomatchmaker';
 import type { PresenceStatus, PublicUser, RealtimeNotifier } from './api';
 import { Battle, type BattleResult } from './battle';
 import { buildCardTelemetryRows, utcDay } from './telemetry';
-import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
+import { BOT_DECKS, CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import {
   getProfileCardLevels,
   getTowerLevelForTrophies,
@@ -35,6 +36,7 @@ export class Hub implements RealtimeNotifier {
   private readonly inBattle = new Set<number>();
   private readonly disconnectTimers = new Map<number, NodeJS.Timeout>();
   private readonly matchmaker: Matchmaker;
+  private readonly duoMatchmaker: DuoMatchmaker;
   private queueTimer: NodeJS.Timeout | null = null;
   private readonly botMatches = new Map<number, { matchId: number; difficulty?: 'normal' | 'tactician' }>();
   private presenceTimer: NodeJS.Timeout | null = null;
@@ -44,6 +46,7 @@ export class Hub implements RealtimeNotifier {
     private readonly config: ServerConfig
   ) {
     this.matchmaker = new Matchmaker(repo, config, (match) => this.onMatchStart(match));
+    this.duoMatchmaker = new DuoMatchmaker(repo, config, (match) => this.onDuoMatchStart(match));
     this.queueTimer = setInterval(() => this.tickQueue(), config.queueTickMs);
     this.presenceTimer = setInterval(() => this.checkAlive(), 30_000);
   }
@@ -154,19 +157,7 @@ export class Hub implements RealtimeNotifier {
     if (activeMatchId !== undefined) {
       this.cancelDisconnect(userId);
       const battle = this.battles.get(activeMatchId);
-      if (battle) {
-        const me = battle.participants().find((player) => player.userId === userId);
-        const opponent = battle.participants().find((player) => player.userId !== userId);
-        this.send(client, {
-          t: 'match.resume',
-          matchId: activeMatchId,
-          mode: battle.mode,
-          ranked: battle.ranked,
-          side: me?.team ?? 'blue',
-          opponent: opponent ? await this.publicUser(opponent.userId) : null,
-        });
-        if (opponent) this.notifyUser(opponent.userId, { t: 'match.opponent_reconnected', matchId: activeMatchId });
-      }
+      if (battle) await this.sendMatchResume(client, battle, activeMatchId);
     }
     void this.broadcastPresence(userId);
   }
@@ -183,7 +174,10 @@ export class Hub implements RealtimeNotifier {
     // second-tab socket closing must not silently remove the player that
     // another socket is currently queuing with.
     const stillOnline = (this.clients.get(client.userId)?.size ?? 0) > 0;
-    if (!stillOnline) this.matchmaker.leave(client.userId);
+    if (!stillOnline) {
+      this.matchmaker.leave(client.userId);
+      this.duoMatchmaker.leave(client.userId);
+    }
 
     if (!stillOnline && this.battleByUser.has(client.userId)) {
       const matchId = this.battleByUser.get(client.userId)!;
@@ -236,6 +230,16 @@ export class Hub implements RealtimeNotifier {
         case 'queue.poll':
           void this.pollQueue(client);
           break;
+        case 'duo.queue.join':
+          void this.joinDuoQueue(client);
+          break;
+        case 'duo.queue.leave':
+          this.duoMatchmaker.leave(client.userId);
+          this.send(client, { t: 'duo.queue.status', searching: false, phase: 'pairing', found: 0, needed: 4, secondsLeft: 0, message: '' });
+          break;
+        case 'duo.queue.poll':
+          void this.pollDuoQueue(client);
+          break;
         case 'battle.invite':
           void this.invite(client, Number(msg.toUserId));
           break;
@@ -273,9 +277,122 @@ export class Hub implements RealtimeNotifier {
       this.battleByUser.delete(client.userId);
       this.botMatches.delete(client.userId);
     }
+    this.duoMatchmaker.leave(client.userId);
     const profile = await this.repo.getProfile(client.userId);
     this.matchmaker.join(client.userId, profile.trophies);
     this.sendQueueStatus(client);
+  }
+
+  private async joinDuoQueue(client: Client): Promise<void> {
+    if (this.inBattle.has(client.userId)) {
+      const activeId = this.battleByUser.get(client.userId);
+      if (activeId !== undefined && this.battles.has(activeId)) {
+        this.send(client, { t: 'error', code: 'in_battle', message: 'Вы уже в бою' });
+        return;
+      }
+      this.inBattle.delete(client.userId);
+      this.battleByUser.delete(client.userId);
+      this.botMatches.delete(client.userId);
+    }
+    this.matchmaker.leave(client.userId);
+    const profile = await this.repo.getProfile(client.userId);
+    this.duoMatchmaker.join(client.userId, profile.trophies);
+    this.sendDuoStatus(client);
+  }
+
+  private async pollDuoQueue(client: Client): Promise<void> {
+    const activeId = this.battleByUser.get(client.userId);
+    if (activeId !== undefined) {
+      const battle = this.battles.get(activeId);
+      if (battle) {
+        await this.sendMatchResume(client, battle, activeId);
+        return;
+      }
+    }
+    if (this.duoMatchmaker.isReserved(client.userId)) {
+      this.send(client, {
+        t: 'duo.queue.status',
+        searching: true,
+        phase: 'filling',
+        found: 4,
+        needed: 4,
+        secondsLeft: 1,
+        message: 'Формируем бой…',
+      });
+      return;
+    }
+    if (this.duoMatchmaker.has(client.userId)) {
+      this.sendDuoStatus(client);
+      return;
+    }
+    const profile = await this.repo.getProfile(client.userId);
+    this.duoMatchmaker.join(client.userId, profile.trophies, { keepDeadline: true });
+    this.sendDuoStatus(client);
+  }
+
+  private async sendMatchResume(
+    client: Client,
+    battle: Battle,
+    matchId: number
+  ): Promise<void> {
+    const participants = battle.participants();
+    const me = participants.find((player) => player.userId === client.userId);
+    if (!me) return;
+    battle.setBotControlled(client.userId, false);
+    const teammates = participants.filter(
+      (player) => player.userId !== client.userId && player.team === me.team
+    );
+    const opponents = participants.filter((player) => player.team !== me.team);
+    const teammate = teammates[0] ? await this.publicUser(teammates[0].userId) : null;
+    const opponentUsers = await Promise.all(
+      opponents.map((player) => this.publicUser(player.userId))
+    );
+    const cleanOpponents = opponentUsers.filter((user): user is PublicUser => user !== null);
+    this.send(client, {
+      t: 'match.resume',
+      matchId,
+      mode: battle.mode,
+      ranked: battle.ranked,
+      side: me.team,
+      seat: me.seat,
+      teammate,
+      opponents: cleanOpponents,
+      opponent: cleanOpponents[0] ?? null,
+    });
+    for (const participant of participants) {
+      if (participant.userId !== client.userId) {
+        this.notifyUser(participant.userId, {
+          t: 'match.opponent_reconnected',
+          matchId,
+          teammate: participant.team === me.team,
+        });
+      }
+    }
+  }
+
+  private sendDuoStatus(client: Client): void {
+    const status = this.duoMatchmaker.statusFor(client.userId);
+    if (!status) {
+      this.send(client, {
+        t: 'duo.queue.status',
+        searching: this.duoMatchmaker.isReserved(client.userId),
+        phase: 'filling',
+        found: this.duoMatchmaker.isReserved(client.userId) ? 4 : 0,
+        needed: 4,
+        secondsLeft: 1,
+        message: this.duoMatchmaker.isReserved(client.userId) ? 'Формируем бой…' : '',
+      });
+      return;
+    }
+    this.send(client, {
+      t: 'duo.queue.status',
+      searching: true,
+      phase: status.phase,
+      found: status.found,
+      needed: status.needed,
+      secondsLeft: status.secondsLeft,
+      message: status.message,
+    });
   }
 
   /**
@@ -294,16 +411,7 @@ export class Hub implements RealtimeNotifier {
       const battle = this.battles.get(activeId);
       if (battle) {
         // Recover a lost match.start packet instead of failing the poll.
-        const me = battle.participants().find((player) => player.userId === client.userId);
-        const opponent = battle.participants().find((player) => player.userId !== client.userId);
-        this.send(client, {
-          t: 'match.resume',
-          matchId: activeId,
-          mode: battle.mode,
-          ranked: battle.ranked,
-          side: me?.team ?? 'blue',
-          opponent: opponent ? await this.publicUser(opponent.userId) : null,
-        });
+        await this.sendMatchResume(client, battle, activeId);
         return;
       }
     }
@@ -340,7 +448,25 @@ export class Hub implements RealtimeNotifier {
 
   private tickQueue(): void {
     void this.matchmaker.tick().catch((error) => console.error('[arena] matchmaker tick failed', error));
+    void this.duoMatchmaker.tick().catch((error) => console.error('[arena] duo matchmaker tick failed', error));
     const now = this.config.now();
+    for (const entry of [...this.duoMatchmaker.waiting(), ...this.duoMatchmaker.lobbyEntries()]) {
+      if (!this.isOnline(entry.userId)) {
+        this.duoMatchmaker.leave(entry.userId);
+        continue;
+      }
+      const status = this.duoMatchmaker.statusFor(entry.userId);
+      if (!status) continue;
+      this.notifyUser(entry.userId, {
+        t: 'duo.queue.status',
+        searching: true,
+        phase: status.phase,
+        found: status.found,
+        needed: status.needed,
+        secondsLeft: status.secondsLeft,
+        message: status.message,
+      });
+    }
     for (const entry of this.matchmaker.waiting()) {
       // A search can not outlive the player's last socket: a ghost entry would
       // otherwise be paired with a real opponent and instantly forfeit.
@@ -407,6 +533,8 @@ export class Hub implements RealtimeNotifier {
     // the matchmaker could otherwise pair them into a second, simultaneous battle.
     this.matchmaker.leave(invite.fromId);
     this.matchmaker.leave(invite.toId);
+    this.duoMatchmaker.leave(invite.fromId);
+    this.duoMatchmaker.leave(invite.toId);
 
     const matchId = await this.repo.createMatch({
       mode: 'friendly',
@@ -434,6 +562,84 @@ export class Hub implements RealtimeNotifier {
     await this.beginBattle(match.matchId, 'ranked', true, match.players);
   }
 
+  private async onDuoMatchStart(match: DuoMatchStart): Promise<void> {
+    await this.beginDuoBattle(match.matchId, match.players);
+  }
+
+  private async beginDuoBattle(matchId: number, seats: DuoSeat[]): Promise<void> {
+    const players = await Promise.all(
+      seats.map(async (seat) => {
+        if (seat.userId === null) {
+          return {
+            userId: null,
+            team: seat.team,
+            seat: seat.seat,
+            deck: BOT_DECKS[Math.floor(this.config.rng() * BOT_DECKS.length)] ?? DEFAULT_BLUE_DECK,
+            levels: getUniformCardLevels(3),
+            towerLevel: 3,
+            bot: true,
+          };
+        }
+        const deck = (await this.repo.getMainDeck(seat.userId))?.cards ?? DEFAULT_BLUE_DECK;
+        return {
+          userId: seat.userId,
+          team: seat.team,
+          seat: seat.seat,
+          deck,
+          levels: getUniformCardLevels(3),
+          towerLevel: 3,
+          bot: false,
+        };
+      })
+    );
+
+    const battle = new Battle({
+      matchId,
+      mode: '2v2',
+      ranked: false,
+      players,
+      now: this.config.now,
+      onState: (userId, state) => this.notifyUser(userId, state),
+      onEnd: (result) => {
+        void this.endBattle(result).catch((error) => {
+          console.error('[arena] duo endBattle failed', error);
+        });
+      },
+    });
+    this.battles.set(matchId, battle);
+
+    const humans = players.filter(
+      (player): player is typeof player & { userId: number } => player.userId !== null
+    );
+    for (const player of humans) {
+      this.inBattle.add(player.userId);
+      this.battleByUser.set(player.userId, matchId);
+      const teammate = humans.find(
+        (other) => other.userId !== player.userId && other.team === player.team
+      );
+      const opponents = humans.filter((other) => other.team !== player.team);
+      const teammateUser = teammate ? await this.publicUser(teammate.userId) : null;
+      const opponentUsers = await Promise.all(
+        opponents.map((opponent) => this.publicUser(opponent.userId))
+      );
+      const cleanOpponents = opponentUsers.filter(
+        (user): user is PublicUser => user !== null
+      );
+      this.notifyUser(player.userId, {
+        t: 'match.start',
+        matchId,
+        mode: '2v2',
+        ranked: false,
+        side: player.team,
+        seat: player.seat,
+        teammate: teammateUser,
+        opponents: cleanOpponents,
+        opponent: cleanOpponents[0] ?? null,
+      });
+      void this.broadcastPresence(player.userId);
+    }
+  }
+
   private async beginBattle(
     matchId: number,
     mode: 'ranked' | 'friendly',
@@ -448,6 +654,7 @@ export class Hub implements RealtimeNotifier {
         return {
           userId: entry.userId,
           team: entry.side,
+          seat: 0 as const,
           deck,
           // Friendly battles are always equalized at card/tower level 3
           levels: friendly ? getUniformCardLevels(3) : getProfileCardLevels(profile),
@@ -527,7 +734,7 @@ export class Hub implements RealtimeNotifier {
     }
 
     // Balance telemetry is best-effort: a storage hiccup must never block match.end.
-    try {
+    if (result.mode !== '2v2') try {
       const day = utcDay(finishedAt);
       const sides = (['blue', 'red'] as const).map((team) => ({
         team,
@@ -598,12 +805,16 @@ export class Hub implements RealtimeNotifier {
     if (this.disconnectTimers.has(userId)) return;
     const battle = this.battles.get(matchId);
     if (!battle) return;
-    const opponent = battle.participants().find((player) => player.userId !== userId);
-    if (opponent) {
-      this.notifyUser(opponent.userId, {
+    if (battle.mode === '2v2') battle.setBotControlled(userId, true);
+    const participants = battle.participants();
+    const disconnected = participants.find((player) => player.userId === userId);
+    const others = participants.filter((player) => player.userId !== userId);
+    for (const other of others) {
+      this.notifyUser(other.userId, {
         t: 'match.opponent_disconnected',
         matchId,
         secondsLeft: Math.ceil(this.config.reconnectGraceMs / 1000),
+        teammate: Boolean(disconnected && disconnected.team === other.team),
       });
     }
     const timer = setTimeout(() => {

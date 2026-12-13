@@ -231,6 +231,109 @@ test('очередь: два игрока получают реальный бо
   cb.close();
 });
 
+test('2v2: четыре игрока проходят pairing → filling → бой', async () => {
+  const players = await Promise.all([register(), register(), register(), register()]);
+  const clients = await Promise.all(players.map((player) => TestClient.open(player.token)));
+  await Promise.all(clients.map((client) => client.next('hello')));
+
+  clients[0].send({ t: 'duo.queue.join' });
+  const soloStatus = await clients[0].nextWhere(
+    'duo.queue.status',
+    (msg) => msg.found === 1 && msg.phase === 'pairing'
+  );
+  assert.equal(soloStatus.found, 1);
+  assert.match(soloStatus.message, /1\/4/);
+
+  clients[1].send({ t: 'duo.queue.join' });
+  const foundTwo = await Promise.all(
+    clients.slice(0, 2).map((client) =>
+      client.nextWhere('duo.queue.status', (msg) => msg.found === 2 && msg.phase === 'filling')
+    )
+  );
+  assert.equal(foundTwo[0].message, 'Найдено 2/4 игроков');
+
+  clients[2].send({ t: 'duo.queue.join' });
+  const foundThree = await Promise.all(
+    clients.slice(0, 3).map((client) =>
+      client.nextWhere('duo.queue.status', (msg) => msg.found === 3 && msg.phase === 'filling')
+    )
+  );
+  assert.equal(foundThree[0].message, 'Найдено 3/4 игроков');
+
+  clients[3].send({ t: 'duo.queue.join' });
+  const starts = await Promise.all(clients.map((client) => client.next('match.start', 8000)));
+  for (const start of starts) {
+    assert.equal(start.mode, '2v2');
+    assert.equal(start.ranked, false);
+    assert.equal(start.seat !== undefined, true);
+  }
+  const sides = starts.map((start) => start.side);
+  assert.equal(sides.filter((side) => side === 'blue').length, 2);
+  assert.equal(sides.filter((side) => side === 'red').length, 2);
+
+  const state = await clients[0].next('match.state', 5000);
+  assert.ok(state.blue2, 'blue ally seat is present');
+  assert.ok(state.red2, 'red ally seat is present');
+  assert.equal(state.towers.length, 6);
+
+  for (const client of clients) client.close();
+});
+
+test('2v2: третий игрок становится напарником, четвёртое место — бот', async () => {
+  const players = await Promise.all([register(), register(), register()]);
+  const clients = await Promise.all(players.map((player) => TestClient.open(player.token)));
+  await Promise.all(clients.map((client) => client.next('hello')));
+
+  clients[0].send({ t: 'duo.queue.join' });
+  await clients[0].nextWhere('duo.queue.status', (msg) => msg.found === 1);
+  clients[1].send({ t: 'duo.queue.join' });
+  await Promise.all(
+    clients.slice(0, 2).map((client) => client.nextWhere('duo.queue.status', (msg) => msg.found === 2))
+  );
+  clients[2].send({ t: 'duo.queue.join' });
+  await Promise.all(
+    clients.map((client) => client.nextWhere('duo.queue.status', (msg) => msg.found === 3))
+  );
+
+  const starts = await Promise.all(clients.map((client) => client.next('match.start', 5000)));
+  const sides = starts.map((start) => start.side);
+  assert.equal(sides.filter((side) => side === 'blue').length, 2);
+  assert.equal(sides.filter((side) => side === 'red').length, 1);
+  const third = starts[2];
+  assert.equal(third.seat, 1);
+  assert.equal(third.side, 'blue');
+  const state = await clients[0].next('match.state', 5000);
+  assert.ok(state.blue2);
+  assert.ok(state.red2);
+
+  for (const client of clients) client.close();
+});
+
+test('2v2: двое человек + два бота после окна добора', async () => {
+  const players = await Promise.all([register(), register()]);
+  const clients = await Promise.all(players.map((player) => TestClient.open(player.token)));
+  await Promise.all(clients.map((client) => client.next('hello')));
+
+  clients[0].send({ t: 'duo.queue.join' });
+  await clients[0].nextWhere('duo.queue.status', (msg) => msg.found === 1);
+  clients[1].send({ t: 'duo.queue.join' });
+  await Promise.all(
+    clients.map((client) => client.nextWhere('duo.queue.status', (msg) => msg.found === 2))
+  );
+
+  const starts = await Promise.all(clients.map((client) => client.next('match.start', 5000)));
+  for (const start of starts) {
+    assert.equal(start.mode, '2v2');
+    assert.equal(start.teammate, null);
+    assert.equal((start.opponents ?? []).length, 1);
+  }
+  const state = await clients[0].next('match.state', 5000);
+  assert.ok(state.blue2);
+  assert.ok(state.red2);
+
+  for (const client of clients) client.close();
+});
+
 test('очередь: одинокий игрок получает бота со случайной сложностью', async () => {
   const solo = await register();
   const client = await TestClient.open(solo.token);

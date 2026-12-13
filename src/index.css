@@ -575,6 +575,11 @@ body,
   transform: none;
 }
 
+.us-state-attack .rig-fixed .us-rig {
+  animation: none;
+  transform: none;
+}
+
 .us-state-move .rig-fixed .us-rig {
   transform: none;
 }

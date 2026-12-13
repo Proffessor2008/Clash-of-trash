@@ -5,9 +5,9 @@ import type { CardId, HudSnapshot } from '../../src/game/types';
 import type { MatchState } from '../../src/game/net-protocol';
 import { hudFromState, resultFromEnd, resultFromOver, syncEngineFromState } from '../../src/net/remoteMatch';
 
-function wirePlayer(crowns: number): MatchState['blue'] {
+function wirePlayer(crowns: number, energy = 7): MatchState['blue'] {
   return {
-    energy: 7,
+    energy,
     hand: ['archer', 'fighter', 'medic', 'orb'] as CardId[],
     next: 'archer',
     crowns,
@@ -117,4 +117,33 @@ test('онлайн: экран итогов не пропадает после m
   engine.emitHud(true);
   assert.equal(emitted.snapshot?.phase, 'playing');
   assert.equal(emitted.snapshot?.result, null);
+});
+test('2v2: HUD берёт своё место, союзника и двух соперников', () => {
+  const state: MatchState = {
+    ...wireState('playing', 1, 1),
+    blue: wirePlayer(1, 5),
+    red: wirePlayer(1, 6),
+    blue2: wirePlayer(1, 7),
+    red2: wirePlayer(1, 8),
+  };
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.mode = 'online';
+
+  syncEngineFromState(engine, state, 'blue', 1);
+  assert.equal(engine.players.blue.energy, 7, 'own state is blue seat 1');
+  assert.equal(engine.players.red.energy, 6, 'primary enemy is red seat 0');
+
+  const base = engine.getSnapshot();
+  const blueHud = hudFromState(state, 'blue', base, null, null, 1);
+  assert.equal(blueHud.mode, '2v2');
+  assert.equal(blueHud.blue.energy, 7, 'local tray = blue2');
+  assert.equal(blueHud.ally?.energy, 5, 'ally tray = blue1');
+  assert.equal(blueHud.red.energy, 6, 'top enemy = red1');
+  assert.equal(blueHud.enemyAlly?.energy, 8, 'second enemy = red2');
+
+  const redHud = hudFromState(state, 'red', base, null, null, 0);
+  assert.equal(redHud.blue.energy, 6, 'local red seat 0 is rendered as blue');
+  assert.equal(redHud.ally?.energy, 8, 'ally = red2');
+  assert.equal(redHud.red.energy, 5, 'top enemy = blue1');
+  assert.equal(redHud.enemyAlly?.energy, 7, 'second enemy = blue2');
 });

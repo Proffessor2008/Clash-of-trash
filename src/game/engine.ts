@@ -1,10 +1,10 @@
 import { decideAiMove } from './ai';
+import { DEFAULT_MATCH_RULES, type MatchRules, type TrainingOptions } from './matchRules';
 import { loadQuality, QUALITY_PRESETS, type GraphicsQuality } from './quality';
 import { getArenaForTrophies, getMasterTier, getNextArena } from './arenas';
 import { sound } from './audio';
 import {
   ARENA_W,
-  BASE_ENERGY_RATE,
   BOT_DECKS,
   BRIDGE_HALF_W,
   BRIDGE_LEFT_X,
@@ -13,7 +13,6 @@ import {
   DEFAULT_BLUE_DECK,
   DEFAULT_RED_DECK,
   DEPLOY_MARGIN_RIVER,
-  DOUBLE_ENERGY_TIME,
   HASTE_ATTACK_MULT,
   OVERTIME_DURATION,
   HASTE_SPEED_MULT,
@@ -118,16 +117,23 @@ function shuffleCards(source: CardId[]): CardId[] {
   return arr;
 }
 
-function createPlayer(team: Team, deckSource: CardId[]): PlayerState {
+function createPlayer(
+  team: Team,
+  deckSource: CardId[],
+  startEnergy = START_ENERGY,
+  maxEnergy = MAX_ENERGY
+): PlayerState {
   const deck = shuffleCards(deckSource);
+  const energy = Math.max(0, Math.min(startEnergy, maxEnergy));
   return {
     team,
-    energy: START_ENERGY,
+    energy,
+    maxEnergy,
     hand: [deck[0], deck[1], deck[2], deck[3]],
     slotVersions: [1, 1, 1, 1],
     queue: [deck[4], deck[5], deck[6], deck[7]],
     selectedSlot: null,
-    lastEnergyInt: Math.floor(START_ENERGY),
+    lastEnergyInt: Math.floor(energy),
     energyPulse: 0,
     stats: {
       cardsPlayed: 0,
@@ -204,6 +210,15 @@ export class GameEngine {
   public doubleEnergy = false;
   public tripleEnergy = false;
   public overtime = false;
+  public rules: MatchRules = { ...DEFAULT_MATCH_RULES };
+  public trainingOptions: TrainingOptions | null = null;
+  public aiEnabled = true;
+  public aiFrozen = false;
+  /** Seat 0 is the primary player used by the legacy 1v1 HUD; seat 1 is the 2v2 ally. */
+  public seats: Record<Team, PlayerState[]> = { blue: [], red: [] };
+  /** AI-controlled seats used for 2v2 bots and disconnected players, keyed as "team:seat". */
+  private aiSeats = new Set<string>();
+  private aiSeatTimers: Record<string, number> = {};
 
   public profile: ProfileState = loadProfile();
   public currentArena: ArenaTheme = getArenaForTrophies(this.profile.trophies);
@@ -288,6 +303,7 @@ export class GameEngine {
       blue: createPlayer('blue', this.decks.blue),
       red: createPlayer('red', this.decks.red),
     };
+    this.seats = { blue: [this.players.blue], red: [this.players.red] };
     this.seedAttractBattle();
   }
 
@@ -357,19 +373,27 @@ export class GameEngine {
     blueLevels: Record<CardId, number>,
     redLevels: Record<CardId, number>,
     blueTowerLevel: number,
-    redTowerLevel: number
+    redTowerLevel: number,
+    allyDecks?: { blue?: CardId[]; red?: CardId[] }
   ): void {
     this.elapsed = 0;
-    this.timeLeft = MATCH_DURATION;
-    this.doubleEnergy = false;
+    this.timeLeft = this.rules.timeLimit ? this.rules.durationSec : Number.POSITIVE_INFINITY;
+    this.doubleEnergy = this.rules.doubleEnergyAtSec === 0;
     this.tripleEnergy = false;
     this.overtime = false;
     this.currentArena = getArenaForTrophies(this.profile.trophies);
     this.teamCardLevels = { blue: blueLevels, red: redLevels };
     this.teamTowerLevels = { blue: blueTowerLevel, red: redTowerLevel };
-    this.players = {
-      blue: createPlayer('blue', blueDeck),
-      red: createPlayer('red', redDeck),
+    const blue = createPlayer('blue', blueDeck, this.rules.startEnergy, this.rules.maxEnergy);
+    const red = createPlayer('red', redDeck, this.rules.startEnergy, this.rules.maxEnergy);
+    this.players = { blue, red };
+    this.seats = {
+      blue: allyDecks?.blue
+        ? [blue, createPlayer('blue', allyDecks.blue, this.rules.startEnergy, this.rules.maxEnergy)]
+        : [blue],
+      red: allyDecks?.red
+        ? [red, createPlayer('red', allyDecks.red, this.rules.startEnergy, this.rules.maxEnergy)]
+        : [red],
     };
     this.towers = createTowers(this.teamTowerLevels);
     this.units = [];
@@ -397,9 +421,16 @@ export class GameEngine {
     };
     this.aiTimerRed = this.difficulty === 'tactician' ? 0.95 : 1.55;
     this.aiTimerBlue = 1.05;
+    this.aiSeats.clear();
+    this.aiSeatTimers = {};
   }
 
   private seedAttractBattle(): void {
+    this.rules = { ...DEFAULT_MATCH_RULES };
+    this.trainingOptions = null;
+    this.aiEnabled = true;
+    this.aiFrozen = false;
+    this.mode = 'bot';
     const blueDemo = [...DEFAULT_BLUE_DECK];
     const redDemo = [...DEFAULT_RED_DECK];
     this.resetWorld(
@@ -437,6 +468,10 @@ export class GameEngine {
 
   public startMatch(mode: GameMode, difficulty?: Difficulty): void {
     this.audio?.unlock();
+    this.rules = { ...DEFAULT_MATCH_RULES };
+    this.trainingOptions = null;
+    this.aiEnabled = true;
+    this.aiFrozen = false;
     this.mode = mode;
     this.difficulty = difficulty ?? this.rollDifficulty();
     const blueDeck = this.decks.blue;
@@ -492,15 +527,72 @@ export class GameEngine {
     blueLevels: Record<CardId, number>,
     redLevels: Record<CardId, number>,
     blueTowerLevel: number,
-    redTowerLevel: number
+    redTowerLevel: number,
+    options?: {
+      mode?: 'online' | '2v2';
+      allyDecks?: { blue?: CardId[]; red?: CardId[] };
+    }
   ): void {
     this.audio?.unlock();
-    this.mode = 'local2p';
+    this.mode = options?.mode ?? 'online';
     this.difficulty = 'normal';
+    this.rules = { ...DEFAULT_MATCH_RULES };
+    this.trainingOptions = null;
+    this.aiEnabled = true;
+    this.aiFrozen = false;
     this.decks = { blue: [...blueDeck], red: [...redDeck] };
-    this.resetWorld(blueDeck, redDeck, blueLevels, redLevels, blueTowerLevel, redTowerLevel);
+    this.resetWorld(
+      blueDeck,
+      redDeck,
+      blueLevels,
+      redLevels,
+      blueTowerLevel,
+      redTowerLevel,
+      options?.allyDecks
+    );
     this.phase = 'playing';
-    this.showBanner('ОНЛАЙН-БОЙ', 'Уничтожьте Цитадель противника', '#67e8f9', 2.0);
+    this.showBanner(
+      options?.mode === '2v2' ? '2 НА 2' : 'ОНЛАЙН-БОЙ',
+      options?.mode === '2v2' ? 'Командный бой · без рейтинга' : 'Уничтожьте Цитадель противника',
+      '#67e8f9',
+      2.0
+    );
+    this.audio?.playMatchStart();
+    this.emitHud(true);
+  }
+
+  public startTraining(options: TrainingOptions): void {
+    this.audio?.unlock();
+    this.mode = 'training';
+    this.difficulty = options.difficulty;
+    this.rules = { ...options.rules };
+    this.trainingOptions = options;
+    this.aiEnabled = options.aiEnabled;
+    this.aiFrozen = options.aiFrozen;
+    this.localRewards = false;
+    const playerLevels =
+      options.playerCardLevel === 'profile'
+        ? getProfileCardLevels(this.profile)
+        : getUniformCardLevels(options.playerCardLevel);
+    const aiLevels = getUniformCardLevels(options.aiCardLevel);
+    this.decks = { blue: [...options.playerDeck], red: [...options.aiDeck] };
+    this.resetWorld(
+      options.playerDeck,
+      options.aiDeck,
+      playerLevels,
+      aiLevels,
+      options.playerTowerLevel,
+      options.aiTowerLevel
+    );
+    this.phase = 'playing';
+    this.showBanner(
+      'ТРЕНИРОВКА',
+      this.rules.timeLimit
+        ? `${this.rules.durationSec >= 60 ? `${Math.round(this.rules.durationSec / 60)} мин` : `${Math.round(this.rules.durationSec)} с`} · без рейтинга`
+        : 'Бесконечный режим · без рейтинга',
+      '#34d399',
+      2.4
+    );
     this.audio?.playMatchStart();
     this.emitHud(true);
   }
@@ -508,6 +600,21 @@ export class GameEngine {
   public setDifficulty(difficulty: Difficulty): void {
     this.difficulty = difficulty;
     this.emitHud(true);
+  }
+
+  public setSeatAi(team: Team, seat: number, enabled: boolean): void {
+    const key = `${team}:${seat}`;
+    if (enabled) {
+      this.aiSeats.add(key);
+      if (!this.aiSeatTimers[key]) this.aiSeatTimers[key] = 0.9 + Math.random() * 0.7;
+    } else {
+      this.aiSeats.delete(key);
+      delete this.aiSeatTimers[key];
+    }
+  }
+
+  public isSeatAi(team: Team, seat: number): boolean {
+    return this.aiSeats.has(`${team}:${seat}`);
   }
 
   /** Removes every transient effect, projectile and text from the battlefield. */
@@ -597,10 +704,10 @@ export class GameEngine {
     this.emitHud(true);
   }
 
-  public selectSlot(team: Team, slot: number | null): void {
+  public selectSlot(team: Team, slot: number | null, seat = 0): void {
     if (this.phase !== 'playing') return;
     if (this.mode === 'bot' && team === 'red') return;
-    const p = this.players[team];
+    const p = this.seats[team][seat] ?? this.players[team];
     if (slot === null) {
       p.selectedSlot = null;
       this.emitHud(true);
@@ -622,7 +729,7 @@ export class GameEngine {
     this.emitHud(true);
   }
 
-  public moveReticle(team: Team, dx: number, dy: number, dt: number): void {
+  public moveReticle(team: Team, dx: number, dy: number, dt: number, seat = 0): void {
     if (this.phase !== 'playing') return;
     if (this.mode === 'bot' && team === 'red') return;
     if (dx === 0 && dy === 0) return;
@@ -632,22 +739,23 @@ export class GameEngine {
     const len = Math.hypot(dx, dy) || 1;
     r.x = Math.max(PLAY_LEFT + 14, Math.min(PLAY_RIGHT - 14, r.x + (dx / len) * speed * dt));
     r.y = Math.max(PLAY_TOP + 14, Math.min(PLAY_BOTTOM - 14, r.y + (dy / len) * speed * dt));
-    if (this.players[team].selectedSlot === null) {
-      this.players[team].selectedSlot = 0;
+    const p = this.seats[team][seat] ?? this.players[team];
+    if (p.selectedSlot === null) {
+      p.selectedSlot = 0;
       this.emitHud(true);
     }
   }
 
-  public deployAtReticle(team: Team): void {
+  public deployAtReticle(team: Team, seat = 0): void {
     if (this.phase !== 'playing') return;
     if (this.mode === 'bot' && team === 'red') return;
-    const p = this.players[team];
+    const p = this.seats[team][seat] ?? this.players[team];
     const slot = p.selectedSlot;
     if (slot === null) return;
     const r = this.reticles[team];
     const cardId = p.hand[slot];
     const clamped = this.clampDropPoint(team, cardId, r.x, r.y);
-    this.tryPlayCard(team, slot, clamped.x, clamped.y, true);
+    this.tryPlayCard(team, slot, clamped.x, clamped.y, true, seat);
   }
 
   public isPocketUnlocked(team: Team, side: 'left' | 'right'): boolean {
@@ -790,11 +898,12 @@ export class GameEngine {
     slot: number,
     rawX: number,
     rawY: number,
-    allowClamp = false
+    allowClamp = false,
+    seat = 0
   ): boolean {
     if (this.phase !== 'playing' && this.phase !== 'menu') return false;
     if (slot < 0 || slot > 3) return false;
-    const player = this.players[team];
+    const player = this.seats[team][seat] ?? this.players[team];
     const cardId = player.hand[slot];
     const def = CARDS[cardId];
 
@@ -830,7 +939,11 @@ export class GameEngine {
       return false;
     }
 
-    player.energy = Math.max(0, player.energy - def.cost);
+    if (!this.rules.infiniteEnergy) {
+      player.energy = Math.max(0, player.energy - def.cost);
+    } else {
+      player.energy = player.maxEnergy;
+    }
     player.lastEnergyInt = Math.floor(player.energy);
     player.stats.cardsPlayed += 1;
     player.stats.energySpent += def.cost;
@@ -1471,7 +1584,8 @@ export class GameEngine {
   }
 
   public step(rawDt: number): void {
-    const dt = Math.min(0.05, Math.max(0, rawDt));
+    const baseDt = Math.min(0.05, Math.max(0, rawDt));
+    const dt = baseDt * Math.max(0.25, Math.min(2, this.rules.gameSpeed));
     this.worldTime += dt;
 
     if (this.phase === 'paused' || this.phase === 'gameover') {
@@ -1521,13 +1635,25 @@ export class GameEngine {
       if (this.banner.life <= 0) this.banner = null;
     }
 
-    if (this.phase === 'playing') {
+    if (this.phase === 'playing' && this.rules.timeLimit) {
       this.timeLeft = Math.max(0, this.timeLeft - dt);
-      if (!this.overtime && !this.doubleEnergy && this.timeLeft <= DOUBLE_ENERGY_TIME) {
+      if (
+        !this.overtime &&
+        !this.doubleEnergy &&
+        this.rules.doubleEnergyAtSec !== null &&
+        this.timeLeft <= this.rules.doubleEnergyAtSec
+      ) {
         this.doubleEnergy = true;
         this.surgeFlash = 1;
         this.addShake(4.5);
-        this.showBanner('×2 ЭНЕРГИЯ', 'Последняя минута — ускоренный заряд!', '#f0abfc', 2.6);
+        this.showBanner(
+          '×2 ЭНЕРГИЯ',
+          this.rules.doubleEnergyAtSec === 0
+            ? 'Ускоренный заряд с самого начала!'
+            : 'Ускоренный заряд до конца боя!',
+          '#f0abfc',
+          2.6
+        );
         this.audio?.playDoubleEnergy();
         this.emitHud(true);
       }
@@ -1539,23 +1665,39 @@ export class GameEngine {
       }
     }
 
-    const energyRate = BASE_ENERGY_RATE * (this.tripleEnergy ? 3 : this.doubleEnergy ? 2 : 1);
+    const energyRate =
+      this.rules.energyRatePerSec * (this.tripleEnergy ? 3 : this.doubleEnergy ? 2 : 1);
     for (const team of ['blue', 'red'] as const) {
-      const p = this.players[team];
-      const rate = this.phase === 'menu' ? energyRate * 1.4 : energyRate;
-      p.energy = Math.min(MAX_ENERGY, p.energy + rate * dt);
-      p.energyPulse = Math.max(0, p.energyPulse - dt * 3);
-      const curInt = Math.floor(p.energy);
-      if (curInt > p.lastEnergyInt) {
-        p.lastEnergyInt = curInt;
-        p.energyPulse = 1;
-        if (this.phase === 'playing' && (team === 'blue' || this.mode === 'local2p')) {
-          this.audio?.playEnergyTick();
+      const seats = this.seats[team];
+      for (let seat = 0; seat < seats.length; seat += 1) {
+        const p = seats[seat];
+        const rate = this.phase === 'menu' ? energyRate * 1.4 : energyRate;
+        if (this.rules.infiniteEnergy) {
+          p.energy = p.maxEnergy;
+        } else {
+          p.energy = Math.min(p.maxEnergy, p.energy + rate * dt);
+        }
+        p.energyPulse = Math.max(0, p.energyPulse - dt * 3);
+        const curInt = Math.floor(p.energy);
+        if (curInt > p.lastEnergyInt) {
+          p.lastEnergyInt = curInt;
+          p.energyPulse = 1;
+          if (
+            this.phase === 'playing' &&
+            seat === 0 &&
+            (team === 'blue' || this.mode === 'local2p')
+          ) {
+            this.audio?.playEnergyTick();
+          }
         }
       }
     }
 
-    if (this.phase === 'playing' && this.mode === 'bot') {
+    const aiActive =
+      this.mode === 'bot' ||
+      (this.mode === 'training' && this.aiEnabled && !this.aiFrozen);
+
+    if (this.phase === 'playing' && aiActive) {
       this.aiTimerRed -= dt;
       if (this.aiTimerRed <= 0) {
         const move = decideAiMove(
@@ -1578,7 +1720,36 @@ export class GameEngine {
           this.aiTimerRed = this.difficulty === 'tactician' ? 0.34 : 0.58;
         }
       }
-    } else if (this.phase === 'menu') {
+    }
+
+    if (this.phase === 'playing' && this.aiSeats.size > 0) {
+      for (const key of this.aiSeats) {
+        const [team, seatRaw] = key.split(':') as [Team, string];
+        const seat = Number(seatRaw);
+        const player = this.seats[team]?.[seat];
+        if (!player) continue;
+        this.aiSeatTimers[key] = (this.aiSeatTimers[key] ?? 0.9) - dt;
+        if (this.aiSeatTimers[key] > 0) continue;
+        const enemy = getEnemyTeam(team);
+        const move = decideAiMove(
+          team,
+          player,
+          this.seats[enemy]?.[0]?.energy ?? 0,
+          this.units,
+          this.towers,
+          this.difficulty,
+          this.doubleEnergy,
+          (t, c, x, y) => this.isValidDrop(t, c, x, y)
+        );
+        if (move) this.tryPlayCard(team, move.slot, move.x, move.y, false, seat);
+        this.aiSeatTimers[key] =
+          this.difficulty === 'tactician'
+            ? 0.6 + Math.random() * 0.5
+            : 1.0 + Math.random() * 0.7;
+      }
+    }
+
+    if (this.phase === 'menu') {
       this.aiTimerRed -= dt;
       this.aiTimerBlue -= dt;
       if (this.aiTimerRed <= 0) {
@@ -1638,8 +1809,15 @@ export class GameEngine {
       });
     }
 
-    if (this.phase === 'playing' && this.timeLeft <= 0) {
-      if (!this.overtime) {
+    if (
+      this.phase === 'playing' &&
+      this.rules.timeLimit &&
+      this.rules.winCondition !== 'none' &&
+      this.timeLeft <= 0
+    ) {
+      if (this.rules.winCondition === 'crowns' || this.mode === 'training') {
+        this.finishByTimeout();
+      } else if (!this.overtime) {
         const blueCrowns = this.countCrowns('blue');
         const redCrowns = this.countCrowns('red');
         if (blueCrowns === redCrowns) {
@@ -2646,9 +2824,11 @@ export class GameEngine {
         }
 
         if (u.cardId === 'crossbow') {
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
+            // The turret stock turns toward the shot: the renderer uses this angle directly.
+            u.angle = Math.atan2(ty - (u.y - 10), target.x - u.x);
             const sx = u.x + Math.cos(u.angle) * (u.radius * 0.9);
             const sy = u.y - 10 + Math.sin(u.angle) * (u.radius * 0.5);
-            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
             const ang = Math.atan2(ty - sy, target.x - sx);
             this.projectiles.push({
                 id: this.nextId++,
@@ -3529,25 +3709,38 @@ export class GameEngine {
                 const winner = getEnemyTeam(t.team);
                 const blueCrowns = winner === 'blue' ? 3 : this.countCrowns('blue');
                 const redCrowns = winner === 'red' ? 3 : this.countCrowns('red');
-                const reward = this.mode === 'bot'
-                    ? this.localRewards
-            ? settleRankedMatch(this.profile, winner, this.difficulty, blueCrowns, this.decks.blue)
-            : null
-                    : null;
-                this.pendingResult = {
-                    winner,
-                    reason: `Цитадель ${t.team === 'red' ? 'красных' : 'синих'} уничтожена`,
-                    blueCrowns,
-                    redCrowns,
-                    blueStats: { ...this.players.blue.stats },
-                    redStats: { ...this.players.red.stats },
-                    durationPlayed: Math.round(MATCH_DURATION - this.timeLeft),
-                    reward,
-                };
-                this.phase = 'finishing';
-                this.finishTimer = 1.15;
-                this.showBanner(winner === 'blue' ? 'ЦИТАДЕЛЬ ПОВЕРЖЕНА!' : 'РЕАКТОР РАЗРУШЕН!', undefined, TEAM_PALETTE[winner].bright, 1.4);
-                this.emitHud(true);
+                if (this.rules.winCondition !== 'citadel') {
+                    this.showBanner(
+                        'ЦИТАДЕЛЬ УНИЧТОЖЕНА',
+                        this.rules.winCondition === 'crowns'
+                            ? 'Режим по коронам · бой продолжается'
+                            : 'Песочница · бой продолжается',
+                        TEAM_PALETTE[winner].bright,
+                        2.2
+                    );
+                    this.emitHud(true);
+                } else {
+                    const reward = this.mode === 'bot' && this.localRewards
+                        ? settleRankedMatch(this.profile, winner, this.difficulty, blueCrowns, this.decks.blue)
+                        : null;
+                    this.pendingResult = {
+                        winner,
+                        reason: `Цитадель ${t.team === 'red' ? 'красных' : 'синих'} уничтожена`,
+                        blueCrowns,
+                        redCrowns,
+                        blueStats: { ...this.players.blue.stats },
+                        redStats: { ...this.players.red.stats },
+                        durationPlayed:
+                            this.rules.timeLimit && Number.isFinite(this.timeLeft)
+                                ? Math.round(this.rules.durationSec - this.timeLeft)
+                                : Math.round(this.elapsed),
+                        reward,
+                    };
+                    this.phase = 'finishing';
+                    this.finishTimer = 1.15;
+                    this.showBanner(winner === 'blue' ? 'ЦИТАДЕЛЬ ПОВЕРЖЕНА!' : 'РЕАКТОР РАЗРУШЕН!', undefined, TEAM_PALETTE[winner].bright, 1.4);
+                    this.emitHud(true);
+                }
             }
             else if (this.phase === 'menu') {
                 this.attractResetTimer = Math.min(this.attractResetTimer, 1.8);
@@ -3623,7 +3816,10 @@ export class GameEngine {
             redCrowns,
             blueStats: { ...this.players.blue.stats },
             redStats: { ...this.players.red.stats },
-            durationPlayed: MATCH_DURATION,
+            durationPlayed:
+                this.rules.timeLimit && Number.isFinite(this.timeLeft)
+                    ? Math.round(this.rules.durationSec - this.timeLeft)
+                    : Math.round(this.elapsed),
             reward,
         };
         this.phase = 'gameover';
@@ -3727,11 +3923,12 @@ export class GameEngine {
         }
     }
 
-  private buildPlayerSnap(team: Team): HudPlayerSnapshot {
-        const p = this.players[team];
+  private buildPlayerSnap(team: Team, seat = 0): HudPlayerSnapshot {
+        const p = this.seats[team][seat] ?? this.players[team];
         const citadel = this.towers.find((t) => t.team === team && t.slot === 'citadel');
         return {
             energy: p.energy,
+            maxEnergy: p.maxEnergy,
             hand: [...p.hand],
             slotVersions: [...p.slotVersions],
             nextCard: p.queue[0],
@@ -3756,6 +3953,8 @@ export class GameEngine {
             tripleEnergy: this.tripleEnergy,
             blue: this.buildPlayerSnap('blue'),
             red: this.buildPlayerSnap('red'),
+            timeLimit: this.rules.timeLimit,
+            winCondition: this.rules.winCondition,
             decks: {
                 blue: [...this.decks.blue],
                 red: [...this.decks.red],

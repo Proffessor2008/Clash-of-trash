@@ -24,6 +24,7 @@ const MODE_LABEL: Record<string, string> = {
   bot: 'ИИ',
   ranked: 'Рейтинг',
   friendly: 'Дружеский',
+  '2v2': '2×2',
 };
 
 const QUALITY_OPTIONS = [

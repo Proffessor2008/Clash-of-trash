@@ -58,6 +58,8 @@ npm run sim:live -- "http://127.0.0.1:8787/api/balance/cards?mode=ranked&days=30
 
 - [docs/DEPLOY.md](docs/DEPLOY.md) — деплой: один сервер, GitHub Pages, Layero, Docker, nginx.
 - [docs/ONLINE.md](docs/ONLINE.md) — архитектура онлайна, протокол, статус реализации.
+- [docs/MODES_2V2_TRAINING.md](docs/MODES_2V2_TRAINING.md) — концепция и план реализации
+  режимов 2×2 и «Тренировка» без кубков.
 - [docs/BALANCE.md](docs/BALANCE.md) — математическая модель баланса, эталоны, пороги,
   матрица контр и замеры симулятора.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — серверная телеметрия карт: win rate, use rate,

@@ -1,7 +1,8 @@
 export type Team = 'blue' | 'red';
 
-export type GameMode = 'bot' | 'local2p' | 'online';
+export type GameMode = 'bot' | 'local2p' | 'online' | 'training' | '2v2';
 export type Difficulty = 'normal' | 'tactician';
+export type WinCondition = 'citadel' | 'crowns' | 'none';
 export type ScreenPhase = 'menu' | 'playing' | 'paused' | 'finishing' | 'gameover';
 
 export type CardId =
@@ -409,6 +410,7 @@ export interface PlayerStats {
 export interface PlayerState {
   team: Team;
   energy: number;
+  maxEnergy: number;
   hand: [CardId, CardId, CardId, CardId];
   slotVersions: [number, number, number, number];
   queue: [CardId, CardId, CardId, CardId];
@@ -558,6 +560,7 @@ export interface MatchResult {
 
 export interface HudPlayerSnapshot {
   energy: number;
+  maxEnergy: number;
   hand: [CardId, CardId, CardId, CardId];
   slotVersions: [number, number, number, number];
   nextCard: CardId;
@@ -579,6 +582,11 @@ export interface HudSnapshot {
   tripleEnergy: boolean;
   blue: HudPlayerSnapshot;
   red: HudPlayerSnapshot;
+  /** 2v2 teammate and second opponent; absent in 1v1/training. */
+  ally?: HudPlayerSnapshot;
+  enemyAlly?: HudPlayerSnapshot;
+  timeLimit: boolean;
+  winCondition: WinCondition;
   decks: Record<Team, CardId[]>;
   profile: ProfileState;
   arena: ArenaTheme;

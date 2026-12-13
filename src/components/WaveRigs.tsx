@@ -4,13 +4,15 @@ import type { CardId } from '../game/types';
 /** Animated SVG rigs for the wave 1-3 units (shared with the deck previews and the showcase). */
 export const WAVE_RIG_IDS: CardId[] = ['shards', 'wasps', 'raider', 'duelist', 'pyromancer', 'colossus'];
 
-export const WaveFigure: React.FC<{ cardId: CardId; uid: string }> = ({ cardId, uid }) => {
+export const WaveFigure: React.FC<{ cardId: CardId; uid: string; single?: boolean }> = ({ cardId, uid, single }) => {
   if (cardId === 'shards') {
-    const shards = [
-      { x: -34, y: -18, d: '0s', scale: 0.85 },
-      { x: 22, y: -36, d: '0.55s', scale: 0.72 },
-      { x: 4, y: 26, d: '1.1s', scale: 1 },
-    ];
+    const shards = single
+      ? [{ x: 0, y: 0, d: '0s', scale: 1.02 }]
+      : [
+          { x: -34, y: -18, d: '0s', scale: 0.85 },
+          { x: 22, y: -36, d: '0.55s', scale: 0.72 },
+          { x: 4, y: 26, d: '1.1s', scale: 1 },
+        ];
     return (
       <g className="us-bob">
         <g className="us-rig">
@@ -36,22 +38,26 @@ export const WaveFigure: React.FC<{ cardId: CardId; uid: string }> = ({ cardId, 
               </g>
             </g>
           ))}
-          <g className="us-streak">
-            <rect x="-92" y="-3" width="30" height="3" rx="1.5" fill="#7dd3fc" />
-            <rect className="us-streak-2" x="-96" y="12" width="22" height="2.4" rx="1.2" fill="#38bdf8" />
-            <rect className="us-streak-3" x="-90" y="22" width="18" height="2.4" rx="1.2" fill="#bae6fd" />
-          </g>
+          {!single && (
+            <g className="us-streak">
+              <rect x="-92" y="-3" width="30" height="3" rx="1.5" fill="#7dd3fc" />
+              <rect className="us-streak-2" x="-96" y="12" width="22" height="2.4" rx="1.2" fill="#38bdf8" />
+              <rect className="us-streak-3" x="-90" y="22" width="18" height="2.4" rx="1.2" fill="#bae6fd" />
+            </g>
+          )}
         </g>
       </g>
     );
   }
 
   if (cardId === 'wasps') {
-    const drones = [
-      { x: -42, y: -22, rot: -22, d: '0s' },
-      { x: 26, y: -34, rot: 16, d: '0.2s' },
-      { x: -2, y: 28, rot: -8, d: '0.4s' },
-    ];
+    const drones = single
+      ? [{ x: 0, y: 0, rot: 0, d: '0s' }]
+      : [
+          { x: -42, y: -22, rot: -22, d: '0s' },
+          { x: 26, y: -34, rot: 16, d: '0.2s' },
+          { x: -2, y: 28, rot: -8, d: '0.4s' },
+        ];
     return (
       <g className="us-bob">
         <g className="us-rig">
@@ -183,11 +189,13 @@ export const WaveFigure: React.FC<{ cardId: CardId; uid: string }> = ({ cardId, 
               <circle cx="66" cy="-17" r="19" fill="none" stroke="#fde047" strokeWidth="1.6" strokeDasharray="4 5" opacity="0.8" />
             </g>
           </g>
-          <g className="us-streak">
-            <rect x="-96" y="-6" width="26" height="3" rx="1.5" fill="#fb923c" />
-            <rect className="us-streak-2" x="-90" y="10" width="20" height="2.4" rx="1.2" fill="#e879f9" />
-            <rect className="us-streak-3" x="-100" y="24" width="16" height="2.4" rx="1.2" fill="#fdba74" />
-          </g>
+          {!single && (
+            <g className="us-streak">
+              <rect x="-96" y="-6" width="26" height="3" rx="1.5" fill="#fb923c" />
+              <rect className="us-streak-2" x="-90" y="10" width="20" height="2.4" rx="1.2" fill="#e879f9" />
+              <rect className="us-streak-3" x="-100" y="24" width="16" height="2.4" rx="1.2" fill="#fdba74" />
+            </g>
+          )}
         </g>
       </g>
     );
@@ -246,11 +254,13 @@ export const WaveFigure: React.FC<{ cardId: CardId; uid: string }> = ({ cardId, 
           <circle cx="-6" cy="0" r="3" fill="#ffffff" />
           <line x1="-24" y1="-24" x2="-34" y2="-44" stroke="#facc15" strokeWidth="2.6" strokeLinecap="round" />
           <circle cx="-35" cy="-46" r="4" fill="#ef4444" />
-          <g className="us-streak">
-            <rect x="-112" y="-10" width="30" height="3" rx="1.5" fill="#facc15" />
-            <rect className="us-streak-2" x="-106" y="10" width="24" height="2.4" rx="1.2" fill="#94a3b8" />
-            <rect className="us-streak-3" x="-116" y="26" width="18" height="2.4" rx="1.2" fill="#f59e0b" />
-          </g>
+          {!single && (
+            <g className="us-streak">
+              <rect x="-112" y="-10" width="30" height="3" rx="1.5" fill="#facc15" />
+              <rect className="us-streak-2" x="-106" y="10" width="24" height="2.4" rx="1.2" fill="#94a3b8" />
+              <rect className="us-streak-3" x="-116" y="26" width="18" height="2.4" rx="1.2" fill="#f59e0b" />
+            </g>
+          )}
         </g>
       </g>
     );

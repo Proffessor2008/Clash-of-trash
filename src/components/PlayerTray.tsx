@@ -1,5 +1,5 @@
 import React from 'react';
-import { CARDS, MAX_ENERGY } from '../game/constants';
+import { CARDS } from '../game/constants';
 import type { HudPlayerSnapshot, Team } from '../game/types';
 import { UnitRig } from './UnitRig';
 
@@ -14,6 +14,7 @@ interface PlayerTrayProps {
   keyHints?: [string, string, string, string];
   draggingSlot: number | null;
   deniedSlot: number | null;
+  readOnly?: boolean;
   onCardPointerDown: (team: Team, slot: number, e: React.PointerEvent<HTMLButtonElement>) => void;
 }
 
@@ -43,11 +44,13 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
   keyHints,
   draggingSlot,
   deniedSlot,
+  readOnly = false,
   onCardPointerDown,
 }) => {
   const isBlue = team === 'blue';
   const wholeEnergy = Math.floor(player.energy);
-  const fillPct = Math.min(100, (player.energy / MAX_ENERGY) * 100);
+  const maxEnergy = Math.max(1, player.maxEnergy || 10);
+  const fillPct = Math.min(100, (player.energy / maxEnergy) * 100);
 
   const shellTone = isBlue
     ? 'border-cyan-400/25 bg-[#081224]/92 shadow-[0_-6px_28px_rgba(6,182,212,0.14)]'
@@ -88,7 +91,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
             cardId={player.nextCard}
             team={team}
             mode="thumb"
-            className={`rig-thumb opacity-90 ${
+            className={`rig-thumb ${
               compact
                 ? 'w-[calc(var(--tray-rig-compact)*0.72)] h-[calc(var(--tray-rig-compact)*0.72)]'
                 : 'w-[calc(var(--tray-rig)*0.7)] h-[calc(var(--tray-rig)*0.7)]'
@@ -126,8 +129,12 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
               <button
                 key={`${slot}-${player.slotVersions[slot]}`}
                 type="button"
-                onPointerDown={(e) => onCardPointerDown(team, slot, e)}
-                className={`relative group flex flex-col items-center justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-slate-800/90 via-slate-900/95 to-slate-950 transition-transform duration-150 cursor-grab active:cursor-grabbing touch-none focus:outline-none animate-card-enter ${activeBorder} ${
+                onPointerDown={(e) => {
+                  if (!readOnly) onCardPointerDown(team, slot, e);
+                }}
+                className={`relative group flex flex-col items-center justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-slate-800/90 via-slate-900/95 to-slate-950 transition-transform duration-150 ${
+                  readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+                } touch-none focus:outline-none animate-card-enter ${activeBorder} ${
                   compact
                     ? 'h-[var(--tray-card-h-compact)] py-1 px-0.5'
                     : 'h-[var(--tray-card-h)] py-1 sm:py-1.5 px-1'
@@ -292,7 +299,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
             compact ? 'text-[10px] min-w-[26px]' : 'text-xs min-w-[32px]'
           } text-right ${doubleEnergy ? 'text-fuchsia-300' : 'text-slate-400'}`}
         >
-          {tripleEnergy ? '×3⚡' : doubleEnergy ? '×2⚡' : `${MAX_ENERGY}⚡`}
+          {tripleEnergy ? '×3⚡' : doubleEnergy ? '×2⚡' : `${maxEnergy}⚡`}
         </div>
       </div>
     </div>

@@ -70,7 +70,7 @@ export interface FriendEntry {
 
 export interface MatchRecord {
   id: number;
-  mode: 'ranked' | 'friendly' | 'bot';
+  mode: 'ranked' | 'friendly' | 'bot' | '2v2';
   ranked: boolean;
   blueId: number | null;
   redId: number | null;

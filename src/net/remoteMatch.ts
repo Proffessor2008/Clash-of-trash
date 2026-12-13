@@ -160,10 +160,19 @@ function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerSta
  * Makes the local engine a read-only mirror of the authoritative server state,
  * so the existing renderer, previews and HUD keep working unchanged.
  */
-export function syncEngineFromState(engine: GameEngine, state: MatchState, localSide: Team): void {
+export function syncEngineFromState(
+  engine: GameEngine,
+  state: MatchState,
+  localSide: Team,
+  localSeat: 0 | 1 = 0
+): void {
   // For the red player the whole world is mirrored so the local side is always
   // rendered as blue at the bottom of the screen.
   const mirror = localSide === 'red';
+  const localPrimary = localSide === 'blue' ? state.blue : state.red;
+  const localSecondary = localSide === 'blue' ? state.blue2 : state.red2;
+  const own = localSeat === 1 ? localSecondary ?? localPrimary : localPrimary;
+  const enemy = localSide === 'blue' ? state.red : state.blue;
   const previous = new Map(engine.units.map((unit) => [unit.id, unit]));
   const snapshotDt = 1 / 30;
   engine.units = state.units.map((unit) => {
@@ -207,8 +216,8 @@ export function syncEngineFromState(engine: GameEngine, state: MatchState, local
   engine.timeLeft = state.timeLeft;
   // The local player always sits in the blue seat so the existing HUD/tray stay usable;
   // the canvas is rotated for the red side instead.
-  writePlayer(engine.players.blue, localSide === 'blue' ? state.blue : state.red);
-  writePlayer(engine.players.red, localSide === 'blue' ? state.red : state.blue);
+  writePlayer(engine.players.blue, own);
+  writePlayer(engine.players.red, enemy);
 }
 
 function playerSnapshot(
@@ -227,6 +236,7 @@ function playerSnapshot(
   for (const [id, progress] of Object.entries(cardLevels)) levels[id as CardId] = progress.level;
   return {
     energy: state.energy,
+    maxEnergy: state.maxEnergy ?? 10,
     hand: [...state.hand] as [CardId, CardId, CardId, CardId],
     slotVersions: versions as [number, number, number, number],
     nextCard: state.next,
@@ -245,13 +255,22 @@ export function hudFromState(
   side: Team,
   base: HudSnapshot,
   previous: HudSnapshot | null = null,
-  localSelected: number | null = null
+  localSelected: number | null = null,
+  seat: 0 | 1 = 0
 ): HudSnapshot {
-  const my = side === 'blue' ? state.blue : state.red;
+  const sidePrimary = side === 'blue' ? state.blue : state.red;
+  const sideSecondary = side === 'blue' ? state.blue2 : state.red2;
+  const foeTeam: Team = side === 'blue' ? 'red' : 'blue';
+  const my = seat === 1 ? sideSecondary ?? sidePrimary : sidePrimary;
+  const ally = seat === 1 ? sidePrimary : sideSecondary;
   const foe = side === 'blue' ? state.red : state.blue;
+  const foeAlly = side === 'blue' ? state.red2 : state.blue2;
+  const duo = Boolean(state.blue2 || state.red2);
   return {
     ...base,
-    mode: 'online',
+    mode: duo ? '2v2' : 'online',
+    timeLimit: true,
+    winCondition: 'citadel',
     // Once a result exists the game-over screen is terminal until the player
     // leaves the match, even if a delayed snapshot still says "playing".
     phase: previous?.result ? 'gameover' : (state.phase as ScreenPhase),
@@ -282,7 +301,13 @@ export function hudFromState(
       ...playerSnapshot(my, state.towers, side, previous?.blue ?? null, base.profile),
       selectedSlot: localSelected,
     },
-    red: playerSnapshot(foe, state.towers, side === 'blue' ? 'red' : 'blue', previous?.red ?? null, base.profile),
+    red: playerSnapshot(foe, state.towers, foeTeam, previous?.red ?? null, base.profile),
+    ally: ally
+      ? playerSnapshot(ally, state.towers, side, previous?.ally ?? null, base.profile)
+      : undefined,
+    enemyAlly: foeAlly
+      ? playerSnapshot(foeAlly, state.towers, foeTeam, previous?.enemyAlly ?? null, base.profile)
+      : undefined,
   };
 }
 
