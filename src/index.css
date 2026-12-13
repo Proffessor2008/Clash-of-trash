@@ -2919,3 +2919,120 @@ body,
     transition: none;
   }
 }
+
+
+
+/* ------------------------------------------------------------------ new chests */
+.chestn-art { overflow: visible; }
+
+.chestn-bob {
+  transform-origin: 100px 120px;
+  animation: chestn-float 2.6s ease-in-out infinite;
+}
+.chestn-core { animation: chestn-pulse 1.8s ease-in-out infinite alternate; }
+.chestn-spin {
+  transform-origin: 100px 128px;
+  animation: chestn-spin 9s linear infinite;
+}
+.chestn-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chestn-aura 2.6s ease-in-out infinite;
+}
+.chestn-beam,
+.chestn-sparks,
+.chestn-cards { opacity: 0; }
+
+.chestn-lid { transform-origin: 100px 92px; }
+.chestn-base { transform-origin: 100px 135px; }
+.chestn-lock { transform-origin: 100px 112px; }
+
+.chestn-open .chestn-lid { animation: chestn-lid 1.55s cubic-bezier(0.2, 0.95, 0.3, 1.15) forwards; }
+.chestn-open .chestn-base { animation: chestn-base 1.55s ease-out forwards; }
+.chestn-open .chestn-lock { animation: chestn-lock 1.55s ease-out forwards; }
+.chestn-open .chestn-beam {
+  transform-origin: 100px 104px;
+  animation: chestn-beam 1.55s ease-out forwards;
+}
+.chestn-open .chestn-sparks {
+  transform-origin: 100px 90px;
+  animation: chestn-sparks 1.55s ease-out forwards;
+}
+.chestn-open .chestn-cards { opacity: 1; }
+.chestn-open .chestn-card-left {
+  transform-origin: 100px 98px;
+  animation: chestn-card-left 1.55s cubic-bezier(0.18, 0.95, 0.3, 1.12) forwards;
+}
+.chestn-open .chestn-card-right {
+  transform-origin: 100px 98px;
+  animation: chestn-card-right 1.55s cubic-bezier(0.18, 0.95, 0.3, 1.12) 0.06s forwards;
+}
+.chestn-open .chestn-card-center {
+  transform-origin: 100px 98px;
+  animation: chestn-card-center 1.55s cubic-bezier(0.18, 0.95, 0.3, 1.15) 0.12s forwards;
+}
+
+/* Already-opened chest: lid stays raised, lock popped, beam smoulders. */
+.chestn-open-static .chestn-lid { transform: translateY(-28px) scale(1.03); }
+.chestn-open-static .chestn-lock { transform: translateY(-16px) scale(1.08); }
+.chestn-open-static .chestn-beam { opacity: 0.5; }
+
+@keyframes chestn-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes chestn-pulse {
+  0% { opacity: 0.78; }
+  100% { opacity: 1; }
+}
+@keyframes chestn-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes chestn-aura {
+  0%, 100% { opacity: 0.6; transform: scale(0.97); }
+  50% { opacity: 0.95; transform: scale(1.03); }
+}
+@keyframes chestn-lid {
+  0% { transform: translateY(0px) scale(1); }
+  12% { transform: translateY(5px) scale(1.04, 0.95); }
+  28%, 82% { transform: translateY(-28px) scale(1.03); }
+  100% { transform: translateY(0px) scale(1); }
+}
+@keyframes chestn-lock {
+  0% { transform: translateY(0px) scale(1); }
+  12% { transform: translateY(5px) scale(0.95); }
+  28%, 82% { transform: translateY(-16px) scale(1.08); }
+  100% { transform: translateY(0px) scale(1); }
+}
+@keyframes chestn-base {
+  0% { transform: scale(1); }
+  12% { transform: scale(1.05, 0.94); }
+  26% { transform: scale(0.97, 1.04); }
+  40%, 100% { transform: scale(1); }
+}
+@keyframes chestn-beam {
+  0%, 18% { opacity: 0; transform: scaleY(0.15) scaleX(0.3); }
+  32%, 78% { opacity: 1; transform: scaleY(1) scaleX(1); }
+  100% { opacity: 0; transform: scaleY(0.2) scaleX(0.4); }
+}
+@keyframes chestn-sparks {
+  0%, 20% { opacity: 0; transform: translateY(12px) scale(0.4); }
+  45% { opacity: 1; transform: translateY(-8px) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-26px) scale(1.2); }
+}
+@keyframes chestn-card-left {
+  0%, 20% { opacity: 0; transform: translate(0px, 16px) rotate(0deg) scale(0.25); }
+  42%, 76% { opacity: 1; transform: translate(-34px, -46px) rotate(-18deg) scale(1); }
+  100% { opacity: 0; transform: translate(-42px, -62px) rotate(-22deg) scale(0.8); }
+}
+@keyframes chestn-card-right {
+  0%, 20% { opacity: 0; transform: translate(0px, 16px) rotate(0deg) scale(0.25); }
+  42%, 76% { opacity: 1; transform: translate(34px, -46px) rotate(18deg) scale(1); }
+  100% { opacity: 0; transform: translate(42px, -62px) rotate(22deg) scale(0.8); }
+}
+@keyframes chestn-card-center {
+  0%, 20% { opacity: 0; transform: translate(0px, 16px) scale(0.25); }
+  44%, 78% { opacity: 1; transform: translate(0px, -58px) scale(1.12); }
+  100% { opacity: 0; transform: translate(0px, -78px) scale(0.85); }
+}

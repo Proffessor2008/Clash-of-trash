@@ -938,3 +938,50 @@ test('сундуки: после четырёх побед новые не вы�
   const afterSixth = await api('GET', '/api/chests', undefined, me.token);
   assert.equal(afterSixth.body.winsToday, 5);
 });
+
+
+test('сундуки: магазин продаёт три тира за монеты и ограничивает покупки', async () => {
+  const me = await register();
+  const purse = await api('PUT', '/api/cards', { cards: {}, coins: 5000 }, me.token);
+  assert.equal(purse.status, 200, JSON.stringify(purse.body));
+
+  const shop = await api('GET', '/api/shop', undefined, me.token);
+  assert.equal(shop.status, 200, JSON.stringify(shop.body));
+  assert.equal(shop.body.freeChestSlots, 4);
+  assert.equal(shop.body.chestOffers.length, 3);
+  assert.deepEqual(
+    shop.body.chestOffers.map((offer: any) => offer.tier),
+    ['common', 'rare', 'epic']
+  );
+  assert.equal(shop.body.chestOffers[0].price, 300);
+
+  const buy = await api('POST', '/api/chests/shop/buy', { tier: 'common' }, me.token);
+  assert.equal(buy.status, 200, JSON.stringify(buy.body));
+  assert.equal(buy.body.chest.source, 'shop');
+  assert.equal(buy.body.chest.tier, 'common');
+  assert.equal(buy.body.coins, 4700);
+  assert.equal(buy.body.freeChestSlots, 3);
+
+  const again = await api('POST', '/api/chests/shop/buy', { tier: 'common' }, me.token);
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'chest_already_bought_today');
+
+  const rare = await api('POST', '/api/chests/shop/buy', { tier: 'rare' }, me.token);
+  assert.equal(rare.status, 200, JSON.stringify(rare.body));
+  assert.equal(rare.body.chest.tier, 'rare');
+
+  const epic = await api('POST', '/api/chests/shop/buy', { tier: 'epic' }, me.token);
+  assert.equal(epic.status, 200, JSON.stringify(epic.body));
+  assert.equal(epic.body.chest.tier, 'epic');
+  assert.equal(epic.body.freeChestSlots, 1);
+
+  const chests = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(chests.body.slots.filter((slot: any) => slot !== null).length, 3);
+  assert.ok(chests.body.slots.some((slot: any) => slot?.source === 'shop'));
+
+  const broke = await register();
+  await api('PUT', '/api/cards', { cards: {}, coins: 0 }, broke.token);
+  const noMoney = await api('POST', '/api/chests/shop/buy', { tier: 'common' }, broke.token);
+  assert.equal(noMoney.status, 400);
+  assert.equal(noMoney.body.error.code, 'not_enough_coins');
+});

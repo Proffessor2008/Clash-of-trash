@@ -134,7 +134,7 @@ export interface ChestDropWire {
   id: number;
   slot: number;
   tier: 'common' | 'rare' | 'epic';
-  source: 'win' | 'daily';
+  source: 'win' | 'daily' | 'shop';
   createdAt: number;
 }
 

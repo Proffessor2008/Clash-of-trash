@@ -252,6 +252,13 @@ CREATE TABLE IF NOT EXISTS chest_daily (
   bonus_claimed_at INTEGER,
   PRIMARY KEY (user_id, day)
 );
+CREATE TABLE IF NOT EXISTS chest_shop_purchases (
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  tier TEXT NOT NULL,
+  purchased_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day, tier)
+);
 `;
 
 type Row = Record<string, unknown>;
@@ -797,6 +804,21 @@ export class Repo {
       // Another tab claimed the same day first.
       return false;
     }
+  }
+
+  public getChestShopPurchases(userId: number, day: string): ChestTier[] {
+    const rows = this.db
+      .prepare('SELECT tier FROM chest_shop_purchases WHERE user_id = ? AND day = ?')
+      .all(userId, day) as Row[];
+    return rows.map((row) => String(row.tier) as ChestTier);
+  }
+
+  public saveChestShopPurchase(userId: number, day: string, tier: ChestTier, now: number): void {
+    this.db
+      .prepare(
+        'INSERT INTO chest_shop_purchases (user_id, day, tier, purchased_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING'
+      )
+      .run(userId, day, tier, now);
   }
 
   public requestFriendship(from: number, to: number, now: number): { id: number; autoAccepted: boolean } {

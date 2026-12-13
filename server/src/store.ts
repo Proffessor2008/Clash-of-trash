@@ -13,6 +13,7 @@ import type {
   UserWithSecret,
 } from './db';
 import type { CardId } from '../../src/game/types';
+import type { ChestTier } from '../../src/game/chests';
 import type { ServerConfig } from './config';
 import type {
   CardTelemetryReport,
@@ -71,6 +72,8 @@ export interface DataStore {
   recordChestWin(userId: number, day: string): Promise<number>;
   markChestDrop(userId: number, day: string): Promise<void>;
   claimChestBonus(userId: number, day: string, now: number): Promise<boolean>;
+  getChestShopPurchases(userId: number, day: string): Promise<ChestTier[]>;
+  saveChestShopPurchase(userId: number, day: string, tier: ChestTier, now: number): Promise<void>;
 
   listFriends(userId: number): Promise<FriendEntry[]>;
   findFriendship(a: number, b: number): Promise<{ id: number; status: string; requesterId: number } | null>;
@@ -277,6 +280,12 @@ export class SqliteStore implements DataStore {
   }
   public async claimChestBonus(userId: number, day: string, now: number): Promise<boolean> {
     return this.repo.claimChestBonus(userId, day, now);
+  }
+  public async getChestShopPurchases(userId: number, day: string): Promise<ChestTier[]> {
+    return this.repo.getChestShopPurchases(userId, day);
+  }
+  public async saveChestShopPurchase(userId: number, day: string, tier: ChestTier, now: number): Promise<void> {
+    this.repo.saveChestShopPurchase(userId, day, tier, now);
   }
   public async listFriends(userId: number): Promise<FriendEntry[]> {
     return this.repo.listFriends(userId);

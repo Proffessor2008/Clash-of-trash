@@ -134,6 +134,13 @@ const STATEMENTS = [
     bonus_claimed_at BIGINT,
     PRIMARY KEY (user_id, day)
   )`,
+  `CREATE TABLE IF NOT EXISTS chest_shop_purchases (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    purchased_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, day, tier)
+  )`,
   `CREATE TABLE IF NOT EXISTS card_telemetry (
     card_id TEXT NOT NULL,
     day TEXT NOT NULL,
@@ -838,6 +845,26 @@ export class PostgresStore implements DataStore {
       // Another request claimed the same day first.
       return false;
     }
+  }
+
+  public async getChestShopPurchases(userId: number, day: string): Promise<ChestRecord['tier'][]> {
+    const result = await this.pool.query(
+      'SELECT tier FROM chest_shop_purchases WHERE user_id = $1 AND day = $2',
+      [userId, day]
+    );
+    return result.rows.map((row) => String((row as Row).tier) as ChestRecord['tier']);
+  }
+
+  public async saveChestShopPurchase(
+    userId: number,
+    day: string,
+    tier: ChestRecord['tier'],
+    now: number
+  ): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO chest_shop_purchases (user_id, day, tier, purchased_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+      [userId, day, tier, now]
+    );
   }
 
   public async requestFriendship(from: number, to: number, now: number): Promise<{ id: number; autoAccepted: boolean }> {

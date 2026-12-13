@@ -5,7 +5,8 @@ import type { ServerConfig } from './config';
 import { HttpError, json, type Router } from './http';
 import { settleBotMatch, loadProfileState, persistProfileState } from './rewards';
 import { dailyOffer, lotPrice, moscowDay, nextMoscowMidnight, paidDailyOffer } from './daily';
-import { claimDailyChest, maybeDropChest, openChest, publicChest } from './chests';
+import { buyShopChest, claimDailyChest, maybeDropChest, openChest, publicChest } from './chests';
+import { CHEST_SHOP_PRICES, CHEST_TIER_LIST, type ChestTier } from '../../src/game/chests';
 import { MAX_CARD_LEVEL } from '../../src/game/progression';
 import type { CardId } from '../../src/game/types';
 import type { TelemetryQueryMode } from './telemetry';
@@ -328,6 +329,10 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       const purchases = await repo.getShopLotPurchases(userId!, day);
       const profile = await loadProfileState(repo, userId!);
       const chestDay = await repo.getChestDaily(userId!, day);
+      const [chestPurchases, chestSlots] = await Promise.all([
+        repo.getChestShopPurchases(userId!, day),
+        repo.listChests(userId!),
+      ]);
       json(res, 200, {
         day,
         cards: dailyOffer(userId!, day),
@@ -338,6 +343,12 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
           available: chestDay.bonusClaimedAt === null,
           resetAt: nextMoscowMidnight(config.now()),
         },
+        freeChestSlots: Math.max(0, 4 - chestSlots.length),
+        chestOffers: CHEST_TIER_LIST.map((tier) => ({
+          tier,
+          price: CHEST_SHOP_PRICES[tier],
+          bought: chestPurchases.includes(tier),
+        })),
         lots: paidDailyOffer(userId!, day).map((cardId: CardId, slot: number) => ({
           slot,
           cardId,
@@ -448,6 +459,20 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     '/api/chests/daily/claim',
     async ({ res, userId }) => {
       json(res, 200, await claimDailyChest(repo, config, userId!));
+    },
+    { auth: true }
+  );
+
+  router.add(
+    'POST',
+    '/api/chests/shop/buy',
+    async ({ res, body, userId }) => {
+      const raw = (body as Record<string, unknown> | undefined)?.tier;
+      const tier = typeof raw === 'string' ? (raw as ChestTier) : null;
+      if (!tier || !CHEST_TIER_LIST.includes(tier)) {
+        throw new HttpError(400, 'invalid_chest_tier', 'Неизвестный тип сундука');
+      }
+      json(res, 200, await buyShopChest(repo, config, userId!, tier));
     },
     { auth: true }
   );

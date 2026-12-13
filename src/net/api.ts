@@ -104,6 +104,20 @@ export interface ChestsWire {
   resetAt: number;
 }
 
+export interface ChestShopOfferWire {
+  tier: ChestTier;
+  price: number;
+  bought: boolean;
+}
+
+export interface ChestBuyWire {
+  chest: ChestWire;
+  coins: number;
+  profile: ProfileWire;
+  freeChestSlots: number;
+  resetAt: number;
+}
+
 export interface BotResultWire {
   matchId: number;
   trophyDelta: number;
@@ -244,6 +258,8 @@ export class ArenaApi {
     resetAt: number;
     coins: number;
     dailyChest: { available: boolean; resetAt: number };
+    freeChestSlots: number;
+    chestOffers: ChestShopOfferWire[];
     lots: Array<{ slot: number; cardId: CardId; price: number; bought: boolean }>;
   }> {
     return this.request('GET', '/api/shop');
@@ -278,6 +294,10 @@ export class ArenaApi {
 
   public claimDailyChest(): Promise<ChestOpenWire> {
     return this.request('POST', '/api/chests/daily/claim', {});
+  }
+
+  public buyShopChest(tier: ChestTier): Promise<ChestBuyWire> {
+    return this.request('POST', '/api/chests/shop/buy', { tier });
   }
 
   public requestFriend(userId: number): Promise<{ friendshipId: number; autoAccepted: boolean }> {

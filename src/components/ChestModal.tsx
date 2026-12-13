@@ -85,7 +85,7 @@ export function ChestModal({ data, onClose }: ChestModalProps) {
 
         <div className="relative z-10 px-5 pb-5 pt-4 text-center">
           <div className="text-[10px] font-black uppercase tracking-[0.25em] text-slate-400">
-            {data.source === 'daily' ? 'Бонус дня' : 'Награда за победу'}
+            {data.source === 'daily' ? 'Бонус дня' : data.source === 'shop' ? 'Покупка в магазине' : 'Награда за победу'}
           </div>
           <h2 className="mt-0.5 text-xl font-black uppercase tracking-wide text-white">{def.name}</h2>
           <p className="text-[11px] font-bold" style={{ color: def.accentSoft }}>

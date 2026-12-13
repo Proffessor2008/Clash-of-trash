@@ -3,7 +3,7 @@ import { CARDS } from '../game/constants';
 import type { CardId } from '../game/types';
 import type { ArenaApi, ChestOpenWire } from '../net/api';
 import { UnitRig } from './UnitRig';
-import { CHEST_TIERS, CHEST_TIER_LIST } from '../game/chests';
+import { CHEST_TIERS, CHEST_TIER_LIST, type ChestTier } from '../game/chests';
 import { ChestArt } from './ChestArt';
 import { ChestModal } from './ChestModal';
 
@@ -20,6 +20,8 @@ interface ShopState {
   resetAt: number;
   coins: number;
   dailyChest: { available: boolean; resetAt: number };
+  freeChestSlots: number;
+  chestOffers: Array<{ tier: ChestTier; price: number; bought: boolean }>;
   lots: Array<{ slot: number; cardId: CardId; price: number; bought: boolean }>;
 }
 
@@ -37,6 +39,7 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dailyChestResult, setDailyChestResult] = useState<ChestOpenWire | null>(null);
+  const [buyingTier, setBuyingTier] = useState<ChestTier | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
@@ -52,6 +55,32 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
   useEffect(() => {
     void load();
   }, [load]);
+
+  const buyChest = (tier: ChestTier) => {
+    if (!api || buyingTier) return;
+    setBuyingTier(tier);
+    setError(null);
+    void api
+      .buyShopChest(tier)
+      .then((result) => {
+        setState((prev) =>
+          prev
+            ? {
+                ...prev,
+                coins: result.coins,
+                freeChestSlots: result.freeChestSlots,
+                chestOffers: prev.chestOffers.map((offer) =>
+                  offer.tier === tier ? { ...offer, bought: true } : offer
+                ),
+              }
+            : prev
+        );
+        setNotice(`${CHEST_TIERS[tier].name} куплен и добавлен в слоты`);
+        onSessionRefresh();
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось купить сундук'))
+      .finally(() => setBuyingTier(null));
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -143,13 +172,24 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
               Шанс дропа за рейтинговую победу. Внутри — монеты и карты; эпический гарантирует эпик.
             </p>
           </div>
-          <span className="rounded-md border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-black uppercase text-cyan-200">
-            3 тира
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-md border border-amber-300/40 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
+              🪙 {state?.coins ?? 0}
+            </span>
+            <span className="rounded-md border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-black uppercase text-cyan-200">
+              3 тира
+            </span>
+          </div>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2">
           {CHEST_TIER_LIST.map((tier) => {
             const def = CHEST_TIERS[tier];
+            const offer = state?.chestOffers?.find((entry) => entry.tier === tier);
+            const bought = offer?.bought ?? false;
+            const price = offer?.price ?? 0;
+            const noSlot = (state?.freeChestSlots ?? 0) <= 0;
+            const affordable = (state?.coins ?? 0) >= price;
+            const canBuy = Boolean(offer) && !bought && !noSlot && affordable && !buyingTier;
             return (
               <div
                 key={tier}
@@ -165,6 +205,35 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
                 <div className="relative z-10 text-[9px] font-bold uppercase tracking-wide" style={{ color: def.accentSoft }}>
                   {def.dropWeight}% дроп
                 </div>
+                <div className="relative z-10 mt-1 flex items-center justify-center gap-1 text-[10px] font-black tabular-nums text-amber-200">
+                  🪙 {price || '—'}
+                </div>
+                <button
+                  type="button"
+                  disabled={!canBuy}
+                  onClick={() => buyChest(tier)}
+                  className={`relative z-10 mt-1 w-full rounded-lg py-1 text-[9px] font-black uppercase tracking-wide transition-colors ${
+                    bought
+                      ? 'cursor-default bg-slate-800 text-slate-500'
+                      : noSlot
+                        ? 'cursor-not-allowed bg-slate-900 text-slate-600'
+                        : affordable
+                          ? 'cursor-pointer bg-amber-400/20 text-amber-100 hover:bg-amber-400/30'
+                          : 'cursor-not-allowed bg-rose-500/10 text-rose-300'
+                  }`}
+                >
+                  {!state
+                    ? '…'
+                    : buyingTier === tier
+                      ? 'Покупаем…'
+                      : bought
+                        ? 'Куплено сегодня'
+                        : noSlot
+                          ? 'Нет слота'
+                          : affordable
+                            ? 'Купить'
+                            : 'Мало монет'}
+                </button>
               </div>
             );
           })}

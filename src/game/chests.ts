@@ -3,7 +3,17 @@ import { canUpgradeCard } from './progression';
 import type { CardId, CardRarity, CardReward, ProfileState } from './types';
 
 export type ChestTier = 'common' | 'rare' | 'epic';
-export type ChestSource = 'win' | 'daily';
+export type ChestSource = 'win' | 'daily' | 'shop';
+
+/** Coin prices for the three chest offers in the shop. */
+export const CHEST_SHOP_PRICES: Record<ChestTier, number> = {
+  common: 300,
+  rare: 750,
+  epic: 1500,
+};
+
+/** One purchase of each tier per Moscow day. */
+export const CHEST_SHOP_DAILY_LIMIT = 1;
 
 export interface ChestTierDef {
   id: ChestTier;

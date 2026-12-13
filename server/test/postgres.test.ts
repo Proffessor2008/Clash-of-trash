@@ -256,3 +256,21 @@ test('PostgreSQL: сундуки создаются, открываются и �
     /уже открыт сегодня/
   );
 });
+
+
+test('PostgreSQL: магазин сундуков списывает монеты и запоминает покупку', async () => {
+  const player = await register();
+  await api('PUT', '/api/cards', { cards: {}, coins: 5000 }, player.token);
+  const shop = await api('GET', '/api/shop', undefined, player.token);
+  assert.equal(shop.status, 200, JSON.stringify(shop.body));
+  assert.equal(shop.body.chestOffers.length, 3);
+
+  const buy = await api('POST', '/api/chests/shop/buy', { tier: 'rare' }, player.token);
+  assert.equal(buy.status, 200, JSON.stringify(buy.body));
+  assert.equal(buy.body.chest.tier, 'rare');
+  assert.equal(buy.body.coins, 4250);
+
+  const again = await api('POST', '/api/chests/shop/buy', { tier: 'rare' }, player.token);
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'chest_already_bought_today');
+});

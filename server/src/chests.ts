@@ -1,6 +1,7 @@
 import type { CardReward } from '../../src/game/types';
 import {
   applyChestRewards,
+  CHEST_SHOP_PRICES,
   pickChestTier,
   rollChestRewards,
   type ChestRewardBundle,
@@ -20,6 +21,14 @@ export interface PublicChest {
   tier: ChestTier;
   source: ChestSource;
   createdAt: number;
+}
+
+export interface ChestBuyResult {
+  chest: PublicChest;
+  coins: number;
+  profile: ProfileRecord;
+  freeChestSlots: number;
+  resetAt: number;
 }
 
 export interface ChestOpenResult {
@@ -111,6 +120,66 @@ export async function openChest(
     rewards: { coins: chest.rewards.coins, cards },
     profile: await repo.getProfile(userId),
     cardProgress: await repo.getCardProgress(userId),
+    resetAt: nextMoscowMidnight(now),
+  };
+}
+
+/** Buys one tier in the shop and puts it into a free slot. */
+export async function buyShopChest(
+  repo: Repo,
+  config: ServerConfig,
+  userId: number,
+  tier: ChestTier
+): Promise<ChestBuyResult> {
+  const now = config.now();
+  const day = moscowDay(now);
+  const purchases = await repo.getChestShopPurchases(userId, day);
+  if (purchases.includes(tier)) {
+    throw new HttpError(409, 'chest_already_bought_today', 'Этот сундук уже куплен сегодня');
+  }
+
+  const existing = await repo.listChests(userId);
+  if (existing.length >= 4) {
+    throw new HttpError(409, 'chest_slots_full', 'Все слоты сундуков заняты');
+  }
+
+  const price = CHEST_SHOP_PRICES[tier];
+  const profile = await loadProfileState(repo, userId);
+  if (profile.coins < price) {
+    throw new HttpError(400, 'not_enough_coins', 'Недостаточно монет');
+  }
+
+  const bundle = rollChestRewards(tier, config.rng);
+  const used = new Set(existing.map((chest) => chest.slot));
+  const slot = [0, 1, 2, 3].find((candidate) => !used.has(candidate));
+  if (slot === undefined) {
+    throw new HttpError(409, 'chest_slots_full', 'Все слоты сундуков заняты');
+  }
+
+  // Take the coins first; if the insert fails, refund and surface the error.
+  profile.coins -= price;
+  await persistProfileState(repo, userId, profile);
+  let created: ChestRecord | null = null;
+  try {
+    const id = await repo.createChest(userId, { slot, tier, source: 'shop', rewards: bundle, now });
+    created = await repo.getChest(userId, id);
+  } catch (error) {
+    profile.coins += price;
+    await persistProfileState(repo, userId, profile);
+    throw error;
+  }
+  if (!created) {
+    profile.coins += price;
+    await persistProfileState(repo, userId, profile);
+    throw new HttpError(500, 'chest_create_failed', 'Не удалось создать сундук');
+  }
+
+  await repo.saveChestShopPurchase(userId, day, tier, now);
+  return {
+    chest: publicChest(created),
+    coins: profile.coins,
+    profile: await repo.getProfile(userId),
+    freeChestSlots: Math.max(0, 4 - existing.length - 1),
     resetAt: nextMoscowMidnight(now),
   };
 }
