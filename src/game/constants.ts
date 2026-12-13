@@ -29,9 +29,15 @@ export const POCKET_BLUE_MIN_Y = 266;
 export const POCKET_RED_MAX_Y = ARENA_H - 266; // 554
 
 export const MATCH_DURATION = 180;
-/** Extra minute if the tower count is tied at the end of regular time. */
-export const OVERTIME_DURATION = 60; // 3 minutes
-export const DOUBLE_ENERGY_TIME = 60; // final minute x2
+/** Two minutes of sudden-death overtime when the tower count is tied at 0:00. */
+export const OVERTIME_DURATION = 120;
+/** In overtime the first minute is x2 energy and the last minute is x3. */
+export const OVERTIME_TRIPLE_ENERGY_TIME = 60;
+export const DOUBLE_ENERGY_TIME = 60; // final minute of regular time x2
+/** Both players may destroy a tower within this window without ending overtime. */
+export const SUDDEN_DEATH_WINDOW = 1.0;
+/** HP per second each surviving tower loses during the tiebreaker. */
+export const TIEBREAK_TOWER_DPS = 600;
 
 export const DECK_SIZE = 8;
 export const MAX_ENERGY = 10;

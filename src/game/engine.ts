@@ -16,6 +16,9 @@ import {
   DEPLOY_MARGIN_RIVER,
   HASTE_ATTACK_MULT,
   OVERTIME_DURATION,
+  OVERTIME_TRIPLE_ENERGY_TIME,
+  SUDDEN_DEATH_WINDOW,
+  TIEBREAK_TOWER_DPS,
   HASTE_SPEED_MULT,
   MATCH_DURATION,
   MAX_ENERGY,
@@ -211,6 +214,11 @@ export class GameEngine {
   public doubleEnergy = false;
   public tripleEnergy = false;
   public overtime = false;
+  /** Tiebreaker: no troops, remaining towers decay until the weakest one falls. */
+  public tiebreak = false;
+  private suddenDeath: { team: Team; at: number; both: boolean } | null = null;
+  private tiebreakLoser: Team | null = null;
+  private tiebreakTowerId: string | null = null;
   public rules: MatchRules = { ...DEFAULT_MATCH_RULES };
   public trainingOptions: TrainingOptions | null = null;
   public aiEnabled = true;
@@ -384,6 +392,10 @@ export class GameEngine {
     this.doubleEnergy = this.rules.doubleEnergyAtSec === 0;
     this.tripleEnergy = false;
     this.overtime = false;
+    this.tiebreak = false;
+    this.suddenDeath = null;
+    this.tiebreakLoser = null;
+    this.tiebreakTowerId = null;
     this.currentArena = getArenaForTrophies(this.profile.trophies);
     this.teamCardLevels = { blue: blueLevels, red: redLevels };
     this.teamTowerLevels = { blue: blueTowerLevel, red: redTowerLevel };
@@ -917,6 +929,8 @@ export class GameEngine {
     seat = 0
   ): boolean {
     if (this.phase !== 'playing' && this.phase !== 'menu') return false;
+    // During the tiebreaker the battlefield is frozen: no new troops.
+    if (this.tiebreak) return false;
     if (slot < 0 || slot > 3) return false;
     const player = this.seats[team][seat] ?? this.players[team];
     const cardId = player.hand[slot];
@@ -1684,6 +1698,15 @@ export class GameEngine {
         this.audio?.playDoubleEnergy();
         this.emitHud(true);
       }
+      // Overtime: first minute x2, last minute x3.
+      if (this.overtime && !this.tripleEnergy && this.timeLeft <= OVERTIME_TRIPLE_ENERGY_TIME) {
+        this.tripleEnergy = true;
+        this.surgeFlash = 1;
+        this.addShake(4.5);
+        this.showBanner('×3 ЭНЕРГИЯ', 'Последняя минута овертайма!', '#f0abfc', 2.6);
+        if (this.isAudioLive()) this.audio?.playDoubleEnergy();
+        this.emitHud(true);
+      }
     } else if (this.phase === 'menu') {
       this.attractResetTimer -= dt;
       if (this.attractResetTimer <= 0) {
@@ -1721,8 +1744,9 @@ export class GameEngine {
     }
 
     const aiActive =
-      this.mode === 'bot' ||
-      (this.mode === 'training' && this.aiEnabled && !this.aiFrozen);
+      !this.tiebreak &&
+      (this.mode === 'bot' ||
+        (this.mode === 'training' && this.aiEnabled && !this.aiFrozen));
 
     if (this.phase === 'playing' && aiActive) {
       this.aiTimerRed -= dt;
@@ -1792,12 +1816,18 @@ export class GameEngine {
     }
 
     this.updateHasteZones(dt);
-    this.updateUnits(dt);
-    this.resolveCollisions();
+    if (this.tiebreak) {
+      // No troops, no new plays: only the towers' structural collapse remains.
+      this.updateTiebreak(dt);
+    } else {
+      this.updateUnits(dt);
+      this.resolveCollisions();
+      this.updateProjectiles(dt);
+      this.updateBombs(dt);
+    }
     this.updateTowers(dt);
-    this.updateProjectiles(dt);
-    this.updateBombs(dt);
     this.cleanupDead();
+    this.updateSuddenDeath();
     this.updateParticles(dt);
     this.updateBeams(dt);
     this.updateMuzzleFlashes(dt);
@@ -1840,7 +1870,9 @@ export class GameEngine {
       this.phase === 'playing' &&
       this.rules.timeLimit &&
       this.rules.winCondition !== 'none' &&
-      this.timeLeft <= 0
+      this.timeLeft <= 0 &&
+      !this.tiebreak &&
+      !this.suddenDeath
     ) {
       if (this.rules.winCondition === 'crowns' || this.mode === 'training') {
         this.finishByTimeout();
@@ -1853,7 +1885,7 @@ export class GameEngine {
           this.finishByTimeout();
         }
       } else {
-        this.finishByTimeout();
+        this.handleOvertimeEnd();
       }
     }
 
@@ -3752,7 +3784,12 @@ export class GameEngine {
                 this.awakenCitadel(t.team);
                 const attacker = getEnemyTeam(t.team);
                 if (this.phase === 'playing') {
-                    this.showBanner('БАШНЯ УНИЧТОЖЕНА!', `Зона высадки ${attacker === 'blue' ? 'синих' : 'красных'} расширена`, TEAM_PALETTE[attacker].bright, 2.1);
+                    if (this.overtime && !this.tiebreak) {
+                        this.registerSuddenDeath(attacker);
+                        this.showBanner('БАШНЯ УНИЧТОЖЕНА!', 'Овертайм · исход решает эта секунда', TEAM_PALETTE[attacker].bright, 1.4);
+                    } else {
+                        this.showBanner('БАШНЯ УНИЧТОЖЕНА!', `Зона высадки ${attacker === 'blue' ? 'синих' : 'красных'} расширена`, TEAM_PALETTE[attacker].bright, 2.1);
+                    }
                     this.emitHud(true);
                 }
             }
@@ -3781,10 +3818,7 @@ export class GameEngine {
                         redCrowns,
                         blueStats: { ...this.players.blue.stats },
                         redStats: { ...this.players.red.stats },
-                        durationPlayed:
-                            this.rules.timeLimit && Number.isFinite(this.timeLeft)
-                                ? Math.round(this.rules.durationSec - this.timeLeft)
-                                : Math.round(this.elapsed),
+                        durationPlayed: Math.round(this.elapsed),
                         reward,
                     };
                     this.phase = 'finishing';
@@ -3801,10 +3835,13 @@ export class GameEngine {
 
   private countCrowns(team: Team): number {
         const enemy = getEnemyTeam(team);
+        // Towers at 0 HP are counted immediately, before cleanupDead marks them,
+        // so results computed in the same step as the killing blow are correct.
+        const isDown = (t: Tower) => t.destroyed || t.hp <= 0;
         const enemyCitadel = this.towers.find((t) => t.team === enemy && t.slot === 'citadel');
-        if (enemyCitadel?.destroyed)
+        if (enemyCitadel && isDown(enemyCitadel))
             return 3;
-        return this.towers.filter((t) => t.team === enemy && t.destroyed).length;
+        return this.towers.filter((t) => t.team === enemy && isDown(t)).length;
     }
 
   private getWeakestSurvivingTower(team: Team): Tower | null {
@@ -3812,7 +3849,8 @@ export class GameEngine {
         for (const t of this.towers) {
             if (t.team !== team || t.destroyed)
                 continue;
-            if (!weakest || t.hp / t.maxHp < weakest.hp / weakest.maxHp) {
+            // Tiebreaker rules use absolute remaining HP, not HP percentage.
+            if (!weakest || t.hp < weakest.hp) {
                 weakest = t;
             }
         }
@@ -3823,15 +3861,151 @@ export class GameEngine {
     this.overtime = true;
     this.timeLeft = OVERTIME_DURATION;
     this.doubleEnergy = true;
-    this.tripleEnergy = true;
+    this.tripleEnergy = false;
+    this.suddenDeath = null;
+    this.tiebreak = false;
     this.surgeFlash = 1;
     this.addShake(5.5);
-    this.showBanner('ОВЕРТАЙМ', 'Дополнительная минута · энергия ×3', '#f0abfc', 3);
+    this.showBanner('ОВЕРТАЙМ', '2 минуты · энергия ×2, последняя минута ×3', '#f0abfc', 3);
     if (this.isAudioLive()) this.audio?.playDoubleEnergy();
     this.emitHud(true);
   }
 
-  private finishByTimeout(): void {
+  /** At the end of overtime: crowns decide, equal crowns go to the tiebreaker. */
+  private handleOvertimeEnd(): void {
+    const blueCrowns = this.countCrowns('blue');
+    const redCrowns = this.countCrowns('red');
+    if (blueCrowns !== redCrowns) {
+      // A same-second double break can leave the crown count unequal.
+      this.finishByTimeout();
+      return;
+    }
+    const blueWeakest = this.getWeakestSurvivingTower('blue');
+    const redWeakest = this.getWeakestSurvivingTower('red');
+    const blueHp = blueWeakest ? blueWeakest.hp : 0;
+    const redHp = redWeakest ? redWeakest.hp : 0;
+    if (!blueWeakest || !redWeakest || Math.abs(blueHp - redHp) <= 0.5) {
+      // Absolutely equal weakest towers: skip the collapse and record a draw.
+      this.finishByTimeout('Тай-брейк · у слабейших башен равный запас HP');
+      return;
+    }
+    this.startTiebreak(blueHp, redHp, blueWeakest, redWeakest);
+  }
+
+  private startTiebreak(
+    blueHp: number,
+    redHp: number,
+    blueWeakest: Tower,
+    redWeakest: Tower
+  ): void {
+    this.tiebreak = true;
+    this.suddenDeath = null;
+    this.timeLeft = 0;
+    this.tiebreakLoser = blueHp < redHp ? 'blue' : 'red';
+    this.tiebreakTowerId = (this.tiebreakLoser === 'blue' ? blueWeakest : redWeakest).id;
+    this.units = [];
+    this.projectiles = [];
+    this.bombs = [];
+    this.hasteZones = [];
+    this.showBanner('ТАЙ-БРЕЙК', 'Войска исчезли · башни теряют прочность', '#f0abfc', 3);
+    if (this.isAudioLive()) this.audio?.playDoubleEnergy();
+    this.emitHud(true);
+  }
+
+  private updateTiebreak(dt: number): void {
+    if (!this.tiebreak) return;
+    for (const t of this.towers) {
+      if (t.destroyed) continue;
+      t.hp = Math.max(0, t.hp - TIEBREAK_TOWER_DPS * dt);
+      if (Math.random() < dt * 6) {
+        this.spawnBurst(
+          t.x + (Math.random() - 0.5) * t.radius,
+          t.y - 8,
+          2,
+          ['#fda4af', '#f43f5e', '#fde047'],
+          18,
+          70,
+          2,
+          4,
+          0.15,
+          0.3,
+          'spark',
+          true
+        );
+      }
+    }
+    const losingTower = this.towers.find((t) => t.id === this.tiebreakTowerId);
+    if (losingTower && losingTower.hp <= 0 && !losingTower.destroyed) {
+      this.tiebreak = false;
+      const winner = getEnemyTeam(losingTower.team);
+      this.finishMatch(
+        winner,
+        `Тай-брейк · башня ${losingTower.team === 'red' ? 'красных' : 'синих'} пала первой`
+      );
+    }
+  }
+
+  private updateSuddenDeath(): void {
+    if (!this.suddenDeath) return;
+    const waited = this.elapsed - this.suddenDeath.at;
+    if (this.suddenDeath.both) {
+      // Both players broke a tower in the same second: overtime continues.
+      if (waited > SUDDEN_DEATH_WINDOW) this.suddenDeath = null;
+      return;
+    }
+    if (waited >= SUDDEN_DEATH_WINDOW) {
+      const winner = this.suddenDeath.team;
+      this.suddenDeath = null;
+      this.finishMatch(winner, 'Овертайм · первая разрушенная башня');
+    }
+  }
+
+  /** Queues a sudden-death win, giving the opponent the same second to answer. */
+  private registerSuddenDeath(team: Team): void {
+    if (!this.overtime || this.tiebreak) return;
+    // A tower destroyed after the previous window has expired starts a new one.
+    if (this.suddenDeath && this.elapsed - this.suddenDeath.at > SUDDEN_DEATH_WINDOW) {
+      this.suddenDeath = null;
+    }
+    if (!this.suddenDeath) {
+      this.suddenDeath = { team, at: this.elapsed, both: false };
+    } else if (
+      this.suddenDeath.team !== team &&
+      this.elapsed - this.suddenDeath.at <= SUDDEN_DEATH_WINDOW
+    ) {
+      this.suddenDeath.both = true;
+    }
+  }
+
+  private finishMatch(winner: Team | 'draw', reason: string): void {
+    const blueCrowns = this.countCrowns('blue');
+    const redCrowns = this.countCrowns('red');
+    const reward =
+      this.mode === 'bot' && this.localRewards
+        ? settleRankedMatch(this.profile, winner, this.difficulty, blueCrowns, this.decks.blue)
+        : null;
+    this.pendingResult = {
+      winner,
+      reason,
+      blueCrowns,
+      redCrowns,
+      blueStats: { ...this.players.blue.stats },
+      redStats: { ...this.players.red.stats },
+      durationPlayed: Math.round(this.elapsed),
+      reward,
+    };
+    this.phase = 'finishing';
+    this.finishTimer = 1.15;
+    this.showBanner(
+      winner === 'draw' ? 'НИЧЬЯ' : winner === 'blue' ? 'ПОБЕДА СИНИХ!' : 'ПОБЕДА КРАСНЫХ!',
+      reason,
+      winner === 'draw' ? '#fbbf24' : TEAM_PALETTE[winner].bright,
+      1.4
+    );
+    this.emitHud(true);
+  }
+
+  private finishByTimeout(reasonOverride?: string): void {
         const blueCrowns = this.countCrowns('blue');
         const redCrowns = this.countCrowns('red');
         let winner: Team | 'draw' = 'draw';
@@ -3855,6 +4029,7 @@ export class GameEngine {
                 reason = `Тай-брейк · слабейшая башня: ${Math.ceil(bHp)} против ${Math.ceil(rHp)} HP`;
             }
         }
+        if (reasonOverride) reason = reasonOverride;
         const reward = this.mode === 'bot'
             ? this.localRewards
             ? settleRankedMatch(this.profile, winner, this.difficulty, blueCrowns, this.decks.blue)
@@ -3867,10 +4042,7 @@ export class GameEngine {
             redCrowns,
             blueStats: { ...this.players.blue.stats },
             redStats: { ...this.players.red.stats },
-            durationPlayed:
-                this.rules.timeLimit && Number.isFinite(this.timeLeft)
-                    ? Math.round(this.rules.durationSec - this.timeLeft)
-                    : Math.round(this.elapsed),
+            durationPlayed: Math.round(this.elapsed),
             reward,
         };
         this.phase = 'gameover';
@@ -4002,6 +4174,8 @@ export class GameEngine {
             timeLeft: this.timeLeft,
             doubleEnergy: this.doubleEnergy,
             tripleEnergy: this.tripleEnergy,
+            overtime: this.overtime,
+            tiebreak: this.tiebreak,
             blue: this.buildPlayerSnap('blue'),
             red: this.buildPlayerSnap('red'),
             timeLimit: this.rules.timeLimit,

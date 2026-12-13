@@ -38,6 +38,8 @@ export interface BattleResult {
   redStats: PlayerStats;
   /** Decks actually used in this battle, for card-level balance telemetry. */
   decks: Record<Team, CardId[]>;
+  /** Human-readable finish reason (overtime, tiebreaker, timeout...). */
+  reason?: string;
 }
 
 export interface BattleOptions {
@@ -218,6 +220,8 @@ export class Battle {
       timeLeft: round1(this.engine.timeLeft),
       doubleEnergy: this.engine.doubleEnergy,
       overtime: this.engine.overtime,
+      tripleEnergy: this.engine.tripleEnergy,
+      tiebreak: this.engine.tiebreak,
       phase: this.engine.phase,
       blue: wire('blue', 0),
       red: wire('red', 0),
@@ -309,6 +313,7 @@ export class Battle {
       blueStats: this.teamStats('blue'),
       redStats: this.teamStats('red'),
       decks: this.decks(),
+      reason: result.reason,
     };
   }
 

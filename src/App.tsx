@@ -796,7 +796,7 @@ export function App() {
 
   const playCard = useCallback((team: Team, slot: number, x: number, y: number) => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || engine.tiebreak) return;
     const online = onlineRef.current;
     if (online) {
       // Only the local player may act, and only through the server
@@ -1162,11 +1162,26 @@ export function App() {
                 <span className="text-cyan-300">{hud.blue.crowns}</span>
                 <span className="text-slate-600">:</span>
                 <span className="text-rose-400">{hud.red.crowns}</span>
-                {hud.doubleEnergy && (
-                  <span className="ml-1 px-1 rounded bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-400/50 text-[8px]">
-                    ×2
+                {(hud.tripleEnergy || hud.doubleEnergy) && (
+                  <span
+                    className={`ml-1 px-1 rounded border text-[8px] ${
+                      hud.tripleEnergy
+                        ? 'bg-fuchsia-500/35 text-amber-100 border-amber-300/60'
+                        : 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/50'
+                    }`}
+                  >
+                    {hud.tripleEnergy ? '×3' : '×2'}
                   </span>
                 )}
+                {hud.tiebreak ? (
+                  <span className="ml-1 px-1 rounded bg-rose-500/25 text-rose-100 border border-rose-400/60 text-[8px]">
+                    ТАЙ-БРЕЙК
+                  </span>
+                ) : hud.overtime ? (
+                  <span className="ml-1 px-1 rounded bg-fuchsia-500/25 text-fuchsia-100 border border-fuchsia-400/60 text-[8px]">
+                    ОВЕРТАЙМ
+                  </span>
+                ) : null}
               </div>
             </div>
 
@@ -1282,6 +1297,7 @@ export function App() {
               >
                 {timeLabel}
                 {hud.tripleEnergy ? ' ×3' : hud.doubleEnergy ? ' ×2' : ''}
+                {hud.tiebreak ? ' · ТБ' : hud.overtime ? ' · ОТ' : ''}
               </span>
               <button
                 type="button"

@@ -1,4 +1,11 @@
-import { ARENA_H, ARENA_W, CARDS, TOWER_CONFIG, TOWER_POSITIONS } from '../game/constants';
+import {
+  ARENA_H,
+  ARENA_W,
+  CARDS,
+  OVERTIME_TRIPLE_ENERGY_TIME,
+  TOWER_CONFIG,
+  TOWER_POSITIONS,
+} from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import type { MatchEndWire, MatchState, PlayerStateWire } from '../game/net-protocol';
 import type {
@@ -213,6 +220,9 @@ export function syncEngineFromState(
     engine.phase = state.phase as ScreenPhase;
   }
   engine.doubleEnergy = state.doubleEnergy;
+  engine.tripleEnergy = state.tripleEnergy ?? (state.overtime && state.timeLeft <= OVERTIME_TRIPLE_ENERGY_TIME);
+  engine.overtime = state.overtime;
+  engine.tiebreak = Boolean(state.tiebreak);
   engine.timeLeft = state.timeLeft;
   // The local player always sits in the blue seat so the existing HUD/tray stay usable;
   // the canvas is rotated for the red side instead.
@@ -274,7 +284,9 @@ export function hudFromState(
     // Once a result exists the game-over screen is terminal until the player
     // leaves the match, even if a delayed snapshot still says "playing".
     phase: previous?.result ? 'gameover' : (state.phase as ScreenPhase),
-    tripleEnergy: state.overtime,
+    tripleEnergy: state.tripleEnergy ?? (state.overtime && state.timeLeft <= OVERTIME_TRIPLE_ENERGY_TIME),
+    overtime: state.overtime,
+    tiebreak: Boolean(state.tiebreak),
     timeLeft: state.timeLeft,
     doubleEnergy: state.doubleEnergy,
     // Never drop the game-over screen while waiting for the final match.end
@@ -345,6 +357,7 @@ export function resultFromOver(
     redCrowns: number;
     byForfeit: boolean;
     duration: number;
+    reason?: string;
   },
   side: Team
 ): MatchResult {
@@ -352,7 +365,7 @@ export function resultFromOver(
   const localBlue = side === 'blue';
   return {
     winner: end.winner === 'draw' ? 'draw' : won ? 'blue' : 'red',
-    reason: 'Бой завершён',
+    reason: end.reason ?? 'Бой завершён',
     blueCrowns: localBlue ? end.blueCrowns : end.redCrowns,
     redCrowns: localBlue ? end.redCrowns : end.blueCrowns,
     blueStats: EMPTY_STATS,
@@ -373,7 +386,7 @@ export function resultFromEnd(end: MatchEndWire, side: Team): MatchResult {
       ? won
         ? 'Соперник покинул бой'
         : 'Вы покинули бой'
-      : 'Цитадель уничтожена',
+      : (end.reason ?? 'Цитадель уничтожена'),
     blueCrowns: localBlue ? end.blueCrowns : end.redCrowns,
     redCrowns: localBlue ? end.redCrowns : end.blueCrowns,
     blueStats: toPlayerStats(localBlue ? end.blueStats : end.redStats),

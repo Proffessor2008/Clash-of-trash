@@ -668,6 +668,10 @@ export interface HudSnapshot {
   timeLeft: number;
   doubleEnergy: boolean;
   tripleEnergy: boolean;
+  /** Overtime is running (2 minutes of sudden death). */
+  overtime: boolean;
+  /** Troops are gone and towers are collapsing to decide the match. */
+  tiebreak: boolean;
   blue: HudPlayerSnapshot;
   red: HudPlayerSnapshot;
   /** 2v2 teammate and second opponent; absent in 1v1/training. */

@@ -714,6 +714,7 @@ export class Hub implements RealtimeNotifier {
         duration: result.duration,
         ranked: result.ranked,
         byForfeit: result.byForfeit,
+        reason: result.reason,
         blueStats: result.blueStats,
         redStats: result.redStats,
       });
@@ -790,6 +791,7 @@ export class Hub implements RealtimeNotifier {
         duration: result.duration,
         ranked: result.ranked,
         byForfeit: result.byForfeit,
+        reason: result.reason,
         trophyDelta,
         coins: reward?.coins ?? 0,
         cards: reward?.cards ?? [],

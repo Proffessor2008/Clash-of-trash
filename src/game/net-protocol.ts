@@ -77,6 +77,10 @@ export interface MatchState {
   timeLeft: number;
   doubleEnergy: boolean;
   overtime: boolean;
+  /** Last minute of overtime: x3 elixir. */
+  tripleEnergy?: boolean;
+  /** Tiebreaker: troops are gone and towers are collapsing. */
+  tiebreak?: boolean;
   phase: string;
   blue: PlayerStateWire;
   red: PlayerStateWire;
@@ -113,6 +117,8 @@ export interface MatchStartWire {
 
 export interface MatchOverWire {
   t: 'match.over';
+  /** Server-side finish reason (overtime, tiebreaker, timeout...). */
+  reason?: string;
   matchId: number;
   winner: Team | 'draw';
   blueCrowns: number;
@@ -126,6 +132,8 @@ export interface MatchOverWire {
 
 export interface MatchEndWire {
   t: 'match.end';
+  /** Server-side finish reason (overtime, tiebreaker, timeout...). */
+  reason?: string;
   matchId: number;
   winner: Team | 'draw';
   blueCrowns: number;
