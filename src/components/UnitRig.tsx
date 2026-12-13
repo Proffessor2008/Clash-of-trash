@@ -256,7 +256,31 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
             </g>
           )}
           {inner}
-          {state === 'attack' && (
+          {state === 'attack' &&
+            cardId !== 'fighter' &&
+            cardId !== 'archer' &&
+            cardId !== 'bulwark' &&
+            cardId !== 'swarm' &&
+            cardId !== 'medic' &&
+            cardId !== 'valkyrie' &&
+            cardId !== 'stalker' &&
+            cardId !== 'cryomage' &&
+            cardId !== 'mortar' &&
+            cardId !== 'sniper' &&
+            cardId !== 'golem' &&
+            cardId !== 'golemite' &&
+            cardId !== 'leviathan' &&
+            cardId !== 'pylon' &&
+            cardId !== 'crossbow' &&
+            cardId !== 'log' &&
+            cardId !== 'drill' &&
+            cardId !== 'imp' &&
+            cardId !== 'shards' &&
+            cardId !== 'wasps' &&
+            cardId !== 'raider' &&
+            cardId !== 'duelist' &&
+            cardId !== 'pyromancer' &&
+            cardId !== 'colossus' && (
             isWave ? (
               <g transform="scale(0.62)">
                 <WaveAttackFx cardId={cardId} nonce={nonce ?? 1} />
@@ -305,25 +329,13 @@ const RigFx: React.FC<{ cardId: CardId; family: Family; accent: string; light: s
     );
   }
   if (cardId === 'reactor') {
-    return (
-      <>
-        <circle className="us-shock" r="26" fill="none" stroke={light} strokeWidth="2.6" />
-        <circle className="us-shock" r="36" fill="none" stroke={accent} strokeWidth="2" />
-        <circle className="us-flash" r="14" fill="#ffffff" opacity="0.9" />
-        <polygon className="us-float" points="-34,-20 -26,-26 -22,-18" fill={light} />
-        <polygon className="us-float" points="30,18 38,14 40,22" fill={accent} />
-      </>
-    );
+    // The factory rig animates its own hatch/portal burst, so no generic FX here.
+    return <></>;
   }
 
   if (cardId === 'orb') {
-    return (
-      <>
-        <polygon className="us-beam" points="-30,-70 -6,-40 -18,-34 -38,-56" fill={accent} opacity="0.85" />
-        <circle className="us-flash" cy="0" r="22" fill="#fde68a" />
-        <circle className="us-shock" cy="0" r="30" fill="none" stroke={light} strokeWidth="2.8" />
-      </>
-    );
+    // The meteor rig animates its own fall and impact, so no generic FX here.
+    return <></>;
   }
   if (cardId === 'frost') {
     return (
@@ -347,6 +359,7 @@ const RigFx: React.FC<{ cardId: CardId; family: Family; accent: string; light: s
       </>
     );
   }
+
   if (cardId === 'haste') {
     return (
       <>
@@ -359,15 +372,8 @@ const RigFx: React.FC<{ cardId: CardId; family: Family; accent: string; light: s
     );
   }
   if (cardId === 'flak') {
-    return (
-      <>
-        <circle className="us-flash" cy="-34" r="16" fill="#fde68a" />
-        <circle className="us-shock" cy="-34" r="26" fill="none" stroke={light} strokeWidth="2.4" />
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-          <line key={a} className="us-beam" x1="0" y1="-34" x2={Math.cos((a * Math.PI) / 180) * 34} y2={-34 + Math.sin((a * Math.PI) / 180) * 34} stroke={accent} strokeWidth="2" strokeLinecap="round" />
-        ))}
-      </>
-    );
+    // The cluster rig animates its own airburst, so no generic FX here.
+    return <></>;
   }
   if (cardId === 'glitch') {
     return (
@@ -457,322 +463,596 @@ const RigBody: React.FC<{
   single?: boolean;
 }> = ({ cardId, uid, accent, dark, light, single }) => {
   const bodyFill = `url(#${uid}-body)`;
-  const plateFill = TRIM[cardId] ? `url(#${uid}-trim)` : `url(#${uid}-plate)`;
   const coreFill = `url(#${uid}-core)`;
 
   if (cardId === 'fighter') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-aura)`} />
-          {/* Cape trails behind the shoulders */}
-          <path d="M-12,-9 L-32,0 L-12,9 Z" fill="#1e293b" stroke={accent} strokeWidth="1.4" opacity="0.95" />
-          <path d="M-14,-3 L-26,0" stroke={light} strokeWidth="1" opacity="0.4" />
-          <path d="M-20,-2 C-30,0 -33,5 -28,9" fill="none" stroke={light} strokeWidth="1" opacity="0.45" />
-          {/* Kite shield on the left flank, overlapping the torso */}
-          <g transform="translate(0,-15)">
-            <path d="M-16,-12 L0,-16 L16,-12 L18,0 L16,12 L0,6 L-16,12 L-18,0 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="3" strokeLinejoin="round" />
-            <path d="M-12,-9 L0,-12 L12,-9 L13,0 L12,8 L0,3 L-12,8 L-13,0 Z" fill={dark} stroke={accent} strokeWidth="1.6" strokeLinejoin="round" />
-            <circle cx="0" cy="-1" r="5" fill={coreFill} stroke={light} strokeWidth="1" />
-            <path d="M-6,6 L0,10 L6,6" fill="none" stroke="#facc15" strokeWidth="1.6" strokeLinecap="round" />
-            <circle cx="-9" cy="-7" r="1.5" fill={light} />
-            <circle cx="9" cy="-7" r="1.5" fill={light} />
-          </g>
-          {/* Torso */}
-          <path d="M-17,0 L-8,-13 L8,-14 L18,-6 L18,6 L8,14 L-8,13 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="3" strokeLinejoin="round" />
-          <path d="M-17,0 L-8,-13 L8,-14 L18,-6 L18,6 L8,14 L-8,13 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M-11,0 L-5,-8 L7,-9 L13,-4 L13,4 L7,9 L-5,8 Z" fill="none" stroke={light} strokeWidth="1.1" opacity="0.5" />
-          <path d="M-6,0 L0,-6 L6,0 L0,6 Z" fill={coreFill} />
-          {/* Pauldrons */}
-          <ellipse cx="-3" cy="-13" rx="9.5" ry="5.5" fill={`url(#${uid}-metal)`} stroke="#facc15" strokeWidth="2" />
-          <ellipse cx="-3" cy="13" rx="9.5" ry="5.5" fill={`url(#${uid}-metal)`} stroke="#facc15" strokeWidth="2" />
-          <path d="M-10,-13 L4,-13" stroke={light} strokeWidth="1" opacity="0.6" />
-          <path d="M-10,13 L4,13" stroke={light} strokeWidth="1" opacity="0.6" />
-          {/* Helmet with visor and crest fin */}
-          <path d="M9,-8 L21,-6 L25,0 L21,6 L9,8 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M14,-2 L23,-1.5 L23,1.5 L14,2 Z" fill={dark} />
-          <rect x="15" y="-1.2" width="7" height="1.5" fill="#ffffff" opacity="0.9" />
-          <path d="M10,-9 L14,-17 L18,-9 Z" fill="#facc15" />
-          <path d="M11,-1 L20,-0.8 L20,0.8 L11,1 Z" fill="#facc15" opacity="0.8" />
-          {/* Arm and sword */}
-          <path d="M0,10 L8,9 L10,13 L2,14 Z" fill={dark} stroke={accent} strokeWidth="1.2" />
-          <g transform="translate(8,11)">
-            <g className="us-swing">
-              <rect x="-3" y="-2.4" width="9" height="4.8" rx="1.6" fill={dark} stroke={light} strokeWidth="0.8" />
-              <rect x="5" y="-7" width="4" height="14" rx="1.6" fill="#facc15" stroke="#7c2d12" strokeWidth="0.8" />
-              <path d="M9,-3 L38,-2.4 L44,-1.2 L44,1.2 L38,2.4 L9,3 Z" fill={light} stroke="#ffffff" strokeWidth="1" strokeLinejoin="round" />
-              <path d="M10,-0.5 L42,-0.2" stroke="#ffffff" strokeWidth="0.8" opacity="0.9" />
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-armor`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#c8d2dc" />
+              <stop offset="50%" stopColor="#8b99a8" />
+              <stop offset="100%" stopColor="#535f6d" />
+            </linearGradient>
+            <linearGradient id={`${uid}-dplate`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#2c3545" />
+              <stop offset="100%" stopColor="#181e28" />
+            </linearGradient>
+            <linearGradient id={`${uid}-crystal2`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#7ef9f5" />
+              <stop offset="50%" stopColor="#14b8a6" />
+              <stop offset="100%" stopColor="#0f766e" />
+            </linearGradient>
+            <linearGradient id={`${uid}-plasma`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0ea5e9" />
+              <stop offset="60%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-glow`} x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-guard-body">
+            <g className="us-guard-sword">
+              <polygon points="115,134 182,138 192,143 182,148 115,146" fill={`url(#${uid}-plasma)`} filter={`url(#${uid}-glow)`} />
+              <polygon points="115,138 184,142 184,144 115,143" fill="#ffffff" opacity="0.85" />
+              <rect x="108" y="130" width="10" height="22" rx="2" fill="#f59e0b" stroke="#0b0f17" strokeWidth="3.5" />
+              <circle cx="113" cy="141" r="3" fill="#38bdf8" />
             </g>
+            <g className="us-guard-shield">
+              <path d="M 95,46 L 138,52 L 150,74 L 132,84 L 95,72 Z" fill={`url(#${uid}-dplate)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <path d="M 104,52 L 134,57 L 142,72 L 128,78 L 104,68 Z" fill={`url(#${uid}-crystal2)`} stroke="#0b0f17" strokeWidth="2.5" />
+              <path d="M 140,49 Q 158,64 136,87" fill="none" stroke="#4deeea" strokeWidth="3.5" strokeLinecap="round" filter={`url(#${uid}-glow)`} />
+              <circle cx="105" cy="54" r="3.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+              <circle cx="129" cy="76" r="3.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+            <polygon points="56,74 78,66 78,134 56,126 64,100" fill="#0f766e" stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="62,82 76,77 76,123 62,118 68,100" fill="#14b8a6" />
+            <polygon points="74,64 122,72 130,100 122,128 74,136 68,100" fill={`url(#${uid}-armor)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+            <polygon points="95,78 118,86 118,114 95,122" fill={`url(#${uid}-crystal2)`} stroke="#0b0f17" strokeWidth="3" />
+            <g className="us-guard-shoulder-l">
+              <polygon points="78,54 114,58 110,80 74,76" fill={`url(#${uid}-armor)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <line x1="82" y1="62" x2="108" y2="65" stroke="#f59e0b" strokeWidth="3" />
+            </g>
+            <g className="us-guard-shoulder-r">
+              <polygon points="78,146 114,142 110,120 74,124" fill={`url(#${uid}-armor)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <line x1="82" y1="138" x2="108" y2="135" stroke="#f59e0b" strokeWidth="3" />
+            </g>
+            <polygon points="86,84 114,88 122,100 114,112 86,116 80,100" fill={`url(#${uid}-dplate)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="110,91 119,100 110,109 106,100" fill="#4deeea" filter={`url(#${uid}-glow)`} />
+            <polygon points="84,97 106,98 106,102 84,103" fill="#f59e0b" stroke="#0b0f17" strokeWidth="1.5" />
           </g>
-          <circle className="us-core" r="5" fill={coreFill} />
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'archer') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="44" fill={`url(#${uid}-aura)`} />
-          <path d="M-12,-8 L-30,0 L-12,8 Z" fill="#241436" stroke={accent} strokeWidth="1.4" opacity="0.95" />
-          <path d="M-14,0 L-6,-11 L7,-12 L15,-6 L15,6 L7,12 L-6,11 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.8" strokeLinejoin="round" />
-          <path d="M-14,0 L-6,-11 L7,-12 L15,-6 L15,6 L7,12 L-6,11 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M-9,0 L-3,-7 L7,-7 L11,0 L7,7 L-3,7 Z" fill="none" stroke={light} strokeWidth="1" opacity="0.45" />
-          <path d="M-5,0 L0,-5 L5,0 L0,5 Z" fill={accent} />
-          <ellipse cx="-4" cy="-10" rx="8" ry="5" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.6" />
-          <ellipse cx="-4" cy="10" rx="8" ry="5" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.6" />
-          <path d="M6,-8 C14,-14 24,-8 22,1 L15,-2 Z" fill={plateFill} stroke="#0b1220" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M10,-4 L19,-3.4 L19,1.6 L10,1 Z" fill={dark} />
-          <rect x="11" y="-1.6" width="7" height="1.4" fill="#ffffff" opacity="0.9" />
-          <path d="M6,-11 L10,-17 L14,-11 Z" fill="#f0abfc" />
-          <g transform="translate(14,9)">
-            <g className="us-bowflex">
-              <path d="M2,-14 Q18,0 2,14" fill="none" stroke={`url(#${uid}-metal)`} strokeWidth="3" strokeLinecap="round" />
-              <path d="M2,-14 Q20,0 2,14" fill="none" stroke={accent} strokeWidth="1.1" strokeLinecap="round" />
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-suit`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#3b475c" />
+              <stop offset="100%" stopColor="#1b2230" />
+            </linearGradient>
+            <linearGradient id={`${uid}-cloakg`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0f766e" />
+              <stop offset="100%" stopColor="#14b8a6" />
+            </linearGradient>
+            <linearGradient id={`${uid}-bowmetal`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#e2e8f0" />
+              <stop offset="100%" stopColor="#64748b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-prism`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#06b6d4" />
+              <stop offset="50%" stopColor="#4deeea" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-glow2`} x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-ranger-body">
+            <g className="us-ranger-cloak">
+              <polygon points="38,76 80,68 80,132 38,124 48,100" fill={`url(#${uid}-cloakg)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="44,83 76,77 76,123 44,117 53,100" fill="#2dd4bf" opacity="0.45" />
+              <line x1="48" y1="88" x2="72" y2="85" stroke="#dc2626" strokeWidth="2.5" />
+              <line x1="48" y1="112" x2="72" y2="115" stroke="#dc2626" strokeWidth="2.5" />
             </g>
-            <line x1="2" y1="-14" x2="2" y2="14" stroke={light} strokeWidth="0.9" opacity="0.8" />
-            <g className="us-draw">
-              <line x1="-2" y1="0" x2="20" y2="0" stroke={light} strokeWidth="1.6" strokeLinecap="round" />
-              <polygon points="23,0 18,-2.6 18,2.6" fill="#ffffff" />
-              <circle cx="20" cy="0" r="1.2" fill="#ffffff" />
+            <g transform="rotate(-18 68 82)">
+              <rect x="52" y="75" width="28" height="12" rx="3" fill="#1e293b" stroke="#0b0f17" strokeWidth="3.5" />
+              <circle cx="54" cy="79" r="2.2" fill="#4deeea" filter={`url(#${uid}-glow2)`} />
+              <circle cx="54" cy="83" r="2.2" fill="#4deeea" filter={`url(#${uid}-glow2)`} />
+            </g>
+            <path d="M 96,74 L 128,96" stroke="#1e293b" strokeWidth="11" strokeLinecap="round" />
+            <path d="M 96,74 L 128,96" stroke="#0b0f17" strokeWidth="4" strokeLinecap="round" fill="none" />
+            <polygon points="74,72 110,78 116,100 110,122 74,128 68,100" fill={`url(#${uid}-suit)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="94,88 110,94 110,106 94,112" fill="#4deeea" stroke="#0b0f17" strokeWidth="2.5" />
+            <g className="us-ranger-shoulder-l">
+              <polygon points="76,65 104,69 101,85 73,82" fill={`url(#${uid}-bowmetal)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="80" y1="71" x2="99" y2="73" stroke="#dc2626" strokeWidth="2.5" />
+            </g>
+            <g className="us-ranger-shoulder-r">
+              <polygon points="76,135 104,131 101,115 73,118" fill={`url(#${uid}-bowmetal)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="80" y1="129" x2="99" y2="127" stroke="#dc2626" strokeWidth="2.5" />
+            </g>
+            <polygon points="78,86 104,89 113,100 104,111 78,114 73,100" fill="#0f766e" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="101,92 111,100 101,108 97,100" fill="#4deeea" filter={`url(#${uid}-glow2)`} />
+            <g className="us-ranger-limb-top">
+              <path d="M 128,94 L 136,64 L 116,44" fill="none" stroke="#0b0f17" strokeWidth="8.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M 128,94 L 136,64 L 116,44" fill="none" stroke={`url(#${uid}-bowmetal)`} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="116" cy="44" r="3.5" fill="#dc2626" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+            <g className="us-ranger-limb-bot">
+              <path d="M 128,106 L 136,136 L 116,156" fill="none" stroke="#0b0f17" strokeWidth="8.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M 128,106 L 136,136 L 116,156" fill="none" stroke={`url(#${uid}-bowmetal)`} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="116" cy="156" r="3.5" fill="#dc2626" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+            <rect x="123" y="91" width="9" height="18" rx="2" fill="#dc2626" stroke="#0b0f17" strokeWidth="3" />
+            <polygon points="132,96 140,100 132,104" fill="#4deeea" filter={`url(#${uid}-glow2)`} />
+            <polyline points="116,44 116,100 116,156" fill="none" stroke="#4deeea" strokeWidth="2" filter={`url(#${uid}-glow2)`} />
+            <g className="us-ranger-draw">
+              <path d="M 96,125 L 116,100" stroke="#1e293b" strokeWidth="10" strokeLinecap="round" />
+              <circle cx="116" cy="100" r="5" fill="#e2e8f0" stroke="#0b0f17" strokeWidth="2.5" />
+            </g>
+            <g className="us-ranger-arrow-ready">
+              <line x1="114" y1="100" x2="152" y2="100" stroke={`url(#${uid}-prism)`} strokeWidth="3" filter={`url(#${uid}-glow2)`} />
+              <polygon points="148,95 162,100 148,105 151,100" fill="#ffffff" />
+            </g>
+            <g className="us-ranger-arrow-shot" opacity="0">
+              <line x1="114" y1="100" x2="158" y2="100" stroke={`url(#${uid}-prism)`} strokeWidth="3.5" filter={`url(#${uid}-glow2)`} />
+              <polygon points="152,94 168,100 152,106 156,100" fill="#ffffff" />
             </g>
           </g>
-          <circle className="us-core" r="4.6" fill={coreFill} />
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'bulwark') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="48" fill={`url(#${uid}-aura)`} />
-          <path d="M-13,-10 L-32,0 L-13,10 Z" fill="#1b2739" stroke={accent} strokeWidth="1.4" opacity="0.95" />
-          <path d="M-14,0 L-6,-12 L6,-13 L13,-6 L13,6 L6,13 L-6,12 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M-14,0 L-6,-12 L6,-13 L13,-6 L13,6 L6,13 L-6,12 Z" fill={`url(#${uid}-shade)`} />
-          <ellipse cx="-4" cy="-11" rx="8" ry="5" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.5" />
-          <ellipse cx="-4" cy="11" rx="8" ry="5" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.5" />
-          <circle cx="4" cy="0" r="7" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.8" />
-          <rect x="8" y="-1.6" width="8" height="3.2" rx="1" fill={dark} />
-          <rect x="9" y="-0.8" width="6" height="1.2" fill="#ffffff" opacity="0.9" />
-          <g transform="translate(14,0)">
-            <g className="us-swing">
-              <path d="M0,-24 Q16,-27 22,-15 L22,15 Q16,27 0,24 Q-10,0 0,-24 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="3" strokeLinejoin="round" />
-              <path d="M2,-17 Q12,-20 16,-11 L16,11 Q12,20 2,17 Q-5,0 2,-17 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="1.6" />
-              <path d="M2,-17 Q12,-20 16,-11 L16,11 Q12,20 2,17 Q-5,0 2,-17 Z" fill={`url(#${uid}-shade)`} />
-              <path d="M5,-10 H13 M5,0 H13 M5,10 H13" stroke={light} strokeWidth="1.1" opacity="0.55" />
-              <circle cx="9" cy="0" r="4.4" fill={coreFill} />
-              {[-15, 0, 15].map((y) => (
-                <circle key={y} cx="19" cy={y} r="1.6" fill="#facc15" />
-              ))}
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-steelh`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#cbd5e1" />
+              <stop offset="50%" stopColor="#64748b" />
+              <stop offset="100%" stopColor="#334155" />
+            </linearGradient>
+            <linearGradient id={`${uid}-armord`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-shieldface`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="65%" stopColor="#94a3b8" />
+              <stop offset="100%" stopColor="#e2e8f0" />
+            </linearGradient>
+            <filter id={`${uid}-glow3`} x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-bastion-body">
+            <g>
+              <rect x="40" y="64" width="24" height="16" rx="3" fill={`url(#${uid}-armord)`} stroke="#0b0f17" strokeWidth="4" />
+              <circle cx="44" cy="72" r="5" fill="#f59e0b" />
+              <circle cx="44" cy="72" r="2.5" fill="#38bdf8" filter={`url(#${uid}-glow3)`} />
+              <rect x="40" y="120" width="24" height="16" rx="3" fill={`url(#${uid}-armord)`} stroke="#0b0f17" strokeWidth="4" />
+              <circle cx="44" cy="128" r="5" fill="#f59e0b" />
+              <circle cx="44" cy="128" r="2.5" fill="#38bdf8" filter={`url(#${uid}-glow3)`} />
             </g>
+            <polygon points="56,52 118,58 130,100 118,142 56,148 48,100" fill={`url(#${uid}-steelh)`} stroke="#0b0f17" strokeWidth="5.5" strokeLinejoin="round" />
+            <rect x="62" y="76" width="28" height="48" rx="4" fill={`url(#${uid}-armord)`} stroke="#0b0f17" strokeWidth="4" />
+            <rect x="68" y="84" width="16" height="12" rx="2" fill="#38bdf8" filter={`url(#${uid}-glow3)`} />
+            <rect x="68" y="104" width="16" height="12" rx="2" fill="#38bdf8" filter={`url(#${uid}-glow3)`} />
+            <g className="us-bastion-pauldron-l">
+              <polygon points="66,40 116,44 112,72 62,68" fill={`url(#${uid}-steelh)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <circle cx="88" cy="56" r="6" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+            </g>
+            <g className="us-bastion-pauldron-r">
+              <polygon points="66,160 116,156 112,128 62,132" fill={`url(#${uid}-steelh)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <circle cx="88" cy="144" r="6" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+            </g>
+            <polygon points="88,82 114,86 120,100 114,114 88,118 82,100" fill={`url(#${uid}-armord)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <line x1="112" y1="90" x2="112" y2="110" stroke="#4deeea" strokeWidth="4" strokeLinecap="round" filter={`url(#${uid}-glow3)`} />
+            <g className="us-bastion-shield">
+              <path d="M 122,30 L 146,38 L 156,100 L 146,162 L 122,170 L 116,100 Z" fill={`url(#${uid}-shieldface)`} stroke="#0b0f17" strokeWidth="5.5" strokeLinejoin="round" />
+              <polygon points="126,46 142,52 148,100 142,148 126,154" fill={`url(#${uid}-armord)`} stroke="#0b0f17" strokeWidth="3" />
+              <circle cx="136" cy="56" r="5.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+              <circle cx="138" cy="100" r="6.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+              <circle cx="136" cy="144" r="5.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+              <path className="us-bastion-barrier" d="M 152,28 Q 174,100 152,172" fill="none" stroke="#4deeea" strokeWidth="4.5" strokeLinecap="round" filter={`url(#${uid}-glow3)`} />
+            </g>
+            <path className="us-bastion-wave" opacity="0" d="M 164,34 Q 192,100 164,166" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" filter={`url(#${uid}-glow3)`} />
           </g>
-          <circle className="us-core" r="4.4" fill={coreFill} opacity="0.7" />
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'swarm') {
     const drones = single
-      ? [{ x: 0, y: 0, s: 1.08, d: '0s' }]
+      ? [{ x: 100, y: 100, cls: 'us-swarm-d1' }]
       : [
-          { x: -20, y: -14, s: 0.92, d: '0s' },
-          { x: 18, y: -18, s: 0.86, d: '0.18s' },
-          { x: -14, y: 16, s: 0.8, d: '0.36s' },
-          { x: 18, y: 12, s: 0.88, d: '0.54s' },
+          { x: 115, y: 58, cls: 'us-swarm-d1' },
+          { x: 115, y: 142, cls: 'us-swarm-d2' },
+          { x: 65, y: 82, cls: 'us-swarm-d3' },
+          { x: 65, y: 118, cls: 'us-swarm-d4' },
         ];
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="48" fill={`url(#${uid}-aura)`} />
-          <ellipse cy="36" rx="28" ry="7" fill="#020617" opacity="0.35" />
-          <g className="us-streak">
-            <rect x="-60" y="-6" width="22" height="2.6" rx="1.3" fill={light} opacity="0.6" />
-            <rect x="-54" y="14" width="18" height="2.2" rx="1.1" fill={accent} opacity="0.6" />
-          </g>
-          {drones.map((d, i) => (
-            <g key={i} transform={`translate(${d.x}, ${d.y}) scale(${d.s})`}>
-              <g className="us-float" style={{ animationDelay: d.d }}>
-                <ellipse cx="0" cy="0" rx="17" ry="6" fill={light} opacity="0.14" transform="rotate(-18)" />
-                <ellipse cx="0" cy="0" rx="17" ry="6" fill={light} opacity="0.14" transform="rotate(18)" />
-                <polygon points="10,0 2,-6 -8,-9 -14,-2 -8,7 2,6" fill={`url(#${uid}-body)`} stroke={light} strokeWidth="1.4" />
-                <polygon points="10,0 2,-6 -8,-9 -14,-2 -8,7 2,6" fill={`url(#${uid}-shade)`} opacity="0.6" />
-                <path d="M-12,-4 L2,-7 L6,0 L2,5 L-10,3 Z" fill={dark} opacity="0.5" />
-                <polygon points="11,0 4,-3 4,3" fill={accent} />
-                <circle cx="4" cy="0" r="2.6" fill="#ffffff" />
-                <line x1="-14" y1="-2" x2="-22" y2="-8" stroke={light} strokeWidth="1.2" />
-                <line x1="-14" y1="2" x2="-22" y2="7" stroke={light} strokeWidth="1.2" />
-                <circle cx="-23" cy="-9" r="1.8" fill={accent} />
-                <polygon points="-10,7 -6,13 -12,12" fill={accent} opacity="0.8" />
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-dronehull`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0f766e" />
+              <stop offset="60%" stopColor="#2dd4bf" />
+              <stop offset="100%" stopColor="#99f6e4" />
+            </linearGradient>
+            <linearGradient id={`${uid}-wingd`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <filter id={`${uid}-glow4`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <g id={`${uid}-drone`}>
+              <polygon className="us-swarm-flame" points="-14,-4 -26,0 -14,4" fill="#4deeea" filter={`url(#${uid}-glow4)`} />
+              <polygon points="-10,-16 8,-7 2,-2 -12,-6" fill={`url(#${uid}-wingd)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+              <polygon points="-10,16 8,7 2,2 -12,6" fill={`url(#${uid}-wingd)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+              <line x1="-8" y1="-13" x2="3" y2="-8" stroke="#dc2626" strokeWidth="2" />
+              <line x1="-8" y1="13" x2="3" y2="8" stroke="#dc2626" strokeWidth="2" />
+              <polygon points="-14,-6 6,-8 18,0 6,8 -14,6 -10,0" fill={`url(#${uid}-dronehull)`} stroke="#0b0f17" strokeWidth="3.2" strokeLinejoin="round" />
+              <line x1="8" y1="-6" x2="21" y2="-4" stroke="#dc2626" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="8" y1="6" x2="21" y2="4" stroke="#dc2626" strokeWidth="2.5" strokeLinecap="round" />
+              <polygon points="4,-3 12,0 4,3 2,0" fill="#ffffff" filter={`url(#${uid}-glow4)`} />
+              <g className="us-swarm-laser" opacity="0">
+                <line x1="18" y1="-4" x2="32" y2="-4" stroke="#4deeea" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${uid}-glow4)`} />
+                <line x1="18" y1="4" x2="32" y2="4" stroke="#4deeea" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${uid}-glow4)`} />
               </g>
             </g>
+          </defs>
+          {drones.map((d, i) => (
+            <g key={i} transform={`translate(${d.x}, ${d.y})`}>
+              <use href={`#${uid}-drone`} className={d.cls} style={{ animationDelay: `${i * 0.15}s` }} />
+            </g>
           ))}
-          <circle r="3" fill={light} opacity="0.6" className="us-core" />
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'medic') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-aura)`} />
-          <g className="us-spin">
-            {[0, 1, 2].map((i) => (
-              <g key={i} transform={`rotate(${i * 120})`}>
-                <line x1="0" y1="0" x2="26" y2="0" stroke={dark} strokeWidth="4" strokeLinecap="round" />
-                <ellipse cx="30" cy="0" rx="8" ry="3.4" fill={light} opacity="0.22" />
-                <circle cx="30" cy="0" r="3.4" fill={dark} stroke={accent} strokeWidth="1.2" />
-                <circle cx="30" cy="0" r="1.2" fill="#ffffff" />
-              </g>
-            ))}
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-medhull`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f8fafc" />
+              <stop offset="55%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#64748b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-techd`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-healg`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#10b981" />
+              <stop offset="50%" stopColor="#34d399" />
+              <stop offset="100%" stopColor="#a7f3d0" />
+            </linearGradient>
+            <filter id={`${uid}-glow5`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-repair-drone">
+            <g>
+              <polygon className="us-repair-flame" points="42,74 26,80 42,86" fill="#38bdf8" filter={`url(#${uid}-glow5)`} />
+              <polygon className="us-repair-flame" points="42,114 26,120 42,126" fill="#38bdf8" filter={`url(#${uid}-glow5)`} />
+              <rect x="42" y="72" width="18" height="16" rx="3" fill={`url(#${uid}-techd)`} stroke="#0b0f17" strokeWidth="4" />
+              <rect x="42" y="112" width="18" height="16" rx="3" fill={`url(#${uid}-techd)`} stroke="#0b0f17" strokeWidth="4" />
+            </g>
+            <polygon points="68,54 104,64 98,78 62,72" fill={`url(#${uid}-techd)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="68,146 104,136 98,122 62,128" fill={`url(#${uid}-techd)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <g className="us-repair-arm-top">
+              <path d="M 110,76 L 136,72 L 146,84" fill="none" stroke="#0b0f17" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M 110,76 L 136,72 L 146,84" fill="none" stroke="#94a3b8" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="146" cy="84" r="4.5" fill="#34d399" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+            <g className="us-repair-arm-bot">
+              <path d="M 110,124 L 136,128 L 146,116" fill="none" stroke="#0b0f17" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M 110,124 L 136,128 L 146,116" fill="none" stroke="#94a3b8" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="146" cy="116" r="4.5" fill="#34d399" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+            <polygon points="56,74 108,68 128,86 128,114 108,132 56,126 50,100" fill={`url(#${uid}-medhull)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="66,82 102,79 112,100 102,121 66,118" fill={`url(#${uid}-techd)`} stroke="#0b0f17" strokeWidth="3" />
+            <g className="us-repair-core" filter={`url(#${uid}-glow5)`}>
+              <rect x="83" y="88" width="8" height="24" rx="1.5" fill={`url(#${uid}-healg)`} />
+              <rect x="75" y="96" width="24" height="8" rx="1.5" fill={`url(#${uid}-healg)`} />
+            </g>
+            <polygon points="122,91 136,94 136,106 122,109" fill="#34d399" stroke="#0b0f17" strokeWidth="3" />
+            <g className="us-repair-beam" opacity="0">
+              <line x1="136" y1="100" x2="188" y2="100" stroke="#34d399" strokeWidth="5" strokeLinecap="round" filter={`url(#${uid}-glow5)`} />
+              <line x1="136" y1="100" x2="188" y2="100" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+            </g>
+            <g className="us-repair-spark" opacity="0">
+              <rect x="181" y="90" width="6" height="20" rx="1" fill="#34d399" filter={`url(#${uid}-glow5)`} />
+              <rect x="174" y="97" width="20" height="6" rx="1" fill="#34d399" filter={`url(#${uid}-glow5)`} />
+            </g>
           </g>
-          <path d="M-12,0 L-4,-9 L8,-9 L13,-3 L13,3 L8,9 L-4,9 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M-12,0 L-4,-9 L8,-9 L13,-3 L13,3 L8,9 L-4,9 Z" fill={`url(#${uid}-shade)`} />
-          <rect x="-4" y="-7.6" width="4.4" height="15.2" rx="1.6" fill="#ffffff" opacity="0.95" />
-          <rect x="-8.6" y="-2.4" width="15.2" height="4.8" rx="1.6" fill="#ffffff" opacity="0.95" />
-          <circle r="31" fill="none" stroke={accent} strokeWidth="1.4" strokeDasharray="3 6" opacity="0.7" />
-          <circle className="us-core" r="4.6" fill={coreFill} />
-          {[0, 1, 2].map((i) => (
-            <path key={i} d={`M${-10 + i * 9},8 L${-12 + i * 9},14`} stroke={dark} strokeWidth="2.4" strokeLinecap="round" />
-          ))}
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'valkyrie') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="48" fill={`url(#${uid}-aura)`} />
-          {[-1, 1].map((side) => (
-            <g key={side} className="us-float" style={{ animationDelay: side > 0 ? '0.3s' : '0s' }}>
-              {[0, 1, 2].map((i) => (
-                <path
-                  key={i}
-                  d={`M${side * 5},${-5 + i * 5} Q${side * 22},${-20 + i * 7} ${side * 34},${-14 + i * 9} Q${side * 20},${-6 + i * 6} ${side * 5},${1 + i * 5} Z`}
-                  fill={`url(#${uid}-trim)`}
-                  stroke="#fef3c7"
-                  strokeWidth="1"
-                  opacity={0.34 + i * 0.1}
-                />
-              ))}
-              <path d={`M${side * 7},0 L${side * 30},${-7}`} stroke="#facc15" strokeWidth="1.8" strokeLinecap="round" />
-            </g>
-          ))}
-          <path d="M-13,0 L-5,-10 L7,-11 L13,-5 L13,5 L7,11 L-5,10 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M-13,0 L-5,-10 L7,-11 L13,-5 L13,5 L7,11 L-5,10 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M-6,0 L0,-5 L6,0 L0,5 Z" fill={coreFill} />
-          <ellipse cx="-2" cy="-9" rx="7" ry="4.6" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.4" />
-          <ellipse cx="-2" cy="9" rx="7" ry="4.6" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.4" />
-          <path d="M7,-7 C13,-12 21,-7 20,0 L14,-2 Z" fill={plateFill} stroke="#0b1220" strokeWidth="1.8" />
-          <path d="M10,-3 L18,-3 L18,1 L10,1 Z" fill={dark} />
-          <rect x="11" y="-1.6" width="6" height="1.2" fill="#ffffff" opacity="0.9" />
-          <path d="M7,-9 L10,-16 L13,-9 Z" fill="#facc15" />
-          <g transform="translate(8,9)">
-            <g className="us-swing">
-              <line x1="0" y1="0" x2="34" y2="-6" stroke={`url(#${uid}-metal)`} strokeWidth="3.4" strokeLinecap="round" />
-              <path d="M30,-8 Q42,-12 44,-3 Q36,-1 30,-4 Z" fill={light} stroke="#ffffff" strokeWidth="1" />
-              <circle cx="6" cy="-1" r="2.4" fill="#facc15" />
-            </g>
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-varmor`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-bladefire`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#ea580c" />
+              <stop offset="55%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#fef08a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-shaft`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#cbd5e1" />
+              <stop offset="50%" stopColor="#64748b" />
+              <stop offset="100%" stopColor="#334155" />
+            </linearGradient>
+            <filter id={`${uid}-glow6`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-vortex-ring">
+            <circle cx="100" cy="100" r="82" fill="none" stroke="#f59e0b" strokeWidth="8" strokeDasharray="190 70 160 80" strokeLinecap="round" filter={`url(#${uid}-glow6)`} />
+            <circle cx="100" cy="100" r="74" fill="none" stroke="#fef08a" strokeWidth="3" strokeDasharray="140 120 120 120" strokeLinecap="round" />
           </g>
-          <circle className="us-core" r="4.4" fill={coreFill} />
-        </g>
+          <g className="us-vortex-body">
+            <polygon points="48,74 76,78 74,90 42,84" fill="#ea580c" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <polygon points="48,126 76,122 74,110 42,116" fill="#ea580c" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <polygon points="74,70 112,76 120,100 112,124 74,130 68,100" fill={`url(#${uid}-varmor)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="94,88 112,94 112,106 94,112" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+            <g className="us-vortex-shoulder-l">
+              <polygon points="74,58 108,65 103,82 70,76" fill={`url(#${uid}-shaft)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="78" y1="65" x2="101" y2="70" stroke="#f59e0b" strokeWidth="2.5" />
+            </g>
+            <g className="us-vortex-shoulder-r">
+              <polygon points="74,142 108,135 103,118 70,124" fill={`url(#${uid}-shaft)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="78" y1="135" x2="101" y2="130" stroke="#f59e0b" strokeWidth="2.5" />
+            </g>
+            <polygon points="82,84 108,88 117,100 108,112 82,116 76,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="105,91 115,100 105,109 101,100" fill="#f59e0b" filter={`url(#${uid}-glow6)`} />
+          </g>
+          <g className="us-vortex-glaive">
+            <circle cx="116" cy="84" r="5.5" fill="#cbd5e1" stroke="#0b0f17" strokeWidth="2.5" />
+            <circle cx="116" cy="116" r="5.5" fill="#cbd5e1" stroke="#0b0f17" strokeWidth="2.5" />
+            <rect x="112" y="42" width="8" height="116" rx="3" fill={`url(#${uid}-shaft)`} stroke="#0b0f17" strokeWidth="3.5" />
+            <rect x="110" y="92" width="12" height="16" rx="2" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+            <path d="M 116,44 C 132,34 148,18 142,10 C 128,16 114,28 112,44 Z" fill={`url(#${uid}-bladefire)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" filter={`url(#${uid}-glow6)`} />
+            <path d="M 118,40 C 130,30 140,18 139,14" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+            <path d="M 116,156 C 100,166 84,182 90,190 C 104,184 118,172 120,156 Z" fill={`url(#${uid}-bladefire)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" filter={`url(#${uid}-glow6)`} />
+            <path d="M 114,160 C 102,170 92,182 93,186" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'stalker') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="44" fill={`url(#${uid}-aura)`} />
-          <path d="M-12,-9 L-34,0 L-12,9 Z" fill="#1b1030" stroke={accent} strokeWidth="1.5" />
-          <path d="M-12,0 L-26,-6" stroke={light} strokeWidth="1" opacity="0.4" />
-          <path d="M-14,0 L-6,-10 L6,-11 L14,-5 L14,5 L6,11 L-6,10 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M-14,0 L-6,-10 L6,-11 L14,-5 L14,5 L6,11 L-6,10 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M-5,0 L0,-6 L5,0 L0,6 Z" fill={coreFill} />
-          <path d="M6,-8 L18,-6 L22,0 L18,6 L6,8 Z" fill={dark} stroke={accent} strokeWidth="1.6" strokeLinejoin="round" />
-          <path d="M12,-3 L18,-2.4 L18,2.4 L12,3 Z" fill={light} />
-          <path d="M7,-10 L10,-17 L13,-10 Z" fill={accent} />
-          <g className="us-wand">
-            <g transform="translate(10,9) rotate(12)">
-              <path d="M0,-2 L22,-1 L28,0 L22,1 L0,2 Z" fill={`url(#${uid}-metal)`} stroke="#ffffff" strokeWidth="0.8" />
-              <rect x="-4" y="-3" width="5" height="6" rx="1.4" fill={dark} />
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-obsidian`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="55%" stopColor="#1e1b4b" />
+              <stop offset="100%" stopColor="#090d16" />
+            </linearGradient>
+            <linearGradient id={`${uid}-phase`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#7e22ce" />
+              <stop offset="55%" stopColor="#c084fc" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <linearGradient id={`${uid}-shadowcloak`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e1b4b" />
+              <stop offset="100%" stopColor="#4c1d95" />
+            </linearGradient>
+            <filter id={`${uid}-glow7`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <circle className="us-shadow-ring" cx="100" cy="100" r="64" fill="none" stroke="#c084fc" strokeWidth="2.5" strokeDasharray="12 12" opacity="0" />
+          <circle className="us-shadow-burst" cx="100" cy="100" r="62" fill="none" stroke="#e879f9" strokeWidth="5" opacity="0" filter={`url(#${uid}-glow7)`} />
+          <g className="us-shadow-unit">
+            <g className="us-shadow-body">
+              <g className="us-shadow-cloak">
+                <polygon points="34,70 78,74 74,94 42,88" fill={`url(#${uid}-shadowcloak)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <polygon points="34,130 78,126 74,106 42,112" fill={`url(#${uid}-shadowcloak)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <line x1="42" y1="78" x2="68" y2="81" stroke="#c084fc" strokeWidth="2" />
+                <line x1="42" y1="122" x2="68" y2="119" stroke="#c084fc" strokeWidth="2" />
+              </g>
+              <g className="us-shadow-blade-l">
+                <polygon points="106,68 158,62 170,68 156,74 106,76" fill={`url(#${uid}-phase)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" filter={`url(#${uid}-glow7)`} />
+                <line x1="112" y1="69" x2="160" y2="68" stroke="#ffffff" strokeWidth="1.8" />
+                <rect x="96" y="64" width="16" height="14" rx="3" fill="#1e293b" stroke="#0b0f17" strokeWidth="3.5" />
+              </g>
+              <g className="us-shadow-blade-r">
+                <polygon points="106,132 158,138 170,132 156,126 106,124" fill={`url(#${uid}-phase)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" filter={`url(#${uid}-glow7)`} />
+                <line x1="112" y1="131" x2="160" y2="132" stroke="#ffffff" strokeWidth="1.8" />
+                <rect x="96" y="122" width="16" height="14" rx="3" fill="#1e293b" stroke="#0b0f17" strokeWidth="3.5" />
+              </g>
+              <polygon points="72,72 110,78 118,100 110,122 72,128 66,100" fill={`url(#${uid}-obsidian)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="82,90 100,94 100,106 82,110" fill="#a855f7" stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glow7)`} />
+              <polygon points="74,62 104,68 100,83 70,78" fill="#334155" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="74,138 104,132 100,117 70,122" fill="#334155" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="78,84 108,88 118,100 108,112 78,116 72,100" fill="#090d16" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="104,91 115,100 104,109 100,100" fill="#e879f9" filter={`url(#${uid}-glow7)`} />
             </g>
-            <g transform="translate(10,-9) rotate(-12)">
-              <path d="M0,-2 L22,-1 L28,0 L22,1 L0,2 Z" fill={`url(#${uid}-metal)`} stroke="#ffffff" strokeWidth="0.8" />
-              <rect x="-4" y="-3" width="5" height="6" rx="1.4" fill={dark} />
+            <g className="us-shadow-cross" opacity="0">
+              <path d="M 136,68 Q 168,94 176,126" fill="none" stroke="#e879f9" strokeWidth="5" strokeLinecap="round" filter={`url(#${uid}-glow7)`} />
+              <path d="M 136,132 Q 168,106 176,74" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" filter={`url(#${uid}-glow7)`} />
             </g>
           </g>
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'cryomage') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-aura)`} />
-          {[0, 1, 2].map((i) => {
-            const a = (Math.PI * 2 * i) / 3 + 0.4;
-            return (
-              <g key={i} transform={`translate(${Math.cos(a) * 30}, ${Math.sin(a) * 24})`}>
-                <g className="us-float" style={{ animationDelay: `${i * 0.3}s` }}>
-                  <polygon points="0,-6 4,0 0,6 -4,0" fill={light} stroke={accent} strokeWidth="1" />
-                  <circle r="7" fill={accent} opacity="0.18" />
-                </g>
-              </g>
-            );
-          })}
-          <path d="M-18,0 L-6,-13 L10,-14 L18,-4 L14,8 L0,14 L-12,10 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M-18,0 L-6,-13 L10,-14 L18,-4 L14,8 L0,14 L-12,10 Z" fill={`url(#${uid}-shade)`} />
-          <path d="M-8,0 L0,-7 L8,0 L0,7 Z" fill={accent} opacity="0.8" />
-          <path d="M7,-7 C14,-12 22,-8 21,-1 L15,-3 Z" fill={dark} stroke={accent} strokeWidth="1.6" />
-          <rect x="12" y="-2.6" width="7" height="1.8" fill="#ffffff" opacity="0.9" />
-          <path d="M7,-9 L10,-16 L13,-9 Z" fill="#22d3ee" />
-          <g transform="translate(6,8)">
-            <g className="us-wand">
-              <line x1="0" y1="0" x2="34" y2="-10" stroke={`url(#${uid}-metal)`} strokeWidth="3" strokeLinecap="round" />
-              <polygon points="38,-14 44,-22 48,-12 42,-6" fill={light} stroke="#ffffff" strokeWidth="1" />
-              <circle cx="42" cy="-13" r="2.4" fill="#ffffff" />
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-frostrobe`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e3a8a" />
+              <stop offset="60%" stopColor="#0284c7" />
+              <stop offset="100%" stopColor="#38bdf8" />
+            </linearGradient>
+            <linearGradient id={`${uid}-iceplate`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#e0f2fe" />
+              <stop offset="55%" stopColor="#7dd3fc" />
+              <stop offset="100%" stopColor="#0369a1" />
+            </linearGradient>
+            <linearGradient id={`${uid}-crystalice`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0ea5e9" />
+              <stop offset="50%" stopColor="#7dd3fc" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-glow8`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-cryo-body">
+            <ellipse cx="95" cy="100" rx="48" ry="52" fill="#0ea5e9" opacity="0.18" />
+            <g className="us-cryo-robe">
+              <polygon points="36,72 80,68 80,132 36,128 46,100" fill={`url(#${uid}-frostrobe)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="44,82 76,78 76,122 44,118 52,100" fill="#7dd3fc" opacity="0.4" />
+              <line x1="46" y1="88" x2="72" y2="85" stroke="#e0f2fe" strokeWidth="2" />
+              <line x1="46" y1="112" x2="72" y2="115" stroke="#e0f2fe" strokeWidth="2" />
             </g>
+            <g className="us-cryo-hand">
+              <path d="M 98,74 L 128,84" stroke="#1e3a8a" strokeWidth="11" strokeLinecap="round" />
+              <path d="M 98,74 L 128,84" stroke="#0b0f17" strokeWidth="4" strokeLinecap="round" fill="none" />
+              <circle cx="130" cy="85" r="5.5" fill="#7dd3fc" stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glow8)`} />
+            </g>
+            <g className="us-cryo-staff">
+              <line x1="88" y1="126" x2="146" y2="128" stroke="#0b0f17" strokeWidth="8" strokeLinecap="round" />
+              <line x1="88" y1="126" x2="146" y2="128" stroke="#94a3b8" strokeWidth="4" strokeLinecap="round" />
+              <polygon className="us-cryo-crystal" points="142,120 158,128 142,136 136,128" fill={`url(#${uid}-crystalice)`} stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glow8)`} />
+            </g>
+            <polygon points="72,68 112,75 120,100 112,125 72,132 66,100" fill={`url(#${uid}-frostrobe)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="94,88 112,94 112,106 94,112" fill={`url(#${uid}-iceplate)`} stroke="#0b0f17" strokeWidth="2.5" />
+            <g>
+              <polygon points="72,54 106,62 100,80 68,74" fill={`url(#${uid}-iceplate)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="62,56 76,50 74,66" fill="#ffffff" stroke="#0b0f17" strokeWidth="2.5" />
+            </g>
+            <g>
+              <polygon points="72,146 106,138 100,120 68,126" fill={`url(#${uid}-iceplate)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="62,144 76,150 74,134" fill="#ffffff" stroke="#0b0f17" strokeWidth="2.5" />
+            </g>
+            <polygon points="78,84 108,88 117,100 108,112 78,116 72,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="104,91 115,100 104,109 100,100" fill="#7dd3fc" filter={`url(#${uid}-glow8)`} />
+            <polygon points="74,97 96,98 96,102 74,103" fill="#38bdf8" />
           </g>
-          <circle className="us-core" r="4.6" fill={coreFill} />
-        </g>
+          <g className="us-cryo-shard" opacity="0">
+            <polygon points="118,95 142,100 118,105 123,100" fill={`url(#${uid}-crystalice)`} stroke="#0b0f17" strokeWidth="2" filter={`url(#${uid}-glow8)`} />
+          </g>
+          <g className="us-cryo-splash" opacity="0">
+            <circle cx="178" cy="100" r="20" fill="#38bdf8" opacity="0.35" filter={`url(#${uid}-glow8)`} />
+            <circle cx="178" cy="100" r="20" fill="none" stroke="#7dd3fc" strokeWidth="3" strokeDasharray="10 6" />
+            <polygon points="178,76 181,96 202,100 181,104 178,124 175,104 154,100 175,96" fill="#ffffff" opacity="0.9" />
+          </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'mortar') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-aura)`} />
-          <path d="M-22,-14 L16,-14 L24,0 L16,14 L-22,14 L-28,0 Z" fill={dark} stroke="#0b1220" strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M-22,-14 L16,-14 L24,0 L16,14 L-22,14 L-28,0 Z" fill={`url(#${uid}-shade)`} />
-          {[-8, 4, 16].map((x) => (
-            <rect key={x} x={x} y="-12" width="5" height="24" rx="2" fill="#facc15" opacity="0.65" />
-          ))}
-          <ellipse cx="0" cy="0" rx="15" ry="10" fill={`url(#${uid}-body)`} stroke={light} strokeWidth="1.8" />
-          <ellipse cx="0" cy="0" rx="15" ry="10" fill={`url(#${uid}-shade)`} />
-          <circle cx="2" cy="0" r="5" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.2" />
-          <circle cx="2" cy="0" r="2" fill={accent} />
-          <g transform="translate(6,0)">
-            <g className="us-wand">
-              <rect x="0" y="-3.4" width="34" height="6.8" rx="3.4" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.2" />
-              <rect x="28" y="-5" width="8" height="10" rx="2" fill={dark} stroke={accent} strokeWidth="1" />
-              <circle cx="36" cy="0" r="2.6" fill={accent} opacity="0.8" />
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-hullsteel`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#cbd5e1" />
+              <stop offset="50%" stopColor="#64748b" />
+              <stop offset="100%" stopColor="#334155" />
+            </linearGradient>
+            <linearGradient id={`${uid}-gundark`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="50%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-barrelg`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#e2e8f0" />
+              <stop offset="45%" stopColor="#94a3b8" />
+              <stop offset="100%" stopColor="#475569" />
+            </linearGradient>
+            <radialGradient id={`${uid}-shellg`} cx="40%" cy="40%" r="60%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="45%" stopColor="#fbbf24" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </radialGradient>
+            <filter id={`${uid}-glow9`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-spg-unit">
+            <g>
+              <polygon className="us-spg-flame" points="36,72 20,78 36,84" fill="#38bdf8" opacity="0.55" filter={`url(#${uid}-glow9)`} />
+              <polygon className="us-spg-flame" points="36,116 20,122 36,128" fill="#38bdf8" opacity="0.55" filter={`url(#${uid}-glow9)`} />
+              <rect x="34" y="70" width="10" height="16" rx="2" fill="#0f172a" stroke="#0b0f17" strokeWidth="3.5" />
+              <rect x="34" y="114" width="10" height="16" rx="2" fill="#0f172a" stroke="#0b0f17" strokeWidth="3.5" />
             </g>
+            <g>
+              <rect x="36" y="42" width="108" height="22" rx="6" fill="#1e293b" stroke="#0b0f17" strokeWidth="4.5" />
+              <line className="us-spg-treads" x1="42" y1="53" x2="138" y2="53" stroke="#94a3b8" strokeWidth="10" strokeDasharray="6 10" />
+              <polygon points="44,58 136,58 130,66 50,66" fill={`url(#${uid}-hullsteel)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            </g>
+            <g>
+              <rect x="36" y="136" width="108" height="22" rx="6" fill="#1e293b" stroke="#0b0f17" strokeWidth="4.5" />
+              <line className="us-spg-treads" x1="42" y1="147" x2="138" y2="147" stroke="#94a3b8" strokeWidth="10" strokeDasharray="6 10" />
+              <polygon points="44,142 136,142 130,134 50,134" fill={`url(#${uid}-hullsteel)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            </g>
+            <polygon points="42,62 128,62 142,76 142,124 128,138 42,138" fill={`url(#${uid}-hullsteel)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+            <polygon points="124,66 138,78 138,122 124,134" fill={`url(#${uid}-gundark)`} stroke="#0b0f17" strokeWidth="3" />
+            <circle cx="132" cy="78" r="3.5" fill="#f59e0b" />
+            <circle cx="132" cy="122" r="3.5" fill="#f59e0b" />
+            <g className="us-spg-barrel">
+              <rect x="92" y="84" width="66" height="32" rx="4" fill={`url(#${uid}-barrelg)`} stroke="#0b0f17" strokeWidth="4.5" />
+              <rect x="120" y="82" width="7" height="36" rx="1.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+              <rect x="134" y="82" width="7" height="36" rx="1.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2.5" />
+              <rect x="150" y="81" width="12" height="38" rx="2" fill={`url(#${uid}-gundark)`} stroke="#0b0f17" strokeWidth="4" />
+              <line x1="156" y1="87" x2="156" y2="113" stroke="#38bdf8" strokeWidth="3" filter={`url(#${uid}-glow9)`} />
+            </g>
+            <polygon points="48,72 104,76 112,100 104,124 48,128 42,100" fill={`url(#${uid}-gundark)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <rect x="64" y="67" width="32" height="9" rx="2" fill={`url(#${uid}-hullsteel)`} stroke="#0b0f17" strokeWidth="3" />
+            <rect x="64" y="124" width="32" height="9" rx="2" fill={`url(#${uid}-hullsteel)`} stroke="#0b0f17" strokeWidth="3" />
+            <rect x="56" y="86" width="26" height="28" rx="3" fill="#0f172a" stroke="#0b0f17" strokeWidth="3" />
+            <rect className="us-spg-core" x="61" y="91" width="16" height="18" rx="2" fill="#38bdf8" filter={`url(#${uid}-glow9)`} />
           </g>
-          <path d="M-14,12 L-20,18 M-2,12 L-6,20 M10,12 L8,20" stroke={dark} strokeWidth="3" strokeLinecap="round" />
-        </g>
+          <g className="us-spg-blast" opacity="0">
+            <circle cx="162" cy="100" r="18" fill="none" stroke="#fbbf24" strokeWidth="5" filter={`url(#${uid}-glow9)`} />
+            <polygon points="162,82 188,100 162,118 170,100" fill="#ffffff" filter={`url(#${uid}-glow9)`} />
+          </g>
+          <g className="us-spg-shell" opacity="0">
+            <circle cx="162" cy="100" r="8" fill={`url(#${uid}-shellg)`} stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glow9)`} />
+          </g>
+        </svg>
       </g>
     );
   }
@@ -843,105 +1123,237 @@ const RigBody: React.FC<{
 
   if (cardId === 'sniper') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-aura)`} />
-          <path d="M-14,-8 L-32,0 L-14,8 Z" fill="#1b1030" stroke={accent} strokeWidth="1.4" />
-          <path d="M-15,0 L-7,-11 L6,-12 L14,-6 L14,6 L6,12 L-7,11 Z" fill={bodyFill} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M-15,0 L-7,-11 L6,-12 L14,-6 L14,6 L6,12 L-7,11 Z" fill={`url(#${uid}-shade)`} />
-          <ellipse cx="-3" cy="-10" rx="7" ry="4.4" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.4" />
-          <ellipse cx="-3" cy="10" rx="7" ry="4.4" fill={`url(#${uid}-metal)`} stroke={accent} strokeWidth="1.4" />
-          <path d="M6,-8 L18,-6 L22,0 L18,6 L6,8 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2" />
-          <rect x="10" y="-1.6" width="8" height="1.6" fill={accent} />
-          <path d="M6,-10 L9,-17 L12,-10 Z" fill={accent} />
-          <g transform="translate(12,-2)">
-            <g className="us-wand">
-              <rect x="-6" y="-3.4" width="16" height="6.8" rx="2" fill={dark} stroke="#0b1220" strokeWidth="1" />
-              <rect x="6" y="-1.8" width="44" height="1.8" rx="0.9" fill={`url(#${uid}-metal)`} />
-              <rect x="6" y="0.6" width="44" height="1.8" rx="0.9" fill={`url(#${uid}-metal)`} />
-              <rect x="10" y="-0.6" width="38" height="1.2" fill={accent} />
-              {[16, 28, 40].map((x) => (
-                <circle key={x} cx={x} cy="0.6" r="2.2" fill="none" stroke={light} strokeWidth="1" opacity="0.85" />
-              ))}
-              <rect x="-2" y="-8" width="18" height="5" rx="2" fill={dark} stroke={accent} strokeWidth="1" />
-              <circle cx="6" cy="-5.6" r="1.8" fill={light} />
+      <g transform="scale(0.58)">
+        <svg x="-110" y="-100" width="220" height="200" viewBox="0 0 220 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-snipersuit`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="60%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-railmetal`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="50%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#f8fafc" />
+            </linearGradient>
+            <linearGradient id={`${uid}-hyperbeam`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="45%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-glowA`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-sniper-body">
+            <g>
+              <polygon points="34,76 58,72 58,128 34,124 28,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <rect x="37" y="81" width="14" height="15" rx="2" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+              <rect x="37" y="104" width="14" height="15" rx="2" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+              <line x1="44" y1="84" x2="44" y2="116" stroke="#38bdf8" strokeWidth="2.5" filter={`url(#${uid}-glowA)`} />
+            </g>
+            <polygon points="56,70 94,76 102,100 94,124 56,130 50,100" fill={`url(#${uid}-snipersuit)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <g className="us-sniper-shoulder-l">
+              <polygon points="58,60 90,66 86,82 54,78" fill="#64748b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="62" y1="67" x2="84" y2="71" stroke="#dc2626" strokeWidth="2.5" />
+            </g>
+            <g className="us-sniper-shoulder-r">
+              <polygon points="58,140 94,134 90,116 54,122" fill="#94a3b8" stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <circle cx="72" cy="128" r="4" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+            <polygon points="62,84 88,88 97,100 88,112 62,116 57,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="84,91 95,100 84,109 80,100" fill="#38bdf8" filter={`url(#${uid}-glowA)`} />
+            <rect x="85" y="102" width="12" height="6" rx="1.5" fill="#dc2626" stroke="#0b0f17" strokeWidth="2" />
+            <g>
+              <rect x="64" y="92" width="54" height="16" rx="3" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" />
+              <polygon points="108,88 176,91 176,97 108,97" fill={`url(#${uid}-railmetal)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="108,112 176,109 176,103 108,103" fill={`url(#${uid}-railmetal)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <g className="us-sniper-coils" opacity="0.5">
+                <line x1="112" y1="100" x2="174" y2="100" stroke="#38bdf8" strokeWidth="3" filter={`url(#${uid}-glowA)`} />
+                <rect x="122" y="87" width="5" height="26" rx="1" fill="#f59e0b" stroke="#0b0f17" strokeWidth="1.8" />
+                <rect x="140" y="88" width="5" height="24" rx="1" fill="#f59e0b" stroke="#0b0f17" strokeWidth="1.8" />
+                <rect x="158" y="89" width="5" height="22" rx="1" fill="#f59e0b" stroke="#0b0f17" strokeWidth="1.8" />
+              </g>
+              <rect x="110" y="111" width="18" height="6" rx="1.5" fill="#dc2626" stroke="#0b0f17" strokeWidth="2.5" />
+              <circle cx="88" cy="107" r="5" fill="#cbd5e1" stroke="#0b0f17" strokeWidth="2.5" />
+              <circle cx="114" cy="91" r="5" fill="#cbd5e1" stroke="#0b0f17" strokeWidth="2.5" />
             </g>
           </g>
-          <circle className="us-core" cx="0" cy="0" r="4.4" fill={coreFill} />
-        </g>
+          <line className="us-sniper-sight" x1="128" y1="114" x2="218" y2="102" stroke="#ef4444" strokeWidth="2" strokeDasharray="6 4" filter={`url(#${uid}-glowA)`} />
+          <g className="us-sniper-shock" opacity="0">
+            <ellipse cx="176" cy="100" rx="8" ry="22" fill="none" stroke="#38bdf8" strokeWidth="4" filter={`url(#${uid}-glowA)`} />
+          </g>
+          <g className="us-sniper-beam" opacity="0">
+            <line x1="176" y1="100" x2="220" y2="100" stroke={`url(#${uid}-hyperbeam)`} strokeWidth="11" strokeLinecap="round" filter={`url(#${uid}-glowA)`} />
+            <line x1="176" y1="100" x2="220" y2="100" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+          </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'golem' || cardId === 'golemite') {
     const big = cardId === 'golem';
-    const s = big ? 1 : 0.74;
+    const s = big ? 1 : 0.8;
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r={big ? 54 : 42} fill={`url(#${uid}-aura)`} />
-          <g transform={`scale(${s})`}>
-            <g className="us-swing">
-              <path d="M-10,-16 L-32,-28 L-40,-12 L-22,2 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-              <path d="M-10,16 L-32,28 L-40,12 L-22,-2 Z" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" strokeLinejoin="round" />
-              <path d="M-12,-14 L-28,-24" stroke={light} strokeWidth="1.4" opacity="0.5" />
-              <path d="M-12,14 L-28,24" stroke={light} strokeWidth="1.4" opacity="0.5" />
-              <path d="M-20,-18 L-26,-30 L-12,-24 Z" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
-              <path d="M-20,18 L-26,30 L-12,24 Z" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
-              <circle cx="-32" cy="-20" r="8" fill="#facc15" opacity="0.9" />
-              <circle cx="-32" cy="20" r="8" fill="#facc15" opacity="0.9" />
+      <g transform={`scale(${0.58 * s})`}>
+        <svg x="-105" y="-100" width="210" height="200" viewBox="0 0 210 200" overflow="visible">
+          <defs>
+            <radialGradient id={`${uid}-heataura`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ea580c" stopOpacity="0.75" />
+              <stop offset="65%" stopColor="#9a3412" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#12161f" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-titanplate`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="55%" stopColor="#263142" />
+              <stop offset="100%" stopColor="#131924" />
+            </linearGradient>
+            <linearGradient id={`${uid}-darkmetal`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <filter id={`${uid}-blueglow`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <filter id={`${uid}-fireglow`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-golem2-root">
+            <circle className="us-golem2-aura" cx="92" cy="100" r="78" fill={`url(#${uid}-heataura)`} />
+            <g className="us-golem2-fist-l">
+              <rect x="74" y="42" width="26" height="24" rx="4" fill="#1e293b" stroke="#0b0f17" strokeWidth="4.5" />
+              <polygon points="56,36 86,36 84,66 56,64" fill={`url(#${uid}-titanplate)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <polyline points="62,48 72,51 80,45" fill="none" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <line x1="72" y1="51" x2="74" y2="59" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" />
+              <ellipse cx="144" cy="45" rx="10" ry="22" fill="#38bdf8" opacity="0.45" filter={`url(#${uid}-blueglow)`} />
+              <polygon points="140,28 153,32 140,37" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="142,41 156,45 142,49" fill="#e0f2fe" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="140,53 153,57 140,62" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="94,26 136,24 144,34 144,56 136,66 94,64" fill={`url(#${uid}-titanplate)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <rect x="104" y="29" width="22" height="32" rx="2" fill={`url(#${uid}-darkmetal)`} stroke="#0b0f17" strokeWidth="3" />
+              <polygon points="106,45 115,35 124,45 115,55" fill="#f97316" />
             </g>
-            <path d="M-20,0 L-8,-16 L14,-18 L24,-6 L24,6 L14,18 L-8,16 Z" fill="#1e293b" stroke="#94a3b8" strokeWidth="2.6" strokeLinejoin="round" />
-            <path d="M-20,0 L-8,-16 L14,-18 L24,-6 L24,6 L14,18 L-8,16 Z" fill={`url(#${uid}-shade)`} />
-            <path d="M-10,-10 L4,-6 L-2,2 L-14,4 Z" fill="#334155" />
-            <path d="M2,2 L16,-4 L20,4 L8,10 Z" fill="#334155" />
-            <path d="M-6,-14 L2,-6 L-6,0" stroke="#facc15" strokeWidth="2.2" fill="none" />
-            <path d="M8,6 L16,10" stroke="#facc15" strokeWidth="2" />
-            <polygon points="14,-14 20,-24 26,-14" fill="#facc15" />
-            <path d="M14,-9 L25,-7 L28,0 L25,7 L14,9 Z" fill="#334155" stroke="#94a3b8" strokeWidth="1.6" strokeLinejoin="round" />
-            <circle cx="21" cy="-3" r="2.2" fill="#facc15" />
-            <circle cx="21" cy="3" r="2.2" fill="#facc15" />
-            <circle cx="22" cy="-3" r="0.9" fill="#ffffff" />
-            <circle cx="22" cy="3" r="0.9" fill="#ffffff" />
-            <circle cx="8" cy="-2" r="9" fill={`url(#${uid}-core)`} />
-            <circle cx="8" cy="-2" r="3.4" fill="#ffffff" />
+            <g className="us-golem2-fist-r">
+              <rect x="74" y="134" width="26" height="24" rx="4" fill="#1e293b" stroke="#0b0f17" strokeWidth="4.5" />
+              <polygon points="56,164 86,164 84,134 56,136" fill={`url(#${uid}-titanplate)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <polyline points="62,152 72,149 80,155" fill="none" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <line x1="72" y1="149" x2="74" y2="141" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" />
+              <ellipse cx="144" cy="155" rx="10" ry="22" fill="#38bdf8" opacity="0.45" filter={`url(#${uid}-blueglow)`} />
+              <polygon points="140,138 153,142 140,147" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="142,151 156,155 142,159" fill="#e0f2fe" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="140,163 153,167 140,172" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="94,174 136,176 144,166 144,144 136,134 94,136" fill={`url(#${uid}-titanplate)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <rect x="104" y="139" width="22" height="32" rx="2" fill={`url(#${uid}-darkmetal)`} stroke="#0b0f17" strokeWidth="3" />
+              <polygon points="106,155 115,145 124,155 115,165" fill="#f97316" />
+            </g>
+            <polygon points="48,66 84,58 118,68 128,100 118,132 84,142 48,134 40,100" fill={`url(#${uid}-titanplate)`} stroke="#0b0f17" strokeWidth="5.5" strokeLinejoin="round" />
+            <polygon points="45,95 62,96 62,104 45,105" fill="#f97316" />
+            <polygon points="82,63 96,68 88,78 78,73" fill="#f97316" />
+            <polygon points="82,137 96,132 88,122 78,127" fill="#f97316" />
+            <g>
+              <polygon points="66,80 96,80 106,100 96,120 66,120 58,100" fill="#0b0f17" />
+              <g className="us-golem2-core" filter={`url(#${uid}-fireglow)`}>
+                <circle cx="84" cy="100" r="14" fill="none" stroke="#f97316" strokeWidth="5" strokeDasharray="17 5" />
+                <circle cx="84" cy="100" r="8" fill="#fef3c7" />
+              </g>
+              <line x1="64" y1="100" x2="80" y2="100" stroke="#0b0f17" strokeWidth="4" strokeLinecap="round" />
+            </g>
+            <polygon points="98,84 120,88 128,100 120,112 98,116 92,100" fill={`url(#${uid}-darkmetal)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+            <polygon points="115,91 125,100 115,109 112,100" fill="#fef9c3" filter={`url(#${uid}-fireglow)`} />
           </g>
-        </g>
+          <g className="us-golem2-wave" opacity="0">
+            <path d="M 152,42 Q 194,100 152,158" fill="none" stroke="#f97316" strokeWidth="7" strokeLinecap="round" filter={`url(#${uid}-fireglow)`} />
+            <path d="M 156,56 Q 184,100 156,144" fill="none" stroke="#fef3c7" strokeWidth="3.5" strokeLinecap="round" />
+          </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'leviathan') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="50" fill={`url(#${uid}-aura)`} />
-          <g className="us-float">
-            <path d="M-28,0 L-48,-16 L-42,0 L-48,16 Z" fill={plateFill} stroke={light} strokeWidth="1.6" />
-            <path d="M-32,0 L-45,-9 L-41,0 L-45,9 Z" fill={accent} opacity="0.85" />
+      <g transform="scale(0.58)">
+        <svg x="-105" y="-100" width="210" height="200" viewBox="0 0 210 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-chitin`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="55%" stopColor="#134e4a" />
+              <stop offset="100%" stopColor="#09151e" />
+            </linearGradient>
+            <linearGradient id={`${uid}-shellg`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0f766e" />
+              <stop offset="55%" stopColor="#14b8a6" />
+              <stop offset="100%" stopColor="#5eead4" />
+            </linearGradient>
+            <linearGradient id={`${uid}-clawplasma`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="60%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#e0f2fe" />
+            </linearGradient>
+            <filter id={`${uid}-glowC`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-levi-ripples" opacity="0">
+            <path d="M 32,48 Q 95,28 162,56" fill="none" stroke="#38bdf8" strokeWidth="3" strokeDasharray="10 6" filter={`url(#${uid}-glowC)`} />
+            <path d="M 32,152 Q 95,172 162,144" fill="none" stroke="#38bdf8" strokeWidth="3" strokeDasharray="10 6" filter={`url(#${uid}-glowC)`} />
           </g>
-          <g className="us-wand">
-            <path d="M8,-18 Q22,-34 34,-26 Q26,-18 14,-12 Z" fill={plateFill} stroke={light} strokeWidth="1.4" />
-            <path d="M8,18 Q22,34 34,26 Q26,18 14,12 Z" fill={plateFill} stroke={light} strokeWidth="1.4" />
-            <path d="M10,-16 Q20,-28 28,-24" fill="none" stroke={light} strokeWidth="1" opacity="0.7" />
-            <path d="M10,16 Q20,28 28,24" fill="none" stroke={light} strokeWidth="1" opacity="0.7" />
+          <g className="us-levi-root">
+            <g className="us-levi-tail1">
+              <polygon points="44,86 68,84 68,116 44,114" fill={`url(#${uid}-chitin)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <g className="us-levi-tail2">
+                <polygon points="26,90 48,88 48,112 26,110" fill={`url(#${uid}-shellg)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <polygon className="us-levi-fin" points="10,78 30,90 30,110 10,122 18,100" fill="#0284c7" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <line x1="15" y1="100" x2="28" y2="100" stroke="#5eead4" strokeWidth="2.5" filter={`url(#${uid}-glowC)`} />
+              </g>
+            </g>
+            <g className="us-levi-leg-bl"><polygon points="56,56 76,66 68,78 48,66" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" /></g>
+            <g className="us-levi-leg-br"><polygon points="56,144 76,134 68,122 48,134" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" /></g>
+            <g className="us-levi-leg-fl"><polygon points="104,52 126,64 116,76 96,64" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" /></g>
+            <g className="us-levi-leg-fr"><polygon points="104,148 126,136 116,124 96,136" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" /></g>
+            <g className="us-levi-claw-l">
+              <polygon points="112,56 144,50 158,68 140,76 114,72" fill={`url(#${uid}-chitin)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="138,54 158,68 146,75 134,64" fill={`url(#${uid}-clawplasma)`} stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glowC)`} />
+              <circle cx="122" cy="64" r="3.5" fill="#f59e0b" />
+            </g>
+            <g className="us-levi-claw-r">
+              <polygon points="112,144 144,150 158,132 140,124 114,128" fill={`url(#${uid}-chitin)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="138,146 158,132 146,125 134,136" fill={`url(#${uid}-clawplasma)`} stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glowC)`} />
+              <circle cx="122" cy="136" r="3.5" fill="#f59e0b" />
+            </g>
+            <polygon points="58,72 118,76 132,100 118,124 58,128 52,100" fill="#09151e" stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+            <line x1="62" y1="100" x2="124" y2="100" stroke="#2dd4bf" strokeWidth="6" strokeLinecap="round" filter={`url(#${uid}-glowC)`} />
+            <circle cx="76" cy="100" r="4" fill="#ffffff" />
+            <circle cx="94" cy="100" r="4" fill="#ffffff" />
+            <circle cx="112" cy="100" r="4" fill="#ffffff" />
+            <g className="us-levi-shell-l">
+              <polygon points="56,64 96,58 124,72 118,93 64,93 52,80" fill={`url(#${uid}-shellg)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <line x1="72" y1="64" x2="78" y2="90" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="96" y1="61" x2="100" y2="90" stroke="#0b0f17" strokeWidth="3" />
+              <polygon points="82,72 92,70 93,82 83,83" fill="#f59e0b" />
+            </g>
+            <g className="us-levi-shell-r">
+              <polygon points="56,136 96,142 124,128 118,107 64,107 52,120" fill={`url(#${uid}-shellg)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <line x1="72" y1="136" x2="78" y2="110" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="96" y1="139" x2="100" y2="110" stroke="#0b0f17" strokeWidth="3" />
+              <polygon points="82,128 92,130 93,118 83,117" fill="#f59e0b" />
+            </g>
+            <polygon className="us-levi-aura" opacity="0" points="48,66 96,58 134,82 134,118 96,142 48,134 42,100" fill="none" stroke="#5eead4" strokeWidth="4" strokeLinejoin="round" filter={`url(#${uid}-glowC)`} />
+            <polygon points="116,84 136,90 144,100 136,110 116,116 110,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="131,90 141,96 131,98" fill="#f59e0b" filter={`url(#${uid}-glowC)`} />
+            <polygon points="131,110 141,104 131,102" fill="#f59e0b" filter={`url(#${uid}-glowC)`} />
           </g>
-          <ellipse rx="34" ry="24" fill={`url(#${uid}-body)`} stroke={light} strokeWidth="2.2" />
-          <ellipse rx="34" ry="24" fill={`url(#${uid}-shade)`} />
-          <ellipse rx="25" ry="16" fill={dark} opacity="0.35" />
-          <path d="M-28,-10 Q0,-20 28,-10" fill="none" stroke={light} strokeWidth="1.4" opacity="0.6" />
-          <path d="M-30,0 Q0,-10 30,0" fill="none" stroke={accent} strokeWidth="1.8" opacity="0.85" />
-          <path d="M-28,10 Q0,20 28,10" fill="none" stroke={light} strokeWidth="1.2" opacity="0.45" />
-          <path d="M-34,-8 L-46,-20 L-42,-6 Z" fill={accent} opacity="0.9" />
-          <path d="M-34,8 L-46,20 L-42,6 Z" fill={accent} opacity="0.9" />
-          <circle cx="22" cy="-8" r="5" fill="#fef9c3" stroke="#0f172a" strokeWidth="1.2" />
-          <circle cx="22" cy="8" r="5" fill="#fef9c3" stroke="#0f172a" strokeWidth="1.2" />
-          <circle cx="24" cy="-8" r="2.4" fill="#0f172a" />
-          <circle cx="24" cy="8" r="2.4" fill="#0f172a" />
-          <path d="M32,0 Q40,-3 42,0 Q40,3 32,0 Z" fill={dark} stroke={accent} strokeWidth="1" />
-          <path d="M-6,-16 L-2,-22 M-6,16 L-2,22" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
-          <circle className="us-core" cx="0" cy="0" r="5" fill={`url(#${uid}-core)`} />
-        </g>
+          <g className="us-levi-bite" opacity="0">
+            <path d="M 148,74 Q 174,100 148,126" fill="none" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" filter={`url(#${uid}-glowC)`} />
+            <path d="M 152,82 Q 168,100 152,118" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+          </g>
+        </svg>
       </g>
     );
   }
@@ -1018,160 +1430,440 @@ const RigBody: React.FC<{
 
   if (cardId === 'imp') {
     return (
-      <g className="us-bob">
-        <g className="us-rig">
-          <circle r="42" fill={`url(#${uid}-aura)`} />
-          {Array.from({ length: 10 }).map((_, i) => {
-            const a = (i / 10) * Math.PI * 2;
-            return (
-              <line key={i} x1={Math.cos(a) * 17} y1={Math.sin(a) * 17} x2={Math.cos(a) * 27} y2={Math.sin(a) * 27} stroke="#7c2d12" strokeWidth="4" strokeLinecap="round" />
-            );
-          })}
-          <circle r="20" fill={bodyFill} stroke="#0b1220" strokeWidth="2.6" />
-          <circle r="20" fill={`url(#${uid}-shade)`} />
-          <circle r="13" fill={dark} opacity="0.4" />
-          <path d="M2,-12 Q10,-4 8,6" fill="none" stroke="#7c2d12" strokeWidth="2" />
-          <path d="M1,6 Q7,11 13,5" fill="none" stroke="#7c2d12" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M4,7 L5,9 M8,8.6 L8.6,10.4" stroke="#fff7ed" strokeWidth="1.4" strokeLinecap="round" />
-          <circle cx="10" cy="-4" r="6.4" fill="#fff7ed" />
-          <circle cx="12" cy="-4" r="2.8" fill="#7c2d12" />
-          <circle cx="13" cy="-5" r="1" fill="#ffffff" />
-          <path d="M-4,-16 Q-8,-26 -2,-30" fill="none" stroke={dark} strokeWidth="2.4" strokeLinecap="round" />
-          <circle className="us-core" cx="-2" cy="-30" r="5.4" fill={coreFill} />
-          <path d="M-6,12 L-10,20 M6,12 L10,20" stroke={dark} strokeWidth="3.4" strokeLinecap="round" />
-          <circle cx="-10" cy="21" r="2" fill={accent} />
-          <circle cx="10" cy="21" r="2" fill={accent} />
-        </g>
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <radialGradient id={`${uid}-bombshell`} cx="42%" cy="42%" r="58%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="55%" stopColor="#273244" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </radialGradient>
+            <radialGradient id={`${uid}-firespark`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="40%" stopColor="#fde047" />
+              <stop offset="75%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#dc2626" />
+            </radialGradient>
+            <filter id={`${uid}-glowH`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <circle className="us-bomb-wave" cx="100" cy="100" r="70" fill="#f97316" fillOpacity="0.24" stroke="#f97316" strokeWidth="6" opacity="0" filter={`url(#${uid}-glowH)`} />
+          <circle className="us-bomb-core" cx="100" cy="100" r="46" fill="#fde047" fillOpacity="0.5" stroke="#ffffff" strokeWidth="4" opacity="0" filter={`url(#${uid}-glowH)`} />
+          <g className="us-bomb-debris" opacity="0">
+            <polygon points="52,52 68,58 60,70" fill="#f97316" stroke="#0b0f17" strokeWidth="2.5" />
+            <polygon points="148,52 132,58 140,70" fill="#64748b" stroke="#0b0f17" strokeWidth="2.5" />
+            <polygon points="52,148 68,142 60,130" fill="#64748b" stroke="#0b0f17" strokeWidth="2.5" />
+            <polygon points="148,148 132,142 140,130" fill="#f97316" stroke="#0b0f17" strokeWidth="2.5" />
+          </g>
+          <g className="us-bomb-root">
+            <g className="us-bomb-leg1">
+              <polyline points="82,66 74,46 88,42" fill="none" stroke="#0b0f17" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="82,66 74,46 88,42" fill="none" stroke="#94a3b8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="114,132 124,152 138,146" fill="none" stroke="#0b0f17" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="114,132 124,152 138,146" fill="none" stroke="#94a3b8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+            <g className="us-bomb-leg2">
+              <polyline points="114,68 124,48 138,54" fill="none" stroke="#0b0f17" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="114,68 124,48 138,54" fill="none" stroke="#94a3b8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="82,134 74,154 88,158" fill="none" stroke="#0b0f17" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="82,134 74,154 88,158" fill="none" stroke="#94a3b8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+            <circle cx="102" cy="100" r="36" fill={`url(#${uid}-bombshell)`} stroke="#0b0f17" strokeWidth="5" />
+            <path d="M 74,78 A 34,34 0 0,1 128,76" fill="none" stroke="#f97316" strokeWidth="6" strokeLinecap="round" />
+            <path d="M 74,122 A 34,34 0 0,0 128,124" fill="none" stroke="#f97316" strokeWidth="6" strokeLinecap="round" />
+            <polygon points="122,88 136,94 136,106 122,112 117,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <polygon className="us-bomb-eye" points="125,92 134,100 125,108 122,100" fill="#fde047" filter={`url(#${uid}-glowH)`} />
+            <polygon points="64,78 78,70 84,80 70,88" fill="#475569" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <path d="M 72,77 Q 58,74 54,66" fill="none" stroke="#0b0f17" strokeWidth="7" strokeLinecap="round" />
+            <path d="M 72,77 Q 58,74 54,66" fill="none" stroke="#fbbf24" strokeWidth="3" strokeLinecap="round" strokeDasharray="4 3" />
+            <g className="us-bomb-spark" filter={`url(#${uid}-glowH)`}>
+              <circle cx="54" cy="66" r="8" fill={`url(#${uid}-firespark)`} />
+              <polygon points="54,50 57,63 70,66 57,69 54,82 51,69 38,66 51,63" fill="#ffffff" />
+            </g>
+          </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'pylon') {
     return (
-      <g className="us-bob" style={{ animationDuration: '3.4s' }}>
-        <g className="us-rig">
-          <circle r="48" fill={`url(#${uid}-aura)`} />
-          <circle r="35" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" />
-          <circle r="35" fill={`url(#${uid}-shade)`} />
-          <circle r="28" fill={bodyFill} stroke={accent} strokeWidth="1.8" />
-          {[0, 90, 180, 270].map((a) => (
-            <g key={a} transform={`rotate(${a})`}>
-              <rect x="-3.4" y="-36" width="6.8" height="12" rx="2.4" fill={accent} />
-              <circle cx="0" cy="-38" r="3" fill={light} />
-            </g>
-          ))}
-          <g className="us-spin">
-            <circle r="24" fill="none" stroke={accent} strokeWidth="1.6" strokeDasharray="5 7" opacity="0.8" />
+      <g transform="scale(0.58)">
+        <svg x="-107.5" y="-100" width="215" height="200" viewBox="0 0 215 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-steelbase`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="55%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-darkplate2`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <radialGradient id={`${uid}-teslaorb`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="40%" stopColor="#7dd3fc" />
+              <stop offset="80%" stopColor="#0284c7" />
+              <stop offset="100%" stopColor="#0369a1" />
+            </radialGradient>
+            <filter id={`${uid}-glowD`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <circle className="us-pylon-shock" cx="95" cy="100" r="56" fill="none" stroke="#38bdf8" strokeWidth="5" opacity="0" filter={`url(#${uid}-glowD)`} />
+          <g>
+            <polygon points="42,42 70,56 58,72 36,54" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle className="us-pylon-node" cx="44" cy="50" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="42,158 70,144 58,128 36,146" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle className="us-pylon-node" cx="44" cy="150" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="148,42 120,56 132,72 154,54" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle className="us-pylon-node" cx="146" cy="50" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="148,158 120,144 132,128 154,146" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle className="us-pylon-node" cx="146" cy="150" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
           </g>
-          <circle r="16" fill={dark} opacity="0.55" />
-          <polygon points="0,-22 11,0 0,22 -11,0" fill={bodyFill} stroke="#ffffff" strokeWidth="1.6" strokeLinejoin="round" />
-          <polygon points="0,-16 5,0 0,16" fill="#ffffff" opacity="0.85" />
-          <circle className="us-core" r="8" fill={coreFill} />
-          {[45, 135, 225, 315].map((a) => (
-            <circle key={a} cx={Math.cos((a * Math.PI) / 180) * 31} cy={Math.sin((a * Math.PI) / 180) * 31} r="1.8" fill={light} />
-          ))}
-        </g>
+          <polygon points="66,52 124,52 142,70 142,130 124,148 66,148 48,130 48,70" fill={`url(#${uid}-darkplate2)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+          <circle cx="95" cy="100" r="40" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4" />
+          <g className="us-pylon-ring">
+            <circle cx="95" cy="100" r="30" fill="none" stroke="#38bdf8" strokeWidth="3.5" strokeDasharray="14 10" filter={`url(#${uid}-glowD)`} />
+            <rect x="91" y="64" width="8" height="10" rx="1.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <rect x="91" y="126" width="8" height="10" rx="1.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <rect x="59" y="96" width="10" height="8" rx="1.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <rect x="121" y="96" width="10" height="8" rx="1.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+          </g>
+          <g className="us-pylon-head">
+            <polygon points="52,88 74,84 74,116 52,112" fill={`url(#${uid}-darkplate2)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="104,76 138,70 132,88 102,90" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <circle cx="135" cy="75" r="3.5" fill="#7dd3fc" filter={`url(#${uid}-glowD)`} />
+            <polygon points="104,124 138,130 132,112 102,110" fill={`url(#${uid}-steelbase)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <circle cx="135" cy="125" r="3.5" fill="#7dd3fc" filter={`url(#${uid}-glowD)`} />
+            <polygon points="108,92 146,100 108,108" fill="#e2e8f0" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <polyline className="us-pylon-arc" points="135,75 142,88 146,100 141,113 135,125" fill="none" stroke="#7dd3fc" strokeWidth="2" filter={`url(#${uid}-glowD)`} />
+            <circle cx="95" cy="100" r="19" fill="#090d14" stroke="#0b0f17" strokeWidth="4" />
+            <circle className="us-pylon-core" cx="95" cy="100" r="14" fill={`url(#${uid}-teslaorb)`} filter={`url(#${uid}-glowD)`} />
+          </g>
+          <g className="us-pylon-bolt" opacity="0" filter={`url(#${uid}-glowD)`}>
+            <polyline points="146,100 160,89 168,106 182,91 196,100" fill="none" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points="146,100 160,89 168,106 182,91 196,100" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+          <g className="us-pylon-burst" opacity="0" filter={`url(#${uid}-glowD)`}>
+            <circle cx="196" cy="100" r="10" fill="#38bdf8" opacity="0.5" />
+            <polygon points="196,84 199,97 212,100 199,103 196,116 193,103 180,100 193,97" fill="#ffffff" />
+          </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'crossbow') {
     return (
-      <g className="us-bob" style={{ animationDuration: '3.6s' }}>
-        <g className="us-rig">
-          <circle r="50" fill={`url(#${uid}-aura)`} />
-          <circle r="36" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" />
-          <circle r="36" fill={`url(#${uid}-shade)`} />
-          <circle r="28" fill={dark} stroke={accent} strokeWidth="1.8" />
-          <g className="us-bowflex">
-            <path d="M-32,10 Q0,-26 32,10" fill="none" stroke={accent} strokeWidth="6" strokeLinecap="round" />
-            <path d="M-32,10 Q0,-24 32,10" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
+      <g transform="scale(0.58)">
+        <svg x="-110" y="-100" width="220" height="200" viewBox="0 0 220 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-steelpad`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="55%" stopColor="#3b475c" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-orangeplate`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fb923c" />
+              <stop offset="55%" stopColor="#ea580c" />
+              <stop offset="100%" stopColor="#9a3412" />
+            </linearGradient>
+            <linearGradient id={`${uid}-darkhull`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#273244" />
+              <stop offset="100%" stopColor="#121824" />
+            </linearGradient>
+            <linearGradient id={`${uid}-bowlimb`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="50%" stopColor="#94a3b8" />
+              <stop offset="100%" stopColor="#cbd5e1" />
+            </linearGradient>
+            <filter id={`${uid}-cyanglow`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <circle className="us-cb-ring" cx="95" cy="100" r="88" fill="none" stroke="#22d3ee" strokeWidth="1.5" strokeDasharray="6 6" opacity="0.45" />
+          <g>
+            <polygon points="36,46 54,28 78,52 60,70" fill={`url(#${uid}-steelpad)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="48,50 60,38 74,52 62,64" fill={`url(#${uid}-orangeplate)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+            <circle cx="61" cy="51" r="3" fill="#0b0f17" />
+            <polygon points="36,154 54,172 78,148 60,130" fill={`url(#${uid}-steelpad)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="48,150 60,162 74,148 62,136" fill={`url(#${uid}-orangeplate)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+            <circle cx="61" cy="149" r="3" fill="#0b0f17" />
+            <polygon points="154,46 136,28 112,52 130,70" fill={`url(#${uid}-steelpad)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="142,50 130,38 116,52 128,64" fill={`url(#${uid}-orangeplate)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+            <circle cx="129" cy="51" r="3" fill="#0b0f17" />
+            <polygon points="154,154 136,172 112,148 130,130" fill={`url(#${uid}-steelpad)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="142,150 130,162 116,148 128,136" fill={`url(#${uid}-orangeplate)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+            <circle cx="129" cy="149" r="3" fill="#0b0f17" />
           </g>
-          <line x1="-32" y1="10" x2="0" y2="16" stroke={light} strokeWidth="1.4" />
-          <line x1="32" y1="10" x2="0" y2="16" stroke={light} strokeWidth="1.4" />
-          <g className="us-draw">
-            <rect x="-2.4" y="-30" width="4.8" height="44" rx="2.4" fill={`url(#${uid}-metal)`} stroke="#ffffff" strokeWidth="0.8" />
-            <polygon points="0,-40 6,-28 -6,-28" fill="#ffffff" />
+          <polygon points="68,54 122,54 136,68 136,132 122,146 68,146 54,132 54,68" fill={`url(#${uid}-darkhull)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+          <circle cx="95" cy="100" r="36" fill={`url(#${uid}-steelpad)`} stroke="#0b0f17" strokeWidth="4" />
+          <circle cx="95" cy="100" r="27" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="10 8" opacity="0.6" />
+          <g className="us-cb-head">
+            <g>
+              <rect x="44" y="72" width="18" height="56" rx="4" fill={`url(#${uid}-darkhull)`} stroke="#0b0f17" strokeWidth="4.5" />
+              <rect x="47" y="68" width="14" height="8" rx="2" fill="#f97316" stroke="#0b0f17" strokeWidth="3" />
+              <rect x="47" y="124" width="14" height="8" rx="2" fill="#f97316" stroke="#0b0f17" strokeWidth="3" />
+              {[81, 88, 95, 102, 109].map((y) => (
+                <rect key={y} className="us-cb-cell" x="49" y={y} width="7" height="4" rx="1" fill="#38bdf8" filter={`url(#${uid}-cyanglow)`} />
+              ))}
+            </g>
+            <g className="us-cb-bowtop">
+              <polygon points="104,88 122,88 118,80 102,80" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <path d="M 106,80 Q 116,50 86,26 L 94,20 Q 128,46 118,80 Z" fill={`url(#${uid}-bowlimb)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <circle cx="88" cy="24" r="6" fill="#0e7490" stroke="#0b0f17" strokeWidth="3" />
+              <circle cx="88" cy="24" r="3" fill="#67e8f9" filter={`url(#${uid}-cyanglow)`} />
+            </g>
+            <g className="us-cb-bowbot">
+              <polygon points="104,112 122,112 118,120 102,120" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <path d="M 106,120 Q 116,150 86,174 L 94,180 Q 128,154 118,120 Z" fill={`url(#${uid}-bowlimb)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <circle cx="88" cy="176" r="6" fill="#0e7490" stroke="#0b0f17" strokeWidth="3" />
+              <circle cx="88" cy="176" r="3" fill="#67e8f9" filter={`url(#${uid}-cyanglow)`} />
+            </g>
+            <polygon points="58,90 156,92 174,90 172,97 154,97 58,96" fill={`url(#${uid}-bowlimb)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="58,110 156,108 174,110 172,103 154,103 58,104" fill={`url(#${uid}-bowlimb)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <rect x="60" y="95" width="98" height="10" fill="#090d14" />
+            <line x1="68" y1="100" x2="162" y2="100" stroke="#22d3ee" strokeWidth="4.5" strokeLinecap="round" filter={`url(#${uid}-cyanglow)`} />
+            <polyline points="88,24 88,100 88,176" fill="none" stroke="#67e8f9" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" filter={`url(#${uid}-cyanglow)`} />
+            <g className="us-cb-hook">
+              <polygon points="82,93 93,93 93,97 87,97 87,103 93,103 93,107 82,107" fill="#f97316" stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+            </g>
+            <g className="us-cb-ready">
+              <line x1="88" y1="100" x2="116" y2="100" stroke="#ffffff" strokeWidth="3.5" filter={`url(#${uid}-cyanglow)`} />
+              <polygon points="112,95 126,100 112,105 115,100" fill="#ffffff" stroke="#0b0f17" strokeWidth="1.5" strokeLinejoin="round" />
+            </g>
+            <g className="us-cb-fly">
+              <line x1="88" y1="100" x2="112" y2="100" stroke="#67e8f9" strokeWidth="3" filter={`url(#${uid}-cyanglow)`} />
+              <polygon points="112,97 120,100 112,103" fill="#ffffff" />
+            </g>
           </g>
-          <rect x="-14" y="8" width="28" height="14" rx="5" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.6" />
-          <circle cx="0" cy="15" r="4.6" fill={accent} stroke="#0b1220" strokeWidth="1.2" />
-          <circle className="us-core" cx="0" cy="15" r="2" fill="#ffffff" />
-          {[0, 90, 180, 270].map((a) => (
-            <circle key={a} cx={Math.cos((a * Math.PI) / 180) * 31} cy={Math.sin((a * Math.PI) / 180) * 31} r="1.8" fill={light} />
-          ))}
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'drill') {
     return (
-      <g className="us-bob" style={{ animationDuration: '3.2s' }}>
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-aura)`} />
-          <circle r="34" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.6" />
-          <circle r="34" fill={`url(#${uid}-shade)`} />
-          {[0, 60, 120, 180, 240, 300].map((a) => (
-            <rect key={a} x="-4" y="-34" width="8" height="10" rx="2" fill="#facc15" opacity="0.75" transform={`rotate(${a})`} />
-          ))}
-          <circle r="24" fill={dark} stroke={accent} strokeWidth="1.8" />
-          <g className="us-wheel" style={{ animationDuration: '1.1s' }}>
-            <circle r="20" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="1.6" />
-            <path d="M0,-20 L6,-6 L20,0 L6,6 L0,20 L-6,6 L-20,0 L-6,-6 Z" fill={accent} opacity="0.9" />
-            <circle r="6" fill={dark} />
-            <circle r="2.6" fill="#ffffff" />
+      <g transform="scale(0.5)">
+        <svg x="-150" y="-100" width="300" height="200" viewBox="0 0 300 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-darkframe`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#273244" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <radialGradient id={`${uid}-augercone`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="28%" stopColor="#38bdf8" />
+              <stop offset="65%" stopColor="#64748b" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </radialGradient>
+            <filter id={`${uid}-glowF`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g transform="translate(-105, 0)">
+            {single ? null : (
+              <g className="us-drill-trail" opacity="0.35">
+                <line x1="25" y1="100" x2="195" y2="100" stroke="#090d14" strokeWidth="26" strokeLinecap="round" />
+                <line x1="25" y1="100" x2="195" y2="100" stroke="#334155" strokeWidth="14" strokeLinecap="round" strokeDasharray="10 8" />
+                <line className="us-drill-progress" x1="25" y1="100" x2="190" y2="100" stroke="#f59e0b" strokeWidth="4" strokeLinecap="round" strokeDasharray="165" strokeDashoffset="0" filter={`url(#${uid}-glowF)`} />
+                <g className="us-drill-head" opacity="0">
+                  <polygon points="18,86 44,100 18,114 24,100" fill="#f59e0b" stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" filter={`url(#${uid}-glowF)`} />
+                  <circle cx="30" cy="100" r="14" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="6 4" />
+                </g>
+              </g>
+            )}
+            {single ? null : (
+              <g className="us-drill-crater">
+                <circle cx="205" cy="100" r="76" fill="#090d14" opacity="0.72" />
+                <polygon points="139,58 157,44 169,62 151,74" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <polygon points="271,58 253,44 241,62 259,74" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <polygon points="139,142 157,156 169,138 151,126" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <polygon points="271,142 253,156 241,138 259,126" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+                <polygon points="193,24 217,24 211,40 199,40" fill="#334155" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+                <polygon points="193,176 217,176 211,160 199,160" fill="#334155" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              </g>
+            )}
+            <circle className="us-drill-flash" cx="205" cy="100" r="64" fill="none" stroke="#38bdf8" strokeWidth="6" opacity="0" filter={`url(#${uid}-glowF)`} />
+            <circle className="us-drill-wave1" cx="205" cy="100" r="68" fill="none" stroke="#f59e0b" strokeWidth="4" opacity="0" filter={`url(#${uid}-glowF)`} />
+            <circle className="us-drill-wave2" cx="205" cy="100" r="68" fill="none" stroke="#38bdf8" strokeWidth="3.5" opacity="0" filter={`url(#${uid}-glowF)`} />
+            <circle className="us-drill-shock" cx="205" cy="100" r="68" fill="none" stroke="#fbbf24" strokeWidth="7" opacity="0" filter={`url(#${uid}-glowF)`} />
+            <g className="us-drill-rig">
+              <polygon points="173,44 237,44 261,68 261,132 237,156 173,156 149,132 149,68" fill={`url(#${uid}-darkframe)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <polygon points="155,60 165,50 183,68 173,78" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="255,60 245,50 227,68 237,78" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="155,140 165,150 183,132 173,122" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="255,140 245,150 227,132 237,122" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="183,72 227,72 237,82 237,118 227,128 183,128 173,118 173,82" fill="#121824" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="178" y1="80" x2="232" y2="80" stroke="#f97316" strokeWidth="5" strokeLinecap="round" />
+              <line x1="178" y1="120" x2="232" y2="120" stroke="#f97316" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="188" cy="100" r="4" fill="#38bdf8" filter={`url(#${uid}-glowF)`} />
+              <circle cx="205" cy="100" r="4" fill="#38bdf8" filter={`url(#${uid}-glowF)`} />
+              <circle cx="222" cy="100" r="4" fill="#38bdf8" filter={`url(#${uid}-glowF)`} />
+              <g className="us-drill-auger">
+                <polygon points="237,92 261,100 237,108" fill={`url(#${uid}-augercone)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+                <line x1="243" y1="92" x2="243" y2="108" stroke="#0b0f17" strokeWidth="2.5" />
+                <line x1="251" y1="94" x2="251" y2="106" stroke="#0b0f17" strokeWidth="2.5" />
+              </g>
+              <circle className="us-drill-core" cx="205" cy="100" r="10" fill="#38bdf8" opacity="0.9" filter={`url(#${uid}-glowF)`} />
+              <circle cx="205" cy="100" r="5" fill="#ffffff" />
+            </g>
           </g>
-          <circle r="27" fill="none" stroke={light} strokeWidth="1.2" strokeDasharray="3 6" opacity="0.6" />
-          <g className="us-smoke">
-            <circle cx="-22" cy="24" r="6" fill="#94a3b8" opacity="0.28" />
-            <circle cx="20" cy="26" r="4.6" fill="#94a3b8" opacity="0.22" />
-          </g>
-        </g>
+        </svg>
       </g>
     );
   }
 
   if (cardId === 'reactor') {
     return (
-      <g className="us-bob" style={{ animationDuration: '3.8s' }}>
-        <g className="us-rig">
-          <circle r="50" fill={`url(#${uid}-aura)`} />
-          <polygon points="0,-38 33,-19 33,19 0,38 -33,19 -33,-19" fill={`url(#${uid}-metal)`} stroke="#0b1220" strokeWidth="2.8" strokeLinejoin="round" />
-          <polygon points="0,-32 27,-16 27,16 0,32 -27,16 -27,-16" fill={bodyFill} stroke={accent} strokeWidth="1.8" strokeLinejoin="round" />
-          <polygon points="0,-24 20,-12 20,12 0,24 -20,12 -20,-12" fill={dark} opacity="0.55" />
-          <g className="us-spin">
-            <polygon points="0,-20 7,-5 0,5 -7,-5" fill={light} opacity="0.9" />
-            <polygon points="0,20 7,5 0,-5 -7,5" fill={accent} opacity="0.9" />
-          </g>
-          <circle r="14" fill={`url(#${uid}-core)`} />
-          <circle r="5" fill="#ffffff" />
-          <g className="us-spin">
-            <circle r="30" fill="none" stroke={accent} strokeWidth="1.6" strokeDasharray="5 8" opacity="0.8" />
-          </g>
-          {[0, 90, 180, 270].map((a) => (
-            <g key={a} transform={`rotate(${a}) translate(0,-34)`}>
-              <polygon points="0,-5 6,0 0,5 -6,0" fill={light} />
-              <circle r="8" fill={accent} opacity="0.16" />
+      <g transform="scale(0.54)">
+        <svg x="-120" y="-100" width="240" height="200" viewBox="0 0 240 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-factorysteel`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#94a3b8" />
+              <stop offset="55%" stopColor="#475569" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-darkplate3`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#273244" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <radialGradient id={`${uid}-portalg`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="35%" stopColor="#4deeea" />
+              <stop offset="75%" stopColor="#0d9488" />
+              <stop offset="100%" stopColor="#090d14" />
+            </radialGradient>
+            <linearGradient id={`${uid}-dronehull2`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0f766e" />
+              <stop offset="60%" stopColor="#2dd4bf" />
+              <stop offset="100%" stopColor="#99f6e4" />
+            </linearGradient>
+            <linearGradient id={`${uid}-wingd2`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <filter id={`${uid}-glowG`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <g id={`${uid}-fdronetpl`}>
+              <polygon points="-14,-4 -26,0 -14,4" fill="#4deeea" filter={`url(#${uid}-glowG)`} />
+              <polygon points="-10,-16 8,-7 2,-2 -12,-6" fill={`url(#${uid}-wingd2)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+              <polygon points="-10,16 8,7 2,2 -12,6" fill={`url(#${uid}-wingd2)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+              <line x1="-8" y1="-13" x2="3" y2="-8" stroke="#dc2626" strokeWidth="2" />
+              <line x1="-8" y1="13" x2="3" y2="8" stroke="#dc2626" strokeWidth="2" />
+              <polygon points="-14,-6 6,-8 18,0 6,8 -14,6 -10,0" fill={`url(#${uid}-dronehull2)`} stroke="#0b0f17" strokeWidth="3.2" strokeLinejoin="round" />
+              <line x1="8" y1="-6" x2="21" y2="-4" stroke="#dc2626" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="8" y1="6" x2="21" y2="4" stroke="#dc2626" strokeWidth="2.5" strokeLinecap="round" />
+              <polygon points="4,-3 12,0 4,3 2,0" fill="#ffffff" filter={`url(#${uid}-glowG)`} />
             </g>
-          ))}
-        </g>
+          </defs>
+          <g className="us-factory-hull">
+            <polygon points="36,42 64,56 54,72 30,54" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="40" cy="50" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="36,158 64,144 54,128 30,146" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="40" cy="150" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="154,42 126,56 136,72 160,54" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="150" cy="50" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="154,158 126,144 136,128 160,146" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="150" cy="150" r="4.5" fill="#f59e0b" stroke="#0b0f17" strokeWidth="2" />
+            <polygon points="62,46 128,46 148,66 148,134 128,154 62,154 42,134 42,66" fill={`url(#${uid}-darkplate3)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+            <rect x="46" y="76" width="14" height="48" rx="3" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="3.5" />
+            <rect className="us-factory-led" x="50" y="82" width="6" height="8" rx="1" fill="#4deeea" filter={`url(#${uid}-glowG)`} />
+            <rect className="us-factory-led" x="50" y="96" width="6" height="8" rx="1" fill="#4deeea" filter={`url(#${uid}-glowG)`} />
+            <rect className="us-factory-led" x="50" y="110" width="6" height="8" rx="1" fill="#4deeea" filter={`url(#${uid}-glowG)`} />
+            <circle cx="95" cy="100" r="36" fill="#090d14" stroke="#0b0f17" strokeWidth="4.5" />
+            <circle className="us-factory-core" cx="95" cy="100" r="28" fill={`url(#${uid}-portalg)`} filter={`url(#${uid}-glowG)`} />
+            <circle className="us-factory-ring" cx="95" cy="100" r="22" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeDasharray="10 8" opacity="0.75" />
+            <polygon points="132,74 154,82 154,118 132,126" fill="#090d14" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <line x1="150" y1="84" x2="150" y2="116" stroke="#4deeea" strokeWidth="3" filter={`url(#${uid}-glowG)`} />
+            <g className="us-factory-gate-top">
+              <polygon points="68,62 124,62 138,76 138,98 68,98" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="84,72 114,72 118,88 84,88" fill={`url(#${uid}-darkplate3)`} stroke="#0b0f17" strokeWidth="2.5" />
+              <rect x="122" y="76" width="8" height="14" rx="1.5" fill="#f59e0b" />
+            </g>
+            <g className="us-factory-gate-bot">
+              <polygon points="68,138 124,138 138,124 138,102 68,102" fill={`url(#${uid}-factorysteel)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="84,128 114,128 118,112 84,112" fill={`url(#${uid}-darkplate3)`} stroke="#0b0f17" strokeWidth="2.5" />
+              <rect x="122" y="110" width="8" height="14" rx="1.5" fill="#f59e0b" />
+            </g>
+          </g>
+          <circle className="us-factory-boom" cx="95" cy="100" r="64" fill="none" stroke="#f59e0b" strokeWidth="7" opacity="0" filter={`url(#${uid}-glowG)`} />
+          <g className="us-factory-drone1" opacity="0">
+            <use href={`#${uid}-fdronetpl`} />
+          </g>
+          <g className="us-factory-drone2" opacity="0">
+            <use href={`#${uid}-fdronetpl`} />
+          </g>
+        </svg>
       </g>
     );
   }
-
   if (cardId === 'orb') {
     return (
-      <g className="us-bob" style={{ animationDuration: '2.4s' }}>
-        <g className="us-rig">
-          <circle r="52" fill={`url(#${uid}-halo)`} />
-          <g className="us-jet">
-            <polygon points="-14,-20 -56,-34 -50,-18 -62,0 -48,10 -56,28 -14,20" fill={accent} opacity="0.55" />
+      <g transform="scale(0.55)">
+        <svg x="-140" y="-100" width="280" height="200" viewBox="0 0 280 200" overflow="visible">
+          <defs>
+            <radialGradient id={`${uid}-plasmacore`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="32%" stopColor="#fde047" />
+              <stop offset="68%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </radialGradient>
+            <linearGradient id={`${uid}-comettail`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284c7" stopOpacity="0" />
+              <stop offset="35%" stopColor="#38bdf8" stopOpacity="0.7" />
+              <stop offset="75%" stopColor="#f97316" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#fde047" stopOpacity="1" />
+            </linearGradient>
+            <filter id={`${uid}-glowI`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g transform="translate(-80, 0)">
+            <g className="us-orb-crater" opacity="0">
+              <circle cx="185" cy="100" r="56" fill="#090d14" opacity="0.75" />
+            </g>
+            <g className="us-orb-reticle">
+              <circle cx="185" cy="100" r="68" fill="#38bdf8" fillOpacity="0.06" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="12 8" />
+              <circle cx="185" cy="100" r="46" fill="none" stroke="#f97316" strokeWidth="1.5" strokeDasharray="6 6" opacity="0.7" />
+              <line x1="185" y1="24" x2="185" y2="38" stroke="#38bdf8" strokeWidth="2.5" />
+              <line x1="185" y1="162" x2="185" y2="176" stroke="#38bdf8" strokeWidth="2.5" />
+              <line x1="109" y1="100" x2="123" y2="100" stroke="#38bdf8" strokeWidth="2.5" />
+              <line x1="247" y1="100" x2="261" y2="100" stroke="#38bdf8" strokeWidth="2.5" />
+            </g>
+            <circle className="us-orb-outer" cx="185" cy="100" r="72" fill="none" stroke="#38bdf8" strokeWidth="6" opacity="0" filter={`url(#${uid}-glowI)`} />
+            <circle className="us-orb-mid" cx="185" cy="100" r="56" fill="#f97316" fillOpacity="0.28" stroke="#f97316" strokeWidth="5" opacity="0" filter={`url(#${uid}-glowI)`} />
+            <circle className="us-orb-core" cx="185" cy="100" r="36" fill="#fde047" fillOpacity="0.65" stroke="#ffffff" strokeWidth="4" opacity="0" filter={`url(#${uid}-glowI)`} />
+            <g className="us-orb-body">
+              <g className="us-orb-tail" filter={`url(#${uid}-glowI)`}>
+                <polygon points="82,100 182,70 182,130" fill={`url(#${uid}-comettail)`} />
+                <polygon points="108,100 184,82 184,118" fill="#fbbf24" opacity="0.85" />
+                <polygon points="134,100 185,90 185,110" fill="#ffffff" opacity="0.9" />
+              </g>
+              <polygon points="116,74 132,78 122,84" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2" />
+              <polygon points="116,126 132,122 122,116" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2" />
+              <polygon points="96,96 112,100 96,104" fill="#fde047" />
+              <circle cx="185" cy="100" r="28" fill={`url(#${uid}-plasmacore)`} stroke="#0b0f17" strokeWidth="4.5" filter={`url(#${uid}-glowI)`} />
+              <g className="us-orb-spin">
+                <polygon points="185,75 194,84 176,84" fill="#1e293b" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+                <polygon points="210,100 201,109 201,91" fill="#1e293b" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+                <polygon points="185,125 176,116 194,116" fill="#1e293b" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+                <polygon points="160,100 169,91 169,109" fill="#1e293b" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              </g>
+              <circle cx="185" cy="100" r="13" fill="#ffffff" filter={`url(#${uid}-glowI)`} />
+              <path d="M 192,70 Q 222,100 192,130" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" filter={`url(#${uid}-glowI)`} />
+            </g>
           </g>
-          <circle r="24" fill={coreFill} />
-          <circle r="15" fill="#ffffff" />
-          <circle r="24" fill="none" stroke={light} strokeWidth="1.6" strokeDasharray="4 6" opacity="0.7" />
-          <circle r="34" fill="none" stroke={accent} strokeWidth="1.2" opacity="0.4" />
-        </g>
+        </svg>
       </g>
     );
   }
@@ -1197,24 +1889,59 @@ const RigBody: React.FC<{
 
   if (cardId === 'log') {
     return (
-      <g className="us-bob" style={{ animationDuration: '2.6s' }}>
-        <g className="us-rig">
-          <circle r="46" fill={`url(#${uid}-halo)`} />
-          <g className="us-streak">
-            <rect x="-70" y="-8" width="24" height="3" rx="1.5" fill={light} />
-            <rect className="us-streak-2" x="-64" y="10" width="20" height="2.4" rx="1.2" fill={accent} />
+      <g transform="scale(0.58)">
+        <svg x="-110" y="-100" width="220" height="200" viewBox="0 0 220 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-drumsteel`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="35%" stopColor="#64748b" />
+              <stop offset="65%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#334155" />
+            </linearGradient>
+            <linearGradient id={`${uid}-capdark`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <filter id={`${uid}-glowE`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-log-trail" opacity="0">
+            <rect x="24" y="42" width="110" height="116" rx="8" fill="#38bdf8" opacity="0.16" />
+            <line x1="28" y1="54" x2="128" y2="54" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="10 8" />
+            <line x1="28" y1="146" x2="128" y2="146" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="10 8" />
           </g>
-          <g className="us-wheel" style={{ animationDuration: '2.2s' }}>
-            <rect x="-30" y="-16" width="60" height="32" rx="16" fill={bodyFill} stroke={dark} strokeWidth="2.4" />
-            <line x1="-12" y1="-14" x2="-12" y2="14" stroke={dark} strokeWidth="1.4" opacity="0.6" />
-            <line x1="0" y1="-14" x2="0" y2="14" stroke={dark} strokeWidth="1.4" opacity="0.6" />
-            <line x1="12" y1="-14" x2="12" y2="14" stroke={dark} strokeWidth="1.4" opacity="0.6" />
-            <circle cx="-30" cy="0" r="15" fill={light} stroke={dark} strokeWidth="2" />
-            <circle cx="-30" cy="0" r="6" fill={dark} />
-            <circle cx="30" cy="0" r="15" fill={light} stroke={dark} strokeWidth="2" />
-            <circle cx="30" cy="0" r="6" fill={dark} />
+          <ellipse className="us-log-burst" cx="95" cy="100" rx="34" ry="74" fill="none" stroke="#38bdf8" strokeWidth="6" opacity="0" filter={`url(#${uid}-glowE)`} />
+          <g className="us-log-body">
+            <rect x="74" y="34" width="42" height="132" rx="6" fill={`url(#${uid}-drumsteel)`} stroke="#0b0f17" strokeWidth="5" />
+            <g className="us-log-rib1">
+              <rect x="91" y="37" width="8" height="126" rx="2" fill="#0f172a" />
+              <polygon points="91,50 99,50 95,58" fill="#f59e0b" />
+              <polygon points="91,96 99,96 95,104" fill="#f59e0b" />
+              <polygon points="91,142 99,142 95,150" fill="#f59e0b" />
+            </g>
+            <g className="us-log-rib2">
+              <rect x="91" y="37" width="8" height="126" rx="2" fill="#0f172a" />
+              <polygon points="91,72 99,72 95,80" fill="#f59e0b" />
+              <polygon points="91,120 99,120 95,128" fill="#f59e0b" />
+            </g>
+            <g className="us-log-rib3">
+              <rect x="91" y="37" width="8" height="126" rx="2" fill="#0f172a" />
+              <polygon points="91,60 99,60 95,68" fill="#f59e0b" />
+              <polygon points="91,108 99,108 95,116" fill="#f59e0b" />
+            </g>
+            <rect x="72" y="62" width="46" height="12" rx="2" fill="#1e293b" stroke="#0b0f17" strokeWidth="3.5" />
+            <rect x="86" y="64" width="18" height="8" rx="1" fill="#f59e0b" />
+            <rect x="72" y="126" width="46" height="12" rx="2" fill="#1e293b" stroke="#0b0f17" strokeWidth="3.5" />
+            <rect x="86" y="128" width="18" height="8" rx="1" fill="#f59e0b" />
+            <rect x="70" y="24" width="50" height="14" rx="4" fill={`url(#${uid}-capdark)`} stroke="#0b0f17" strokeWidth="4.5" />
+            <rect x="82" y="20" width="26" height="6" rx="2" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glowE)`} />
+            <rect x="70" y="162" width="50" height="14" rx="4" fill={`url(#${uid}-capdark)`} stroke="#0b0f17" strokeWidth="4.5" />
+            <rect x="82" y="174" width="26" height="6" rx="2" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glowE)`} />
+            <path className="us-log-wave" d="M 122,30 Q 136,100 122,170" fill="none" stroke="#38bdf8" strokeWidth="4.5" strokeLinecap="round" filter={`url(#${uid}-glowE)`} />
           </g>
-        </g>
+        </svg>
       </g>
     );
   }
@@ -1236,28 +1963,498 @@ const RigBody: React.FC<{
     );
   }
 
-  if (cardId === 'flak') {
+  if (cardId === 'wasps') {
+    const list = single
+      ? [{ x: 100, y: 100, cls: 'us-wasp-1' }]
+      : [
+          { x: 124, y: 58, cls: 'us-wasp-1' },
+          { x: 124, y: 142, cls: 'us-wasp-2' },
+          { x: 70, y: 100, cls: 'us-wasp-3' },
+        ];
     return (
-      <g className="us-bob" style={{ animationDuration: '2.8s' }}>
-        <g className="us-rig">
-          <circle r="48" fill={`url(#${uid}-halo)`} />
-          <g className="us-streak">
-            <line x1="-54" y1="18" x2="-18" y2="4" stroke={accent} strokeWidth="2.4" strokeDasharray="5 6" />
-            <line x1="-50" y1="30" x2="-14" y2="14" stroke={light} strokeWidth="1.8" strokeDasharray="4 6" />
-          </g>
-          {[
-            { x: -6, y: -6, r: 10 },
-            { x: 10, y: 6, r: 7 },
-            { x: -2, y: 14, r: 6 },
-          ].map((b, i) => (
-            <g key={i} className="us-float" style={{ animationDelay: `${i * 0.2}s` }}>
-              <circle cx={b.x} cy={b.y} r={b.r + 4} fill={accent} opacity="0.18" />
-              <circle cx={b.x} cy={b.y} r={b.r} fill={bodyFill} stroke={light} strokeWidth="1.6" />
-              <circle cx={b.x + b.r * 0.3} cy={b.y - b.r * 0.3} r={b.r * 0.35} fill="#ffffff" />
+      <g transform="scale(0.58)">
+        <svg x="-105" y="-100" width="210" height="200" viewBox="0 0 210 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-waspabdomen`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#d97706" />
+              <stop offset="50%" stopColor="#fbbf24" />
+              <stop offset="100%" stopColor="#fef08a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-thoraxdark`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-wingglass`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.72" />
+              <stop offset="65%" stopColor="#38bdf8" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#0284c7" stopOpacity="0.15" />
+            </linearGradient>
+            <filter id={`${uid}-glowJ`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <g id={`${uid}-cyberwasp`}>
+              <polygon points="14,-3 34,0 14,3" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.2" strokeLinejoin="round" filter={`url(#${uid}-glowJ)`} />
+              <line x1="16" y1="0" x2="31" y2="0" stroke="#ffffff" strokeWidth="1.2" />
+              <polygon points="-24,0 -16,-8 -4,-7 -2,0 -4,7 -16,8" fill={`url(#${uid}-waspabdomen)`} stroke="#0b0f17" strokeWidth="3.2" strokeLinejoin="round" />
+              <line x1="-15" y1="-6.5" x2="-15" y2="6.5" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="-8" y1="-6" x2="-8" y2="6" stroke="#0b0f17" strokeWidth="3" />
+              <polygon points="-4,-7 8,-8 17,0 8,8 -4,7" fill={`url(#${uid}-thoraxdark)`} stroke="#0b0f17" strokeWidth="3.2" strokeLinejoin="round" />
+              <polygon points="9,-6 16,-2 11,-1" fill="#fbbf24" filter={`url(#${uid}-glowJ)`} />
+              <polygon points="9,6 16,2 11,1" fill="#fbbf24" filter={`url(#${uid}-glowJ)`} />
+              <g className="us-wasp-wing-l">
+                <polygon points="2,-4 -14,-24 -24,-18 -6,-3" fill={`url(#${uid}-wingglass)`} stroke="#7dd3fc" strokeWidth="1.8" strokeLinejoin="round" />
+                <line x1="-1" y1="-4" x2="-17" y2="-19" stroke="#e0f2fe" strokeWidth="1.2" opacity="0.8" />
+              </g>
+              <g className="us-wasp-wing-r">
+                <polygon points="2,4 -14,24 -24,18 -6,3" fill={`url(#${uid}-wingglass)`} stroke="#7dd3fc" strokeWidth="1.8" strokeLinejoin="round" />
+                <line x1="-1" y1="4" x2="-17" y2="19" stroke="#e0f2fe" strokeWidth="1.2" opacity="0.8" />
+              </g>
+              <g className="us-wasp-shot" opacity="0">
+                <line x1="26" y1="0" x2="42" y2="0" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" filter={`url(#${uid}-glowJ)`} />
+                <polygon points="38,-3 47,0 38,3" fill="#ffffff" />
+              </g>
+            </g>
+          </defs>
+          {list.map((w, i) => (
+            <g key={i} transform={`translate(${w.x}, ${w.y})`}>
+              <g className={w.cls}>
+                <use href={`#${uid}-cyberwasp`} />
+              </g>
             </g>
           ))}
-          <circle r="30" fill="none" stroke={accent} strokeWidth="1.4" strokeDasharray="4 7" opacity="0.7" />
-        </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'raider') {
+    return (
+      <g transform="scale(0.56)">
+        <svg x="-112.5" y="-100" width="225" height="200" viewBox="0 0 225 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-hogarmor`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="55%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-darkmetal2`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#273244" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-tuskplasma`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="60%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-glowL`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-raider-root">
+            <g className="us-raider-flame" filter={`url(#${uid}-glowL)`}>
+              <polygon points="48,91 14,100 48,109" fill="#38bdf8" />
+              <polygon points="48,95 26,100 48,105" fill="#ffffff" />
+            </g>
+            <g>
+              <rect x="52" y="74" width="28" height="9" rx="2" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" />
+              <rect x="52" y="117" width="28" height="9" rx="2" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" />
+              <rect x="44" y="82" width="34" height="36" rx="6" fill="#0f172a" stroke="#0b0f17" strokeWidth="4.5" />
+              <line className="us-raider-wheel" x1="47" y1="100" x2="75" y2="100" stroke="#64748b" strokeWidth="26" strokeDasharray="5 5" />
+              <polygon points="40,92 48,90 48,110 40,108" fill="#334155" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            </g>
+            <g className="us-raider-leg-l">
+              <polygon points="106,62 132,58 138,72 110,76" fill={`url(#${uid}-hogarmor)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            </g>
+            <g className="us-raider-leg-r">
+              <polygon points="106,138 132,142 138,128 110,124" fill={`url(#${uid}-hogarmor)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            </g>
+            <g filter={`url(#${uid}-glowL)`}>
+              <path d="M 134,82 Q 158,72 166,88 Q 150,86 134,90 Z" fill={`url(#${uid}-tuskplasma)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+              <path d="M 134,118 Q 158,128 166,112 Q 150,114 134,110 Z" fill={`url(#${uid}-tuskplasma)`} stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+            </g>
+            <polygon points="68,72 124,74 146,92 146,108 124,126 68,128 62,100" fill={`url(#${uid}-hogarmor)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+            <polygon points="122,82 146,92 146,108 122,118 116,100" fill={`url(#${uid}-darkmetal2)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <circle cx="135" cy="91" r="2.8" fill="#ef4444" filter={`url(#${uid}-glowL)`} />
+            <circle cx="135" cy="109" r="2.8" fill="#ef4444" filter={`url(#${uid}-glowL)`} />
+            <g>
+              <path d="M 88,80 L 112,86" stroke="#1e293b" strokeWidth="9" strokeLinecap="round" />
+              <circle cx="112" cy="86" r="4.5" fill="#f97316" stroke="#0b0f17" strokeWidth="2" />
+              <g className="us-raider-arm">
+                <rect x="74" y="122" width="86" height="7" rx="2.5" fill="#94a3b8" stroke="#0b0f17" strokeWidth="3.5" />
+                <rect x="142" y="116" width="8" height="19" rx="2" fill="#f97316" stroke="#0b0f17" strokeWidth="2.5" />
+                <polygon className="us-raider-tip" points="150,117 184,125.5 150,134 155,125.5" fill={`url(#${uid}-tuskplasma)`} stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" filter={`url(#${uid}-glowL)`} />
+                <circle cx="94" cy="125.5" r="5.5" fill="#cbd5e1" stroke="#0b0f17" strokeWidth="2.5" />
+              </g>
+              <polygon points="72,78 98,82 104,100 98,118 72,122 68,100" fill={`url(#${uid}-darkmetal2)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="74,70 96,74 93,86 72,82" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="74,130 96,126 93,114 72,118" fill="#f97316" stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <circle cx="88" cy="100" r="13" fill="#1e293b" stroke="#0b0f17" strokeWidth="4" />
+              <polygon points="95,93 102,100 95,107 92,100" fill="#38bdf8" filter={`url(#${uid}-glowL)`} />
+              <rect x="75" y="97" width="21" height="6" rx="2" fill="#f97316" stroke="#0b0f17" strokeWidth="2" />
+            </g>
+          </g>
+          <g className="us-raider-burst" opacity="0" filter={`url(#${uid}-glowL)`}>
+            <circle cx="184" cy="126" r="14" fill="#38bdf8" opacity="0.45" />
+            <polygon points="184,106 188,122 204,126 188,130 184,146 180,130 164,126 180,122" fill="#ffffff" />
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'duelist') {
+    return (
+      <g transform="scale(0.56)">
+        <svg x="-112.5" y="-100" width="225" height="200" viewBox="0 0 225 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-whitearmor`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="55%" stopColor="#e2e8f0" />
+              <stop offset="100%" stopColor="#94a3b8" />
+            </linearGradient>
+            <linearGradient id={`${uid}-exoframe`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-zweiblade`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="50%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-blueglowM`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-duelist-arc" opacity="0" filter={`url(#${uid}-blueglowM)`}>
+            <path d="M 148,34 Q 198,100 148,166" fill="none" stroke="#38bdf8" strokeWidth="8" strokeLinecap="round" />
+            <path d="M 154,48 Q 190,100 154,152" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+          </g>
+          <g className="us-duelist-root">
+            <g>
+              <polygon points="46,66 72,62 72,88 46,84" fill={`url(#${uid}-exoframe)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <rect x="49" y="70" width="7" height="10" rx="1.5" fill="#38bdf8" filter={`url(#${uid}-blueglowM)`} />
+              <polygon points="46,134 72,138 72,112 46,116" fill={`url(#${uid}-exoframe)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <rect x="49" y="120" width="7" height="10" rx="1.5" fill="#38bdf8" filter={`url(#${uid}-blueglowM)`} />
+            </g>
+            <g className="us-duelist-sword">
+              <polygon className="us-duelist-blade" points="118,125 198,128 214,135 198,142 118,145" fill={`url(#${uid}-zweiblade)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" filter={`url(#${uid}-blueglowM)`} />
+              <line x1="122" y1="135" x2="202" y2="135" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+              <polygon points="146,125 154,117 158,126" fill="#e2e8f0" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="146,145 154,153 158,144" fill="#e2e8f0" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="112,114 122,116 122,154 112,156 109,135" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <circle cx="115" cy="135" r="4" fill="#38bdf8" filter={`url(#${uid}-blueglowM)`} />
+              <rect x="88" y="130" width="22" height="10" rx="2" fill={`url(#${uid}-exoframe)`} stroke="#0b0f17" strokeWidth="3.5" />
+              <polygon points="82,128 89,128 89,142 82,142 79,135" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" />
+              <circle cx="105" cy="133" r="6" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="3" />
+              <circle cx="94" cy="137" r="5.5" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="3" />
+            </g>
+            <polygon points="66,56 122,64 134,100 122,136 66,144 58,100" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="5.5" strokeLinejoin="round" />
+            <polygon points="84,72 116,80 116,120 84,128 76,100" fill={`url(#${uid}-exoframe)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <polygon points="94,82 112,88 112,112 94,118" fill="#0284c7" stroke="#0b0f17" strokeWidth="2.5" />
+            <line x1="98" y1="88" x2="108" y2="91" stroke="#7dd3fc" strokeWidth="2.5" filter={`url(#${uid}-blueglowM)`} />
+            <line x1="98" y1="100" x2="110" y2="100" stroke="#7dd3fc" strokeWidth="3" filter={`url(#${uid}-blueglowM)`} />
+            <line x1="98" y1="112" x2="108" y2="109" stroke="#7dd3fc" strokeWidth="2.5" filter={`url(#${uid}-blueglowM)`} />
+            <g className="us-duelist-pauldron-l">
+              <polygon points="66,42 114,48 110,74 62,68" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <line x1="80" y1="45" x2="77" y2="69" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="96" y1="47" x2="93" y2="71" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="68" y1="54" x2="108" y2="59" stroke="#0284c7" strokeWidth="4" />
+            </g>
+            <g className="us-duelist-pauldron-r">
+              <polygon points="66,158 114,152 110,126 62,132" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="5" strokeLinejoin="round" />
+              <line x1="80" y1="155" x2="77" y2="131" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="96" y1="153" x2="93" y2="129" stroke="#0b0f17" strokeWidth="3" />
+              <line x1="68" y1="146" x2="108" y2="141" stroke="#0284c7" strokeWidth="4" />
+            </g>
+            <g>
+              <polygon points="74,78 106,82 116,100 106,118 74,122 68,100" fill={`url(#${uid}-whitearmor)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="84,84 110,88 118,100 110,112 84,116 78,100" fill={`url(#${uid}-exoframe)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+              <polygon points="107,90 117,100 107,110 103,100" fill="#38bdf8" filter={`url(#${uid}-blueglowM)`} />
+              <polygon points="102,86 122,74 114,89" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="102,114 122,126 114,111" fill="#38bdf8" stroke="#0b0f17" strokeWidth="2.5" strokeLinejoin="round" />
+            </g>
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'pyromancer') {
+    return (
+      <g transform="scale(0.55)">
+        <svg x="-115" y="-100" width="230" height="200" viewBox="0 0 230 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-pyrorobe`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#450a0a" />
+              <stop offset="55%" stopColor="#9a3412" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </linearGradient>
+            <linearGradient id={`${uid}-darkarmor`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id={`${uid}-fuchsiatrail`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#d946ef" stopOpacity="0" />
+              <stop offset="40%" stopColor="#e879f9" stopOpacity="0.85" />
+              <stop offset="78%" stopColor="#f97316" stopOpacity="0.98" />
+              <stop offset="100%" stopColor="#fde047" stopOpacity="1" />
+            </linearGradient>
+            <radialGradient id={`${uid}-pyrocore`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="35%" stopColor="#fde047" />
+              <stop offset="70%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#d946ef" />
+            </radialGradient>
+            <filter id={`${uid}-glowN`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-pyro-embers" filter={`url(#${uid}-glowN)`}>
+            <polygon points="44,54 50,51 48,58" fill="#fb923c" />
+            <circle cx="138" cy="48" r="3" fill="#e879f9" />
+            <polygon points="148,148 154,144 152,152" fill="#fde047" />
+            <circle cx="48" cy="146" r="3.2" fill="#f97316" />
+            <polygon points="94,34 99,31 97,38" fill="#fde047" />
+            <circle cx="96" cy="166" r="2.8" fill="#e879f9" />
+          </g>
+          <g className="us-pyro-body">
+            <ellipse cx="95" cy="100" rx="50" ry="54" fill="#ea580c" opacity="0.18" />
+            <g className="us-pyro-robe">
+              <polygon points="34,72 80,68 80,132 34,128 45,100" fill={`url(#${uid}-pyrorobe)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+              <polygon points="43,82 76,78 76,122 43,118 52,100" fill="#fb923c" opacity="0.35" />
+              <line x1="45" y1="88" x2="72" y2="85" stroke="#fde047" strokeWidth="2" />
+              <line x1="45" y1="112" x2="72" y2="115" stroke="#fde047" strokeWidth="2" />
+            </g>
+            <g className="us-pyro-hand">
+              <path d="M 98,74 L 128,84" stroke="#7c2d12" strokeWidth="11" strokeLinecap="round" />
+              <path d="M 98,74 L 128,84" stroke="#0b0f17" strokeWidth="4" strokeLinecap="round" fill="none" />
+              <circle cx="130" cy="85" r="5.5" fill="#f97316" stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glowN)`} />
+            </g>
+            <g className="us-pyro-staff">
+              <line x1="86" y1="126" x2="146" y2="128" stroke="#0b0f17" strokeWidth="8" strokeLinecap="round" />
+              <line x1="86" y1="126" x2="146" y2="128" stroke="#94a3b8" strokeWidth="4" strokeLinecap="round" />
+              <polygon points="136,120 148,118 148,138 136,136" fill="#1e293b" stroke="#0b0f17" strokeWidth="3" strokeLinejoin="round" />
+              <circle className="us-pyro-orb" cx="148" cy="128" r="8" fill={`url(#${uid}-pyrocore)`} stroke="#0b0f17" strokeWidth="2.5" filter={`url(#${uid}-glowN)`} />
+            </g>
+            <polygon points="72,68 112,75 120,100 112,125 72,132 66,100" fill={`url(#${uid}-pyrorobe)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="94,88 112,94 112,106 94,112" fill={`url(#${uid}-pyrocore)`} stroke="#0b0f17" strokeWidth="2.5" />
+            <g>
+              <polygon points="72,54 106,62 100,80 68,74" fill={`url(#${uid}-darkarmor)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="75" y1="62" x2="101" y2="67" stroke="#f97316" strokeWidth="3" />
+            </g>
+            <g>
+              <polygon points="72,146 106,138 100,120 68,126" fill={`url(#${uid}-darkarmor)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <line x1="75" y1="138" x2="101" y2="133" stroke="#f97316" strokeWidth="3" />
+            </g>
+            <polygon points="78,84 108,88 117,100 108,112 78,116 72,100" fill="#0f172a" stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="104,91 115,100 104,109 100,100" fill="#fde047" filter={`url(#${uid}-glowN)`} />
+            <polygon points="74,97 96,98 96,102 74,103" fill="#e879f9" />
+          </g>
+          <g className="us-pyro-bolt" opacity="0">
+            <polygon points="94,100 136,92 136,108" fill={`url(#${uid}-fuchsiatrail)`} filter={`url(#${uid}-glowN)`} />
+            <circle cx="136" cy="100" r="7" fill={`url(#${uid}-pyrocore)`} stroke="#0b0f17" strokeWidth="2" filter={`url(#${uid}-glowN)`} />
+            <circle cx="138" cy="100" r="3" fill="#ffffff" />
+          </g>
+          <g className="us-pyro-splash" opacity="0" filter={`url(#${uid}-glowN)`}>
+            <circle cx="192" cy="100" r="22" fill="#e879f9" opacity="0.28" />
+            <circle cx="192" cy="100" r="22" fill="none" stroke="#f97316" strokeWidth="3.5" strokeDasharray="10 6" />
+            <polygon points="192,76 196,96 216,100 196,104 192,124 188,104 168,100 188,96" fill="#fde047" />
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'colossus') {
+    return (
+      <g transform="scale(0.54)">
+        <svg x="-120" y="-100" width="240" height="200" viewBox="0 0 240 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-indyellow`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fde047" />
+              <stop offset="50%" stopColor="#eab308" />
+              <stop offset="100%" stopColor="#a16207" />
+            </linearGradient>
+            <linearGradient id={`${uid}-indblack`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="55%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#090d14" />
+            </linearGradient>
+            <linearGradient id={`${uid}-railsteel`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#64748b" />
+              <stop offset="55%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#f8fafc" />
+            </linearGradient>
+            <linearGradient id={`${uid}-colossusbeam`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="50%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+            <filter id={`${uid}-glowO`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          <g className="us-colossus-leg-a">
+            <polygon points="108,58 126,32 142,38 122,64" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="134" cy="35" r="6" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3" />
+            <polygon points="84,138 88,172 104,172 100,138" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="96" cy="172" r="6.5" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3" />
+            <polygon points="62,62 42,36 56,28 76,56" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="49" cy="32" r="6" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3" />
+          </g>
+          <g className="us-colossus-leg-b">
+            <polygon points="108,142 126,168 142,162 122,136" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="134" cy="165" r="6" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3" />
+            <polygon points="84,62 88,28 104,28 100,62" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="96" cy="28" r="6.5" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3" />
+            <polygon points="62,138 42,164 56,172 76,144" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4.5" strokeLinejoin="round" />
+            <circle cx="49" cy="168" r="6" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3" />
+          </g>
+          <g>
+            <circle className="us-colossus-smoke1" cx="38" cy="74" r="8" fill="#64748b" opacity="0.6" />
+            <circle className="us-colossus-smoke3" cx="38" cy="74" r="6" fill="#94a3b8" opacity="0.5" />
+            <circle className="us-colossus-smoke2" cx="38" cy="126" r="8" fill="#64748b" opacity="0.6" />
+            <circle className="us-colossus-smoke4" cx="38" cy="126" r="6" fill="#94a3b8" opacity="0.5" />
+          </g>
+          <g className="us-colossus-hull">
+            <rect x="38" y="66" width="16" height="16" rx="3" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4" />
+            <circle cx="44" cy="74" r="3.5" fill="#f97316" filter={`url(#${uid}-glowO)`} />
+            <rect x="38" y="118" width="16" height="16" rx="3" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4" />
+            <circle cx="44" cy="126" r="3.5" fill="#f97316" filter={`url(#${uid}-glowO)`} />
+            <polygon points="48,56 122,58 138,78 138,122 122,142 48,144 42,100" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="5.5" strokeLinejoin="round" />
+            <polygon points="56,62 116,64 122,76 54,76" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <line x1="72" y1="63" x2="66" y2="75" stroke="#0b0f17" strokeWidth="4.5" />
+            <line x1="88" y1="63" x2="82" y2="75" stroke="#0b0f17" strokeWidth="4.5" />
+            <line x1="104" y1="64" x2="98" y2="75" stroke="#0b0f17" strokeWidth="4.5" />
+            <polygon points="56,138 116,136 122,124 54,124" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="3.5" strokeLinejoin="round" />
+            <line x1="72" y1="137" x2="66" y2="125" stroke="#0b0f17" strokeWidth="4.5" />
+            <line x1="88" y1="137" x2="82" y2="125" stroke="#0b0f17" strokeWidth="4.5" />
+            <line x1="104" y1="136" x2="98" y2="125" stroke="#0b0f17" strokeWidth="4.5" />
+            <polygon points="126,76 142,84 142,116 126,124" fill={`url(#${uid}-indyellow)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+            <circle cx="134" cy="86" r="3" fill="#38bdf8" filter={`url(#${uid}-glowO)`} />
+            <circle cx="134" cy="114" r="3" fill="#38bdf8" filter={`url(#${uid}-glowO)`} />
+            <g className="us-colossus-turret">
+              <polygon points="104,84 184,88 184,96 104,96" fill={`url(#${uid}-railsteel)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="104,116 184,112 184,104 104,104" fill={`url(#${uid}-railsteel)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <rect className="us-colossus-coil" x="112" y="88" width="8" height="24" rx="2" fill="#38bdf8" opacity="0.45" filter={`url(#${uid}-glowO)`} />
+              <rect className="us-colossus-coil" x="128" y="88" width="8" height="24" rx="2" fill="#38bdf8" opacity="0.45" filter={`url(#${uid}-glowO)`} />
+              <rect className="us-colossus-coil" x="144" y="88" width="8" height="24" rx="2" fill="#38bdf8" opacity="0.45" filter={`url(#${uid}-glowO)`} />
+              <rect className="us-colossus-coil" x="160" y="88" width="8" height="24" rx="2" fill="#38bdf8" opacity="0.45" filter={`url(#${uid}-glowO)`} />
+              <polygon points="96,80 112,84 112,116 96,120" fill={`url(#${uid}-indblack)`} stroke="#0b0f17" strokeWidth="4" strokeLinejoin="round" />
+              <circle className="us-colossus-core" cx="104" cy="100" r="7" fill="#38bdf8" filter={`url(#${uid}-glowO)`} />
+              <circle cx="104" cy="100" r="3.5" fill="#ffffff" />
+              <line className="us-colossus-beam" x1="184" y1="100" x2="262" y2="100" stroke={`url(#${uid}-colossusbeam)`} strokeWidth="2" strokeLinecap="round" opacity="0" filter={`url(#${uid}-glowO)`} />
+            </g>
+            <circle className="us-colossus-blast" cx="184" cy="100" r="20" fill="none" stroke="#38bdf8" strokeWidth="5" opacity="0" filter={`url(#${uid}-glowO)`} />
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'shards') {
+    const list = single
+      ? [{ x: 100, y: 100, s: 1, cls: 'us-shard-a' }]
+      : [
+          { x: 52, y: 74, s: 0.95, cls: 'us-shard-a' },
+          { x: 114, y: 58, s: 0.84, cls: 'us-shard-b' },
+          { x: 138, y: 118, s: 1.12, cls: 'us-shard-c' },
+        ];
+    return (
+      <g transform="scale(0.62)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <radialGradient id={`${uid}-shardglow`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.45" />
+              <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#0d1624" stopOpacity="0" />
+            </radialGradient>
+            <g id={`${uid}-pureshard`}>
+              <circle cx="0" cy="0" r="34" fill={`url(#${uid}-shardglow)`} />
+              <polygon points="0,-34 -14,-12 -16,8 0,34 -5,2" fill="#3b82b6" />
+              <polygon points="-14,-12 -6,-2 -16,8" fill="#1e4e79" />
+              <polygon points="0,-34 -5,2 0,34 8,4 6,-8" fill="#e0f2fe" />
+              <polygon points="0,-34 14,-14 9,-4 6,-8" fill="#7dd3fc" />
+              <polygon points="6,-8 9,-4 15,6 0,34 8,4" fill="#5bb5e8" />
+              <polygon points="0,-34 14,-14 9,-4 15,6 0,34 -16,8 -14,-12" fill="none" stroke="#bae6fd" strokeWidth="1.2" strokeLinejoin="round" opacity="0.85" />
+              <circle cx="4" cy="-3" r="2.2" fill="#ffffff" opacity="0.9" />
+            </g>
+          </defs>
+          {!single && <ellipse cx="92" cy="144" rx="46" ry="38" fill={`url(#${uid}-shardglow)`} />}
+          {!single && <ellipse className="us-shard-ring" cx="92" cy="168" rx="54" ry="18" fill="#0ea5e9" fillOpacity="0.08" stroke="#2998d8" strokeWidth="4" />}
+          {list.map((sh, i) => (
+            <g key={i} transform={`translate(${sh.x}, ${sh.y}) scale(${sh.s})`}>
+              <g className={sh.cls}>
+                <use href={`#${uid}-pureshard`} />
+              </g>
+            </g>
+          ))}
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'flak') {
+    return (
+      <g transform="scale(0.55)">
+        <svg x="-140" y="-100" width="280" height="200" viewBox="0 0 280 200" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-bombbody`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="55%" stopColor="#94a3b8" />
+              <stop offset="100%" stopColor="#e2e8f0" />
+            </linearGradient>
+            <radialGradient id={`${uid}-airburstglow`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="40%" stopColor="#67e8f9" />
+              <stop offset="75%" stopColor="#0284c7" />
+              <stop offset="100%" stopColor="#12161f" stopOpacity="0" />
+            </radialGradient>
+            <filter id={`${uid}-glowK`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <g id={`${uid}-microbomb`}>
+              <polygon points="-14,-3 -26,0 -14,3" fill="#38bdf8" filter={`url(#${uid}-glowK)`} />
+              <polygon points="-14,-7 -7,-4 -12,0" fill="#f97316" stroke="#0b0f17" strokeWidth="2" />
+              <polygon points="-14,7 -7,4 -12,0" fill="#f97316" stroke="#0b0f17" strokeWidth="2" />
+              <polygon points="-12,-4 6,-4 15,0 6,4 -12,4" fill={`url(#${uid}-bombbody)`} stroke="#0b0f17" strokeWidth="2.6" strokeLinejoin="round" />
+              <rect x="1" y="-3.5" width="4" height="7" fill="#f97316" />
+              <circle cx="11" cy="0" r="1.8" fill="#38bdf8" filter={`url(#${uid}-glowK)`} />
+            </g>
+            <g id={`${uid}-shrapneldart`}>
+              <line x1="-14" y1="0" x2="0" y2="0" stroke="#38bdf8" strokeWidth="2" opacity="0.75" />
+              <polygon points="-4,-3 12,0 -4,3 -1,0" fill="#ffffff" stroke="#0b0f17" strokeWidth="1.5" strokeLinejoin="round" filter={`url(#${uid}-glowK)`} />
+            </g>
+          </defs>
+          <g transform="translate(-80, 0)">
+            <g className="us-flak-reticle">
+              <circle cx="180" cy="100" r="74" fill="#38bdf8" fillOpacity="0.06" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="10 7" />
+              <circle cx="180" cy="100" r="48" fill="none" stroke="#f97316" strokeWidth="1.5" strokeDasharray="5 6" opacity="0.7" />
+            </g>
+            <circle className="us-flak-wave" cx="180" cy="100" r="76" fill="none" stroke="#38bdf8" strokeWidth="5" opacity="0" filter={`url(#${uid}-glowK)`} />
+            <circle className="us-flak-flash" cx="180" cy="100" r="44" fill={`url(#${uid}-airburstglow)`} opacity="0" />
+            <g className="us-flak-shrapnel" opacity="0">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <g key={i} transform={`translate(180,100) rotate(${i * 30}) translate(58,0)`}>
+                  <use href={`#${uid}-shrapneldart`} />
+                </g>
+              ))}
+            </g>
+            <g className="us-flak-cluster">
+              <g transform="translate(194, 100)"><use href={`#${uid}-microbomb`} /></g>
+              <g transform="translate(178, 84) rotate(-6)"><use href={`#${uid}-microbomb`} /></g>
+              <g transform="translate(178, 116) rotate(6)"><use href={`#${uid}-microbomb`} /></g>
+              <g transform="translate(162, 92) rotate(-3)"><use href={`#${uid}-microbomb`} /></g>
+              <g transform="translate(162, 108) rotate(3)"><use href={`#${uid}-microbomb`} /></g>
+            </g>
+          </g>
+        </svg>
       </g>
     );
   }

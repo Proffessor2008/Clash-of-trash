@@ -2156,34 +2156,9 @@ export class ArenaRenderer {
       }
       ctx.rotate(cur);
     }
-    // The ballista turns toward its shot; its bolt points up, hence the +90° offset.
-    if (u.isBuilding && u.cardId === 'crossbow') ctx.rotate(cur + Math.PI / 2);
+    // The ballista turns toward its shot; the new rig already points its bolt along +x.
+    if (u.isBuilding && u.cardId === 'crossbow') ctx.rotate(cur);
     ctx.drawImage(sprite, -size / 2, -size * 0.55, size, size);
-    // Live string draw on the battlefield: the static sprite cannot animate its bow.
-    if (u.cardId === 'crossbow' && u.attackAnim > 0.05) {
-      const k = size / 160;
-      const pull = Math.sin(Math.min(1, u.attackAnim) * Math.PI) * 12;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.lineWidth = Math.max(1, 1.4 * k * 2);
-      ctx.beginPath();
-      ctx.moveTo(-32 * k, 8 * k);
-      ctx.lineTo(0, (16 + pull) * k);
-      ctx.lineTo(32 * k, 8 * k);
-      ctx.stroke();
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = Math.max(1.2, 2.4 * k * 2);
-      ctx.beginPath();
-      ctx.moveTo(0, (12 + pull) * k);
-      ctx.lineTo(0, -30 * k);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(0, -36 * k);
-      ctx.lineTo(4 * k, -28 * k);
-      ctx.lineTo(-4 * k, -28 * k);
-      ctx.closePath();
-      ctx.fill();
-    }
     ctx.restore();
     return true;
   }

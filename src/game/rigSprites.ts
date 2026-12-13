@@ -43,11 +43,11 @@ export const SPRITE_SCALE: Partial<Record<CardId, number>> = {
   haste: 1.0,
   flak: 1.0,
   glitch: 1.0,
-  shards: 1.12,
-  wasps: 1.02,
-  raider: 1.0,
-  duelist: 1.02,
-  pyromancer: 0.98,
+  shards: 1.42,
+  wasps: 1.32,
+  raider: 1.12,
+  duelist: 1.12,
+  pyromancer: 1.06,
 };
 
 let host: HTMLDivElement | null = null;

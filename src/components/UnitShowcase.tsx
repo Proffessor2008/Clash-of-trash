@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CARDS } from '../game/constants';
 import { MATCHUPS } from '../game/matchups';
 import { UnitRig } from './UnitRig';
-import { WaveFigure as Figure, WaveAttackFx as AttackFx } from './WaveRigs';
 import type { CardId } from '../game/types';
 
 /**
@@ -61,10 +60,9 @@ function StatRow({ label, value, accent }: { label: string; value: string; accen
 }
 
 export const UnitShowcase: React.FC<UnitShowcaseProps> = ({ onClose }) => {
-  const uid = useId().replace(/:/g, '');
   const [unit, setUnit] = useState<CardId>('shards');
   const [state, setState] = useState<UnitAnimState>('idle');
-  const [nonce, setNonce] = useState(0);
+  const [, setNonce] = useState(0);
   const [auto, setAuto] = useState(false);
   const attackTimer = useRef<number | null>(null);
 
@@ -165,109 +163,9 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({ onClose }) => {
         <div className="grid gap-3 p-3 sm:p-4 lg:grid-cols-[1fr_264px]">
           <div className="min-w-0">
             <div className="relative overflow-hidden rounded-xl border border-slate-700/80 us-stage">
-              <svg viewBox="0 0 260 200" className="block w-full h-auto">
-                <defs>
-                  <radialGradient id={`${uid}-halo`} cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.28" />
-                    <stop offset="60%" stopColor="#38bdf8" stopOpacity="0.08" />
-                    <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-                  </radialGradient>
-                  <radialGradient id={`${uid}-core-glow`} cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-                    <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.5" />
-                    <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-                  </radialGradient>
-                  <linearGradient id={`${uid}-crystal`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="42%" stopColor="#7dd3fc" />
-                    <stop offset="100%" stopColor="#0c4a6e" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-wing`} x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#ecfccb" stopOpacity="0.8" />
-                    <stop offset="100%" stopColor="#a3e635" stopOpacity="0.08" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-abdomen`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#4c1d95" />
-                    <stop offset="62%" stopColor="#7c3aed" />
-                    <stop offset="100%" stopColor="#a3e635" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-hull`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#64748b" />
-                    <stop offset="52%" stopColor="#334155" />
-                    <stop offset="100%" stopColor="#0b1220" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-jet`} x1="100%" y1="0%" x2="0%" y2="0%">
-                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-                    <stop offset="35%" stopColor="#fb923c" stopOpacity="0.8" />
-                    <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-plate`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="55%" stopColor="#cbd5e1" />
-                    <stop offset="100%" stopColor="#475569" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-blade`} x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#0ea5e9" />
-                    <stop offset="55%" stopColor="#bae6fd" />
-                    <stop offset="100%" stopColor="#ffffff" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-robe`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#a855f7" />
-                    <stop offset="55%" stopColor="#4c1d95" />
-                    <stop offset="100%" stopColor="#1e1b4b" />
-                  </linearGradient>
-                  <radialGradient id={`${uid}-ember-glow`} cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#fdba74" stopOpacity="0.5" />
-                    <stop offset="60%" stopColor="#e879f9" stopOpacity="0.18" />
-                    <stop offset="100%" stopColor="#e879f9" stopOpacity="0" />
-                  </radialGradient>
-                  <radialGradient id={`${uid}-wand`} cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="38%" stopColor="#fde047" />
-                    <stop offset="72%" stopColor="#f97316" />
-                    <stop offset="100%" stopColor="#e879f9" stopOpacity="0" />
-                  </radialGradient>
-                  <linearGradient id={`${uid}-steel`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#94a3b8" />
-                    <stop offset="50%" stopColor="#475569" />
-                    <stop offset="100%" stopColor="#1e293b" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-floor`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#0b1428" />
-                    <stop offset="100%" stopColor="#04070f" />
-                  </linearGradient>
-                  <pattern id={`${uid}-grid`} width="26" height="26" patternUnits="userSpaceOnUse">
-                    <path d="M26 0H0V26" fill="none" stroke="#38bdf8" strokeOpacity="0.12" strokeWidth="1" />
-                  </pattern>
-                  <filter id={`${uid}-blur`} x="-30%" y="-30%" width="160%" height="160%">
-                    <feGaussianBlur stdDeviation="4" />
-                  </filter>
-                </defs>
-
-                <rect width="260" height="200" fill={`url(#${uid}-floor)`} />
-                <rect width="260" height="200" fill={`url(#${uid}-grid)`} />
-                <ellipse cx="130" cy="164" rx="94" ry="26" fill={`url(#${uid}-halo)`} />
-                <ellipse cx="130" cy="160" rx="40" ry="12" fill="#020617" opacity="0.55" />
-                <g stroke="#38bdf8" strokeOpacity="0.22" strokeWidth="1.2">
-                  <line x1="18" y1="176" x2="242" y2="176" strokeDasharray="3 8" />
-                  <line x1="130" y1="18" x2="130" y2="186" strokeDasharray="2 10" strokeOpacity="0.12" />
-                </g>
-
-                <g className={`us-state-${state}`}>
-                  <g transform="translate(130, 104)">
-                    <Figure cardId={unit} uid={uid} />
-                    {state === 'attack' && <AttackFx cardId={unit} nonce={nonce} />}
-                  </g>
-                </g>
-
-                <g opacity="0.5" filter={`url(#${uid}-blur)`}>
-                  <circle cx="226" cy="96" r="10" fill="#38bdf8" opacity={state === 'attack' ? 0.9 : 0.25} />
-                </g>
-                <g transform="translate(226, 96)">
-                  <circle r="16" fill="none" stroke="#38bdf8" strokeOpacity="0.45" strokeWidth="1.4" strokeDasharray="4 5" />
-                  <polygon points="0,-6 6,0 0,6 -6,0" fill="#38bdf8" opacity="0.5" />
-                </g>
-              </svg>
+              <div className="flex aspect-[26/20] w-full items-center justify-center bg-slate-950/40">
+                <UnitRig cardId={unit} state={state} mode="stage" className="h-full w-full us-stage" />
+              </div>
               <div className="pointer-events-none absolute left-2.5 top-2 text-[9px] font-black uppercase tracking-[0.18em] text-cyan-300/70">
                 {def.name} · {STATE_LABEL[state]}
               </div>

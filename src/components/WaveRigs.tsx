@@ -2,7 +2,7 @@ import React from 'react';
 import type { CardId } from '../game/types';
 
 /** Animated SVG rigs for the wave 1-3 units (shared with the deck previews and the showcase). */
-export const WAVE_RIG_IDS: CardId[] = ['shards', 'wasps', 'raider', 'duelist', 'pyromancer', 'colossus'];
+export const WAVE_RIG_IDS: CardId[] = [];
 
 export const WaveFigure: React.FC<{ cardId: CardId; uid: string; single?: boolean }> = ({ cardId, uid, single }) => {
   if (cardId === 'shards') {

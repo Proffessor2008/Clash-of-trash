@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CARDS } from '../game/constants';
+import { UnitRig } from './UnitRig';
 import type { ArenaApi, FriendWire, FriendsWire, PublicProfileWire } from '../net/api';
 
 interface FriendsPanelProps {
@@ -248,13 +250,14 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
         </div>
       </div>
 
-      {selectedFriend && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4"
-          onClick={() => setSelectedFriend(null)}
-        >
+      {selectedFriend &&
+        createPortal(
           <div
-            className="w-full max-w-sm rounded-2xl border border-cyan-400/35 bg-[#081124] p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4"
+            onClick={() => setSelectedFriend(null)}
+          >
+          <div
+            className="panel-scroll max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#081124] p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
@@ -305,11 +308,23 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
                     <div className="text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">
                       Колода · {friendProfile.mainDeck.name}
                     </div>
-                    <div className="grid grid-cols-4 gap-1">
+                    <div className="grid grid-cols-4 gap-1.5">
                       {friendProfile.mainDeck.cards.map((cardId, index) => (
-                        <div key={`${cardId}-${index}`} className="aspect-square rounded bg-slate-900 border border-slate-700 flex items-center justify-center">
-                          <span className="text-[8px] font-bold text-slate-300 text-center px-0.5 leading-tight">
+                        <div
+                          key={`${cardId}-${index}`}
+                          className="relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-lg border border-slate-700/80 bg-gradient-to-b from-slate-800/80 via-slate-900/90 to-slate-950 px-0.5 py-1"
+                        >
+                          <UnitRig
+                            cardId={cardId}
+                            mode="thumb"
+                            team="blue"
+                            className="rig-thumb h-10 w-10 drop-shadow-[0_2px_5px_rgba(0,0,0,0.55)] sm:h-12 sm:w-12"
+                          />
+                          <span className="mt-0.5 w-full truncate text-center text-[7.5px] font-extrabold leading-tight text-slate-200">
                             {CARDS[cardId].name}
+                          </span>
+                          <span className="absolute left-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded bg-slate-950/85 px-0.5 text-[7.5px] font-black text-amber-200">
+                            {CARDS[cardId].cost}
                           </span>
                         </div>
                       ))}
@@ -339,8 +354,9 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
