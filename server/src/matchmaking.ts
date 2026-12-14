@@ -113,17 +113,19 @@ export class Matchmaker {
   }
 
   private async pairWithinWindow(now: number): Promise<void> {
-    for (const entry of this.sortedEntries()) {
+    const entries = this.sortedEntries();
+    for (const entry of entries) {
       if (!this.isQueued(entry.userId)) continue;
-      const partner = this.pickPartner(entry, now, false);
+      const partner = this.pickPartner(entry, now, false, entries);
       if (partner) await this.startPairSafely(entry, partner, now);
     }
   }
 
   private async pairAcrossWindow(now: number): Promise<void> {
-    for (const entry of this.sortedEntries()) {
+    const entries = this.sortedEntries();
+    for (const entry of entries) {
       if (!this.isQueued(entry.userId)) continue;
-      const partner = this.pickPartner(entry, now, true);
+      const partner = this.pickPartner(entry, now, true, entries);
       if (partner) await this.startPairSafely(entry, partner, now);
     }
   }
@@ -133,10 +135,15 @@ export class Matchmaker {
    * fit the widening window; across the window the only requirement is that a
    * bot fallback is imminent for at least one of the two players.
    */
-  private pickPartner(a: QueueEntry, now: number, crossWindow: boolean): QueueEntry | null {
+  private pickPartner(
+    a: QueueEntry,
+    now: number,
+    crossWindow: boolean,
+    entries: QueueEntry[]
+  ): QueueEntry | null {
     let best: QueueEntry | null = null;
     let bestGap = Number.POSITIVE_INFINITY;
-    for (const b of this.sortedEntries()) {
+    for (const b of entries) {
       if (b.userId === a.userId || !this.isQueued(b.userId)) continue;
       const gap = Math.abs(a.trophies - b.trophies);
       const waited = Math.max(now - a.joinedAt, now - b.joinedAt);
@@ -235,10 +242,7 @@ export class Matchmaker {
   }
 
   private hasOtherHuman(userId: number): boolean {
-    for (const id of this.queue.keys()) {
-      if (id !== userId) return true;
-    }
-    return false;
+    return this.queue.size > (this.queue.has(userId) ? 1 : 0);
   }
 
   private sortedEntries(): QueueEntry[] {

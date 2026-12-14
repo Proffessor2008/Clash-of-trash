@@ -209,6 +209,13 @@ export const CARD_ORDER: CardId[] = [
   'glitch',
 ];
 
+const CARD_ID_SET = new Set<string>(CARD_ORDER);
+
+/** Own-ID whitelist: never use `in CARDS` — it accepts Object.prototype keys. */
+export function isCardId(value: unknown): value is CardId {
+  return typeof value === 'string' && CARD_ID_SET.has(value);
+}
+
 export const CARDS: Record<CardId, CardDef> = {
   fighter: {
     id: 'fighter',
@@ -1081,7 +1088,7 @@ export function isValidDeck(list: unknown): list is CardId[] {
   if (!Array.isArray(list) || list.length !== DECK_SIZE) return false;
   const set = new Set<string>();
   for (const item of list) {
-    if (typeof item !== 'string' || !(item in CARDS) || set.has(item)) return false;
+    if (!isCardId(item) || set.has(item)) return false;
     set.add(item);
   }
   return true;

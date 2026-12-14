@@ -36,7 +36,7 @@ import { countUpgradableCards, getClaimableMilestones } from './game/progression
 import { ArenaRenderer } from './game/renderer';
 import type { ChestDropWire, MatchEndWire, MatchState } from './game/net-protocol';
 import { CARD_ORDER } from './game/constants';
-import type { Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Team } from './game/types';
+import type { CardId, CardReward, Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Team } from './game/types';
 import { ApiError, ArenaApi, type DeckWire, type SessionWire } from './net/api';
 import { ONLINE_API_BASE, onlineSocketUrl } from './net/config';
 import { extrapolateOnline, hudFromState, resultFromEnd, resultFromOver, syncEngineFromState } from './net/remoteMatch';
@@ -156,12 +156,6 @@ export function App() {
     matchId: number;
     mode: string;
     baseHud: HudSnapshot;
-  } | null>(null);
-  const botMatchRef = useRef<{
-    socket: ArenaSocket;
-    api: ArenaApi;
-    matchId: number;
-    difficulty: Difficulty;
   } | null>(null);
   const onlineStateRef = useRef<MatchState | null>(null);
 
@@ -683,7 +677,7 @@ export function App() {
       draws: session.profile.draws,
       streak: session.profile.streak,
       cards,
-      claimedMilestones: engine.profile.claimedMilestones,
+      claimedMilestones: session.claimedMilestones ?? engine.profile.claimedMilestones,
     };
     engine.currentArena = getArenaForTrophies(engine.profile.trophies);
     const mainDeck = session.decks.find((deck) => deck.isMain) ?? session.decks[0];
@@ -703,7 +697,7 @@ export function App() {
     lobbySocketRef.current = socket;
     const off = socket.onMessage((msg) => {
       if (msg.t === 'battle.invite') {
-        if (onlineRef.current || botMatchRef.current) return;
+        if (onlineRef.current) return;
         setIncomingInvite({
           inviteId: msg.inviteId,
           from: msg.from ?? null,
@@ -713,7 +707,15 @@ export function App() {
       }
     });
     socket.onStatus(() => undefined);
-    void socket.connect(stored.token).catch(() => undefined);
+    void socket
+      .connect(() => {
+        const current = loadStoredSession();
+        if (!current) throw new Error('no_session');
+        const ticketApi = new ArenaApi(ONLINE_API_BASE);
+        ticketApi.setToken(current.token);
+        return ticketApi.wsTicket('lobby').then((result) => result.ticket);
+      })
+      .catch(() => undefined);
     return () => {
       off();
       socket.close();
@@ -813,17 +815,38 @@ export function App() {
       .catch(() => undefined);
   }, []);
 
-  const saveCardsToServer = useCallback(() => {
-    const engine = engineRef.current;
-    const api = accountRef.current?.api;
-    if (!engine || !api) return;
-    const cards: Record<string, { level: number; copies: number }> = {};
-    for (const id of CARD_ORDER) {
-      const entry = engine.profile.cards[id];
-      if (entry) cards[id] = { level: entry.level, copies: entry.copies };
-    }
-    void api.saveCards(cards, engine.profile.coins).catch(() => undefined);
-  }, []);
+  // Upgrades are still reflected locally immediately (the UI stays snappy),
+  // but the server is authoritative. On rejection we re-sync the real profile.
+  const upgradeOnServer = useCallback(
+    (cardId: CardId) => {
+      const api = accountRef.current?.api;
+      if (!api) return;
+      void api.upgradeCard(cardId).catch(() => {
+        void api
+          .me()
+          .then((session) => applyServerProfile(session, api))
+          .catch(() => undefined);
+      });
+    },
+    [applyServerProfile]
+  );
+
+  const claimMilestoneOnServer = useCallback(
+    (arenaIndex: number): Promise<CardReward[] | null> => {
+      const engine = engineRef.current;
+      if (!engine) return Promise.resolve(null);
+      const api = accountRef.current?.api;
+      if (!api) return Promise.resolve(engine.claimMilestone(arenaIndex));
+      return api
+        .claimMilestone(arenaIndex)
+        .then((result) => {
+          applyServerProfile(result, api);
+          return result.rewards;
+        })
+        .catch(() => null);
+    },
+    [applyServerProfile]
+  );
 
   // Friend invite links: /?friend=CODE adds the player automatically after sign-in
   useEffect(() => {
@@ -864,14 +887,9 @@ export function App() {
       online.socket.send({ t: 'match.input', action: 'forfeit' });
       online.socket.close();
     }
-    const bot = botMatchRef.current;
-    if (bot) {
-      bot.socket.send({ t: 'match.finished', matchId: bot.matchId });
-      bot.socket.close();
-    }
     onlineRef.current = null;
     onlineStateRef.current = null;
-    botMatchRef.current = null;
+    setBotReport(null);
     setOpponentAway(false);
     setTeammateAway(false);
     setSocketOnline(true);
@@ -890,19 +908,13 @@ export function App() {
 
   const leaveMatchToMenu = useCallback(() => {
     const online = onlineRef.current;
-    const bot = botMatchRef.current;
     if (online) {
       online.socket.send({ t: 'match.input', action: 'forfeit' });
       online.socket.close();
     }
-    if (bot) {
-      // Tell the server the bot match is over so presence returns to "online"
-      bot.socket.send({ t: 'match.finished', matchId: bot.matchId });
-      bot.socket.close();
-    }
     onlineRef.current = null;
-    botMatchRef.current = null;
     onlineStateRef.current = null;
+    setBotReport(null);
     setOpponentAway(false);
     setTeammateAway(false);
     setSocketOnline(true);
@@ -927,15 +939,6 @@ export function App() {
     if (!engine) return;
     const { info, socket } = handoff;
 
-    if (info.mode === 'bot') {
-      const difficulty = info.difficulty ?? 'normal';
-      botMatchRef.current = { socket, api: handoff.api, matchId: info.matchId, difficulty };
-      engine.setLocalRewards(false);
-      engine.startMatch('bot', difficulty);
-      setHud(engine.getSnapshot());
-      return;
-    }
-
     dragsRef.current.clear();
     syncDraggingSlots();
     engine.setLocalRewards(false);
@@ -949,15 +952,19 @@ export function App() {
       baseHud: engine.getSnapshot(),
     };
     onlineStateRef.current = null;
+    const isBotBattle = info.mode === 'bot';
     const opponentNames = info.opponents?.length
       ? info.opponents.map((entry) => entry.nick)
       : info.opponent
         ? [info.opponent.nick]
         : [];
-    setOnlineOpponent(opponentNames.join(' + ') || 'Соперник');
+    // Bot matches stay labelled as bot in the HUD, but the server now owns the
+    // simulation. The header shows "ИИ" (onlineOpponent stays null).
+    setOnlineOpponent(isBotBattle ? null : (opponentNames.join(' + ') || 'Соперник'));
     setOnlineTeammate(info.teammate ? `${info.teammate.nick} #${info.teammate.tag}` : null);
-    setOnlineOpponentAvatar(info.opponents?.[0]?.avatar ?? info.opponent?.avatar);
+    setOnlineOpponentAvatar(isBotBattle ? undefined : (info.opponents?.[0]?.avatar ?? info.opponent?.avatar));
     setOnlineEnd(null);
+    setBotReport(null);
     engine.mode = 'online';
     engine.phase = 'playing';
     // The engine drives every HUD snapshot: clear any result from a previous
@@ -978,11 +985,12 @@ export function App() {
         onlineStateRef.current = msg;
         syncEngineFromState(engine, msg, online.side, online.seat);
         const localSelected = engine.players.blue.selectedSlot;
-        setHud((prev) =>
-          prev
-            ? hudFromState(msg, online.side, online.baseHud, prev, localSelected, online.seat)
-            : prev
-        );
+        setHud((prev) => {
+          if (!prev) return prev;
+          const next = hudFromState(msg, online.side, online.baseHud, prev, localSelected, online.seat);
+          if (online.mode === 'bot') next.mode = 'bot';
+          return next;
+        });
       } else if (msg.t === 'match.over') {
         const result = resultFromOver(msg, online.side);
         // The engine is the source of every HUD snapshot; it must own the final
@@ -999,7 +1007,21 @@ export function App() {
         engine.phase = 'gameover';
         engine.result = result;
         setHud((prev) => (prev ? { ...prev, phase: 'gameover', result } : engine.getSnapshot()));
-        setOnlineEnd(msg);
+        if (online.mode === 'bot') {
+          setBotReport({
+            trophyDelta: msg.trophyDelta,
+            coins: msg.coins ?? 0,
+            cards: msg.cards?.length ?? 0,
+          });
+          // Preserve the pre-existing bot result UI: the rematch button is
+          // available and the one-off socket is closed after settlement.
+          onlineRef.current = null;
+          onlineStateRef.current = null;
+          setSocketOnline(true);
+          online.socket.close();
+        } else {
+          setOnlineEnd(msg);
+        }
         setChestDrop(msg.chest ?? null);
         setOpponentAway(false);
         setTeammateAway(false);
@@ -1023,37 +1045,8 @@ export function App() {
   }, [syncDraggingSlots]);
 
   useEffect(() => {
-    if (!hud || hud.phase !== 'gameover' || !hud.result) return;
-    const bot = botMatchRef.current;
-    if (!bot) return;
-    botMatchRef.current = null;
-    const result = hud.result;
-    bot.socket.send({ t: 'match.finished', matchId: bot.matchId });
-    bot.socket.close();
-
-    void (async () => {
-      try {
-        const response = await bot.api.reportBotResult({
-          winner: result.winner,
-          difficulty: bot.difficulty,
-          blueCrowns: result.blueCrowns,
-          redCrowns: result.redCrowns,
-          duration: result.durationPlayed,
-        });
-        setBotReport({ trophyDelta: response.trophyDelta, cards: response.cards.length, coins: response.coins });
-        setChestDrop(response.chest ?? null);
-        const session = await bot.api.me();
-        applyServerProfile(session, bot.api);
-      } catch {
-        setBotReport(null);
-      }
-    })();
-  }, [hud, applyServerProfile]);
-
-  useEffect(() => {
     return () => {
       onlineRef.current?.socket.close();
-      botMatchRef.current?.socket.close();
     };
   }, []);
 
@@ -1077,7 +1070,8 @@ export function App() {
   // Server-authoritative battles can not be paused, no matter how many players.
   // `onlineOpponent` covers the short window before the first authoritative state
   // arrives, when hud.mode may still hold the previous menu mode.
-  const isServerBattle = hud.mode === 'online' || hud.mode === '2v2' || onlineOpponent !== null;
+  const isServerBattle =
+    hud.mode === 'online' || hud.mode === '2v2' || onlineOpponent !== null || onlineRef.current?.mode === 'bot';
   const showActiveHud = hud.phase !== 'menu';
   const blueCitadelPct = Math.max(0, Math.min(100, (hud.blue.citadelHp / hud.blue.citadelMaxHp) * 100));
   const redCitadelPct = Math.max(0, Math.min(100, (hud.red.citadelHp / hud.red.citadelMaxHp) * 100));
@@ -1808,6 +1802,7 @@ export function App() {
                   deck={hud.decks.blue}
                   onRequireAuth={() => setPlayFlow('login')}
                   onLogout={() => {
+                    void accountRef.current?.api.logout().catch(() => undefined);
                     clearStoredSession();
                     accountRef.current = null;
                     setAccount(null);
@@ -1846,7 +1841,7 @@ export function App() {
                 }}
                 onUpgradeCard={(cardId) => {
                   const ok = engineRef.current?.upgradeCard(cardId) ?? false;
-                  if (ok) saveCardsToServer();
+                  if (ok) upgradeOnServer(cardId);
                   return ok;
                 }}
                 onClose={() => setMenuTab('battle')}
@@ -2209,7 +2204,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (onlineRef.current || botMatchRef.current) leaveMatchToMenu();
+                    if (onlineRef.current) leaveMatchToMenu();
                     else engineRef.current?.returnToMenu();
                   }}
                   className="flex-1 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
@@ -2369,7 +2364,7 @@ export function App() {
           }}
           onUpgradeCard={(cardId) => {
             const ok = engineRef.current?.upgradeCard(cardId) ?? false;
-            if (ok) saveCardsToServer();
+            if (ok) upgradeOnServer(cardId);
             return ok;
           }}
           onClose={() => setShowDeck(false)}
@@ -2381,7 +2376,7 @@ export function App() {
       {showArenas && (
         <ArenasModal
           profile={hud.profile}
-          onClaimMilestone={(idx) => engineRef.current?.claimMilestone(idx) ?? null}
+          onClaimMilestone={(idx) => claimMilestoneOnServer(idx)}
           onOpenDeck={() => setShowDeck(true)}
           onClose={() => setShowArenas(false)}
         />

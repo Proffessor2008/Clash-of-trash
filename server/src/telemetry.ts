@@ -1,4 +1,4 @@
-import { CARD_ORDER, CARDS } from '../../src/game/constants';
+import { CARD_ORDER, CARDS, isCardId } from '../../src/game/constants';
 import type { CardId, PlayerStats, Team } from '../../src/game/types';
 
 /**
@@ -108,7 +108,7 @@ export function buildCardTelemetryRows(
   for (const side of sides) {
     const seen = new Set<CardId>();
     for (const cardId of side.deck) {
-      if (seen.has(cardId) || !(cardId in CARDS)) continue;
+      if (seen.has(cardId) || !isCardId(cardId)) continue;
       seen.add(cardId);
       const cardStats = side.stats.byCard?.[cardId];
       rows.push({

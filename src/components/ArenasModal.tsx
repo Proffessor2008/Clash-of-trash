@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ARENAS, TROPHIES_PER_ARENA, getArenaForTrophies, getArenaProgress, getMasterTier } from '../game/arenas';
 import { CARDS } from '../game/constants';
 import { getMilestonePreviewLabel } from '../game/progression';
@@ -7,7 +7,7 @@ import { UnitRig } from './UnitRig';
 
 interface ArenasModalProps {
   profile: ProfileState;
-  onClaimMilestone: (arenaIndex: number) => CardReward[] | null;
+  onClaimMilestone: (arenaIndex: number) => CardReward[] | null | Promise<CardReward[] | null>;
   onOpenDeck?: () => void;
   onClose: () => void;
 }
@@ -71,16 +71,28 @@ export const ArenasModal: React.FC<ArenasModalProps> = ({
   onClose,
 }) => {
   const [openedReward, setOpenedReward] = useState<{ arenaName: string; cards: CardReward[] } | null>(null);
+  const [claiming, setClaiming] = useState<number | null>(null);
+  const pendingClaim = useRef(false);
 
   const currentArena = getArenaForTrophies(profile.trophies);
   const progress = getArenaProgress(profile.trophies);
   const masterTier = getMasterTier(profile.trophies);
 
   const handleClaim = (arena: ArenaTheme) => {
-    const cards = onClaimMilestone(arena.index);
-    if (cards) {
-      setOpenedReward({ arenaName: `Арена ${arena.roman}: ${arena.name}`, cards });
-    }
+    if (pendingClaim.current) return;
+    pendingClaim.current = true;
+    setClaiming(arena.index);
+    void Promise.resolve(onClaimMilestone(arena.index))
+      .then((cards) => {
+        if (cards) {
+          setOpenedReward({ arenaName: `Арена ${arena.roman}: ${arena.name}`, cards });
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        pendingClaim.current = false;
+        setClaiming(null);
+      });
   };
 
   return (
@@ -271,9 +283,10 @@ export const ArenasModal: React.FC<ArenasModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleClaim(arena)}
-                        className="animate-upgrade-glow px-3 py-2 rounded-xl bg-gradient-to-b from-emerald-300 to-emerald-500 hover:brightness-110 active:scale-95 text-slate-950 font-black text-[11px] uppercase leading-tight cursor-pointer transition-all"
+                        disabled={claiming === arena.index}
+                        className="animate-upgrade-glow px-3 py-2 rounded-xl bg-gradient-to-b from-emerald-300 to-emerald-500 hover:brightness-110 active:scale-95 text-slate-950 font-black text-[11px] uppercase leading-tight cursor-pointer transition-all disabled:opacity-60"
                       >
-                        Забрать
+                        {claiming === arena.index ? '…' : 'Забрать'}
                         <span className="block text-[9px] font-extrabold opacity-85 normal-case">
                           {getMilestonePreviewLabel(arena.index)}
                         </span>

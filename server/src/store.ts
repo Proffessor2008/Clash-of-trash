@@ -1,19 +1,24 @@
 import type {
+  BuyChestAtomicInput,
+  BuyChestAtomicResult,
   ChestDailyRecord,
   ChestRecord,
+  ClaimDailyChestAtomicResult,
   CreateChestInput,
   DeckRecord,
   FriendEntry,
   InviteRecord,
   LeaderboardRecord,
   MatchRecord,
+  OpenChestAtomicResult,
   ProfileRecord,
+  PublicUserRecord,
   Repo,
   UserRecord,
   UserWithSecret,
 } from './db';
-import type { CardId } from '../../src/game/types';
-import type { ChestTier } from '../../src/game/chests';
+import type { CardId, ProfileState } from '../../src/game/types';
+import type { ChestRewardBundle, ChestTier } from '../../src/game/chests';
 import type { FriendlyMode } from '../../src/game/friendlyModes';
 import type { ServerConfig } from './config';
 import type {
@@ -28,8 +33,11 @@ export interface DataStore {
   createUser(email: string, passHash: string, nick: string, now: number): Promise<UserRecord>;
   findUserByEmail(email: string): Promise<UserWithSecret | null>;
   findUserById(id: number): Promise<UserRecord | null>;
+  getPublicUsers(ids: number[]): Promise<PublicUserRecord[]>;
   updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void>;
   updateNick(userId: number, nick: string): Promise<void>;
+  getTokenVersion(userId: number): Promise<number>;
+  bumpTokenVersion(userId: number): Promise<number>;
 
   getProfile(userId: number): Promise<ProfileRecord>;
   recordRankedResult(userId: number, outcome: 'win' | 'loss' | 'draw', trophyDelta: number): Promise<ProfileRecord>;
@@ -49,6 +57,8 @@ export interface DataStore {
     }
   ): Promise<void>;
   saveCardProgress(userId: number, cards: Record<string, { level: number; copies: number }>): Promise<void>;
+  /** Atomic read-modify-write of profile, cards and milestones under a row lock. */
+  mutateProfile<T>(userId: number, mutator: (state: ProfileState) => T): Promise<T>;
 
   listDecks(userId: number): Promise<DeckRecord[]>;
   saveDeck(userId: number, slot: number, name: string, cards: CardId[]): Promise<DeckRecord>;
@@ -69,6 +79,14 @@ export interface DataStore {
   getChest(userId: number, id: number): Promise<ChestRecord | null>;
   createChest(userId: number, input: CreateChestInput): Promise<number>;
   markChestOpened(userId: number, id: number, now: number): Promise<boolean>;
+  openChestAtomic(userId: number, chestId: number, now: number): Promise<OpenChestAtomicResult>;
+  buyChestAtomic(userId: number, input: BuyChestAtomicInput): Promise<BuyChestAtomicResult>;
+  claimDailyChestAtomic(
+    userId: number,
+    day: string,
+    bundle: ChestRewardBundle,
+    now: number
+  ): Promise<ClaimDailyChestAtomicResult>;
   getChestDaily(userId: number, day: string): Promise<ChestDailyRecord>;
   recordChestWin(userId: number, day: string): Promise<number>;
   markChestDrop(userId: number, day: string): Promise<void>;
@@ -179,11 +197,20 @@ export class SqliteStore implements DataStore {
   public async findUserById(id: number): Promise<UserRecord | null> {
     return this.repo.findUserById(id);
   }
+  public async getPublicUsers(ids: number[]): Promise<PublicUserRecord[]> {
+    return this.repo.getPublicUsers(ids);
+  }
   public async updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void> {
     return this.repo.updateCosmetics(userId, avatar, banner);
   }
   public async updateNick(userId: number, nick: string): Promise<void> {
     return this.repo.updateNick(userId, nick);
+  }
+  public async getTokenVersion(userId: number): Promise<number> {
+    return this.repo.getTokenVersion(userId);
+  }
+  public async bumpTokenVersion(userId: number): Promise<number> {
+    return this.repo.bumpTokenVersion(userId);
   }
   public async getProfile(userId: number): Promise<ProfileRecord> {
     return this.repo.getProfile(userId);
@@ -223,6 +250,9 @@ export class SqliteStore implements DataStore {
     cards: Record<string, { level: number; copies: number }>
   ): Promise<void> {
     return this.repo.saveCardProgress(userId, cards);
+  }
+  public async mutateProfile<T>(userId: number, mutator: (state: ProfileState) => T): Promise<T> {
+    return this.repo.mutateProfile(userId, mutator);
   }
   public async listDecks(userId: number): Promise<DeckRecord[]> {
     return this.repo.listDecks(userId);
@@ -275,6 +305,20 @@ export class SqliteStore implements DataStore {
   }
   public async markChestOpened(userId: number, id: number, now: number): Promise<boolean> {
     return this.repo.markChestOpened(userId, id, now);
+  }
+  public async openChestAtomic(userId: number, chestId: number, now: number): Promise<OpenChestAtomicResult> {
+    return this.repo.openChestAtomic(userId, chestId, now);
+  }
+  public async buyChestAtomic(userId: number, input: BuyChestAtomicInput): Promise<BuyChestAtomicResult> {
+    return this.repo.buyChestAtomic(userId, input);
+  }
+  public async claimDailyChestAtomic(
+    userId: number,
+    day: string,
+    bundle: ChestRewardBundle,
+    now: number
+  ): Promise<ClaimDailyChestAtomicResult> {
+    return this.repo.claimDailyChestAtomic(userId, day, bundle, now);
   }
   public async getChestDaily(userId: number, day: string): Promise<ChestDailyRecord> {
     return this.repo.getChestDaily(userId, day);

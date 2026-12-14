@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
-import type { CardId } from '../../src/game/types';
-import type { ChestRewardBundle, ChestSource, ChestTier } from '../../src/game/chests';
+import type { CardId, CardReward, ProfileState } from '../../src/game/types';
+import { applyChestRewards, type ChestRewardBundle, type ChestSource, type ChestTier } from '../../src/game/chests';
 import type { FriendlyMode } from '../../src/game/friendlyModes';
 import { generateTag } from './auth';
 import {
@@ -27,6 +27,19 @@ export interface UserRecord {
 
 export interface UserWithSecret extends UserRecord {
   pass_hash: string;
+}
+
+export interface PublicUserRecord {
+  id: number;
+  nick: string;
+  tag: string;
+  avatar: string;
+  banner: string;
+  trophies: number;
+  level: number;
+  wins: number;
+  losses: number;
+  draws: number;
 }
 
 export interface ProfileRecord {
@@ -120,6 +133,26 @@ export interface CreateChestInput {
   now: number;
 }
 
+export type OpenChestAtomicResult =
+  | { ok: true; chest: ChestRecord; cards: CardReward[]; profile: ProfileRecord }
+  | { ok: false; reason: 'not_found' | 'already_opened' };
+
+export interface BuyChestAtomicInput {
+  tier: ChestTier;
+  price: number;
+  day: string;
+  rewards: ChestRewardBundle;
+  now: number;
+}
+
+export type BuyChestAtomicResult =
+  | { ok: true; chest: ChestRecord; coins: number; freeSlots: number; profile: ProfileRecord }
+  | { ok: false; reason: 'already_bought' | 'slots_full' | 'not_enough_coins' };
+
+export type ClaimDailyChestAtomicResult =
+  | { ok: true; cards: CardReward[]; profile: ProfileRecord }
+  | { ok: false; reason: 'already_claimed' };
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,7 +162,8 @@ CREATE TABLE IF NOT EXISTS users (
   tag TEXT NOT NULL UNIQUE,
   avatar TEXT NOT NULL DEFAULT '{}',
   banner TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  token_version INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS profiles (
   user_id INTEGER PRIMARY KEY,
@@ -221,6 +255,7 @@ CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status);
 CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status);
 CREATE INDEX IF NOT EXISTS idx_card_telemetry_day ON card_telemetry (day, mode);
+CREATE INDEX IF NOT EXISTS idx_profiles_rank ON profiles (trophies DESC, wins DESC, user_id);
 CREATE TABLE IF NOT EXISTS shop_lot_purchases (
   user_id INTEGER NOT NULL,
   day TEXT NOT NULL,
@@ -290,6 +325,11 @@ export class Repo {
     } catch {
       // column already exists
     }
+    try {
+      this.db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1');
+    } catch {
+      // column already exists
+    }
   }
 
   public ping(): void {
@@ -329,6 +369,36 @@ export class Repo {
     return row ? this.toUserWithSecret(row) : null;
   }
 
+  public getPublicUsers(ids: number[]): PublicUserRecord[] {
+    if (ids.length === 0) return [];
+    const placeholders = ids.map(() => '?').join(',');
+    const rows = this.db
+      .prepare(
+        `SELECT u.id, u.nick, u.tag, u.avatar, u.banner,
+                COALESCE(p.trophies, 0) AS trophies,
+                COALESCE(p.level, 1) AS level,
+                COALESCE(p.wins, 0) AS wins,
+                COALESCE(p.losses, 0) AS losses,
+                COALESCE(p.draws, 0) AS draws
+           FROM users u
+           LEFT JOIN profiles p ON p.user_id = u.id
+          WHERE u.id IN (${placeholders})`
+      )
+      .all(...ids) as Row[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar),
+      banner: String(row.banner),
+      trophies: Number(row.trophies),
+      level: Number(row.level),
+      wins: Number(row.wins),
+      losses: Number(row.losses),
+      draws: Number(row.draws),
+    }));
+  }
+
   public findUserByTag(tag: string): UserRecord | null {
     const row = this.db
       .prepare('SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE UPPER(tag) = UPPER(?)')
@@ -341,6 +411,18 @@ export class Repo {
       .prepare('SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE id = ?')
       .get(id) as Row | undefined;
     return row ? this.toUser(row) : null;
+  }
+
+  public getTokenVersion(userId: number): number {
+    const row = this.db.prepare('SELECT token_version FROM users WHERE id = ?').get(userId) as Row | undefined;
+    return row ? Number(row.token_version ?? 1) : 1;
+  }
+
+  public bumpTokenVersion(userId: number): number {
+    const row = this.db
+      .prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ? RETURNING token_version')
+      .get(userId) as Row | undefined;
+    return row ? Number(row.token_version) : 1;
   }
 
   private toUser(row: Row): UserRecord {
@@ -481,6 +563,245 @@ export class Repo {
       if (!/coins/i.test(error instanceof Error ? error.message : String(error))) throw error;
       this.db.exec("ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0");
       this.db.prepare(sql).run(...params);
+    }
+  }
+
+  /**
+   * Runs a synchronous mutation against a locked snapshot of the profile and
+   * persists only the changed rows in one transaction. Gameplay/reward helpers
+   * (applyCardUpgrade, claimArenaMilestone, settleRankedMatch) are synchronous
+   * and can be used directly as mutators.
+   */
+  public mutateProfile<T>(userId: number, mutator: (state: ProfileState) => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const profile = this.getProfile(userId);
+      const progress = this.getCardProgress(userId);
+      const cards = {} as ProfileState['cards'];
+      const before = new Map<CardId, { level: number; copies: number }>();
+      for (const id of CARD_ORDER) {
+        const current = progress[id] ?? { level: 1, copies: 0 };
+        cards[id] = { ...current };
+        before.set(id, { ...current });
+      }
+      const state: ProfileState = {
+        coins: profile.coins,
+        trophies: profile.trophies,
+        bestTrophies: profile.best_trophies,
+        wins: profile.wins,
+        losses: profile.losses,
+        draws: profile.draws,
+        streak: profile.streak,
+        cards,
+        claimedMilestones: this.getClaimedMilestones(userId),
+      };
+      const result = mutator(state);
+      this.saveProfileState(userId, {
+        coins: state.coins,
+        trophies: state.trophies,
+        bestTrophies: state.bestTrophies,
+        wins: state.wins,
+        losses: state.losses,
+        draws: state.draws,
+        streak: state.streak,
+      });
+      const changed: Record<string, { level: number; copies: number }> = {};
+      for (const id of CARD_ORDER) {
+        const next = state.cards[id];
+        const previous = before.get(id);
+        if (!next || (previous && previous.level === next.level && previous.copies === next.copies)) continue;
+        changed[id] = { level: next.level, copies: next.copies };
+      }
+      if (Object.keys(changed).length > 0) this.saveCardProgress(userId, changed);
+      this.saveClaimedMilestones(userId, state.claimedMilestones);
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback errors; the original failure is more useful
+      }
+      throw error;
+    }
+  }
+
+
+  /** Loads profile+cards+milestones inside an already-open SQLite transaction. */
+  private loadProfileStateForUpdate(userId: number): {
+    state: ProfileState;
+    before: Map<CardId, { level: number; copies: number }>;
+  } {
+    const profile = this.getProfile(userId);
+    const progress = this.getCardProgress(userId);
+    const cards = {} as ProfileState['cards'];
+    const before = new Map<CardId, { level: number; copies: number }>();
+    for (const id of CARD_ORDER) {
+      const current = progress[id] ?? { level: 1, copies: 0 };
+      cards[id] = { ...current };
+      before.set(id, { ...current });
+    }
+    return {
+      state: {
+        coins: profile.coins,
+        trophies: profile.trophies,
+        bestTrophies: profile.best_trophies,
+        wins: profile.wins,
+        losses: profile.losses,
+        draws: profile.draws,
+        streak: profile.streak,
+        cards,
+        claimedMilestones: this.getClaimedMilestones(userId),
+      },
+      before,
+    };
+  }
+
+  private persistProfileStateDiff(
+    userId: number,
+    state: ProfileState,
+    before: Map<CardId, { level: number; copies: number }>
+  ): void {
+    this.saveProfileState(userId, {
+      coins: state.coins,
+      trophies: state.trophies,
+      bestTrophies: state.bestTrophies,
+      wins: state.wins,
+      losses: state.losses,
+      draws: state.draws,
+      streak: state.streak,
+    });
+    const changed: Record<string, { level: number; copies: number }> = {};
+    for (const id of CARD_ORDER) {
+      const next = state.cards[id];
+      const previous = before.get(id);
+      if (!next || (previous && previous.level === next.level && previous.copies === next.copies)) continue;
+      changed[id] = { level: next.level, copies: next.copies };
+    }
+    if (Object.keys(changed).length > 0) this.saveCardProgress(userId, changed);
+    this.saveClaimedMilestones(userId, state.claimedMilestones);
+  }
+
+  public openChestAtomic(userId: number, chestId: number, now: number): OpenChestAtomicResult {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const chest = this.getChest(userId, chestId);
+      if (!chest) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'not_found' };
+      }
+      if (chest.openedAt !== null) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'already_opened' };
+      }
+      const loaded = this.loadProfileStateForUpdate(userId);
+      const cards = applyChestRewards(loaded.state, chest.rewards);
+      if (!this.markChestOpened(userId, chestId, now)) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'already_opened' };
+      }
+      this.persistProfileStateDiff(userId, loaded.state, loaded.before);
+      const profile = this.getProfile(userId);
+      this.db.exec('COMMIT');
+      return { ok: true, chest: { ...chest, openedAt: now }, cards, profile };
+    } catch (error) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // keep the original error
+      }
+      throw error;
+    }
+  }
+
+  public claimDailyChestAtomic(
+    userId: number,
+    day: string,
+    bundle: ChestRewardBundle,
+    now: number
+  ): ClaimDailyChestAtomicResult {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!this.claimChestBonus(userId, day, now)) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'already_claimed' };
+      }
+      const loaded = this.loadProfileStateForUpdate(userId);
+      const cards = applyChestRewards(loaded.state, bundle);
+      this.persistProfileStateDiff(userId, loaded.state, loaded.before);
+      const profile = this.getProfile(userId);
+      this.db.exec('COMMIT');
+      return { ok: true, cards, profile };
+    } catch (error) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // keep the original error
+      }
+      throw error;
+    }
+  }
+
+  public buyChestAtomic(userId: number, input: BuyChestAtomicInput): BuyChestAtomicResult {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const purchases = this.getChestShopPurchases(userId, input.day);
+      if (purchases.includes(input.tier)) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'already_bought' };
+      }
+      const existing = this.listChests(userId);
+      if (existing.length >= 4) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'slots_full' };
+      }
+      const profile = this.getProfile(userId);
+      if (profile.coins < input.price) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'not_enough_coins' };
+      }
+      const used = new Set(existing.map((chest) => chest.slot));
+      const slot = [0, 1, 2, 3].find((candidate) => !used.has(candidate));
+      if (slot === undefined) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, reason: 'slots_full' };
+      }
+
+      this.saveProfileState(userId, {
+        coins: profile.coins - input.price,
+        trophies: profile.trophies,
+        bestTrophies: profile.best_trophies,
+        wins: profile.wins,
+        losses: profile.losses,
+        draws: profile.draws,
+        streak: profile.streak,
+      });
+      const id = this.createChest(userId, {
+        slot,
+        tier: input.tier,
+        source: 'shop',
+        rewards: input.rewards,
+        now: input.now,
+      });
+      this.saveChestShopPurchase(userId, input.day, input.tier, input.now);
+      const chest = this.getChest(userId, id);
+      if (!chest) throw new Error('created chest disappeared');
+      const updatedProfile = this.getProfile(userId);
+      this.db.exec('COMMIT');
+      return {
+        ok: true,
+        chest,
+        coins: profile.coins - input.price,
+        freeSlots: Math.max(0, 4 - existing.length - 1),
+        profile: updatedProfile,
+      };
+    } catch (error) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // keep the original error
+      }
+      throw error;
     }
   }
 
@@ -808,9 +1129,10 @@ export class Repo {
         .prepare('INSERT INTO chest_daily (user_id, day, bonus_claimed_at) VALUES (?, ?, ?)')
         .run(userId, day, now);
       return true;
-    } catch {
-      // Another tab claimed the same day first.
-      return false;
+    } catch (error) {
+      // Only a concurrent claim is a normal failure; real DB errors must surface.
+      if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) return false;
+      throw error;
     }
   }
 
@@ -1089,16 +1411,28 @@ export class Repo {
   }
 
   public respondInvite(id: number, userId: number, accept: boolean, now: number): InviteRecord | null {
-    const invite = this.getInvite(id);
-    if (!invite || invite.toId !== userId || invite.status !== 'pending') return null;
-    if (invite.expiresAt <= now) {
-      this.db.prepare("UPDATE invites SET status = 'expired' WHERE id = ?").run(id);
+    const row = this.db
+      .prepare(
+        "UPDATE invites SET status = ? WHERE id = ? AND to_id = ? AND status = 'pending' AND expires_at > ? RETURNING *"
+      )
+      .get(accept ? 'accepted' : 'declined', id, userId, now) as Row | undefined;
+    if (!row) {
+      this.db
+        .prepare(
+          "UPDATE invites SET status = 'expired' WHERE id = ? AND to_id = ? AND status = 'pending' AND expires_at <= ?"
+        )
+        .run(id, userId, now);
       return null;
     }
-    this.db
-      .prepare('UPDATE invites SET status = ? WHERE id = ?')
-      .run(accept ? 'accepted' : 'declined', id);
-    return { ...invite, status: accept ? 'accepted' : 'declined' };
+    return {
+      id: Number(row.id),
+      fromId: Number(row.from_id),
+      toId: Number(row.to_id),
+      status: String(row.status) as InviteRecord['status'],
+      matchId: row.match_id === null ? null : Number(row.match_id),
+      expiresAt: Number(row.expires_at),
+      friendlyMode: String(row.friendly_mode ?? 'standard') as FriendlyMode,
+    };
   }
 
   public expireInvites(now: number): number {

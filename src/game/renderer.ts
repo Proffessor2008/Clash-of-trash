@@ -721,20 +721,19 @@ export class ArenaRenderer {
     this.drawShadows(ctx, engine, t);
 
     // 10. Depth-sorted ground layer (towers + ground units + buildings)
-    type DrawItem = { y: number; draw: () => void };
+    type DrawItem = { y: number; tower?: Tower; unit?: Unit };
     const groundItems: DrawItem[] = [];
     for (const tw of engine.towers) {
-      if (!tw.destroyed) {
-        groundItems.push({ y: tw.y, draw: () => this.drawTower(ctx, tw, t) });
-      }
+      if (!tw.destroyed) groundItems.push({ y: tw.y, tower: tw });
     }
     for (const u of engine.units) {
-      if (u.moveLayer === 'ground') {
-        groundItems.push({ y: u.y, draw: () => this.drawUnit(ctx, u, t) });
-      }
+      if (u.moveLayer === 'ground') groundItems.push({ y: u.y, unit: u });
     }
     groundItems.sort((a, b) => a.y - b.y);
-    for (const item of groundItems) item.draw();
+    for (const item of groundItems) {
+      if (item.tower) this.drawTower(ctx, item.tower, t);
+      else if (item.unit) this.drawUnit(ctx, item.unit, t);
+    }
 
     // 11. Melee & 360° whirlwind energy slash arcs
     this.drawSlashes(ctx, engine);

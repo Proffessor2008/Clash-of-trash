@@ -5,6 +5,7 @@ import { loadConfig } from '../src/config';
 import { createApp, type AppHandle } from '../src/app';
 import type { CardId } from '../../src/game/types';
 import { CARDS as CARD_DEFS, CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
+import { maybeDropChest } from '../src/chests';
 
 const CARDS: CardId[] = [
   'bulwark', 'archer', 'medic', 'stalker', 'mortar', 'fighter', 'frost', 'orb',
@@ -15,6 +16,7 @@ const config = loadConfig({
   host: '127.0.0.1',
   dbPath: ':memory:',
   authSecret: 'test-secret',
+  rateLimitEnabled: false,
   matchWindowMs: 900,
   queueTickMs: 40,
   inviteTtlMs: 8000,
@@ -89,9 +91,16 @@ class TestClient {
     });
   }
 
-  public static open(token: string): Promise<TestClient> {
+  public static async open(token: string): Promise<TestClient> {
+    const ticketResponse = await fetch(base + '/api/ws-ticket', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ role: 'game' }),
+    });
+    if (!ticketResponse.ok) throw new Error(`ws ticket failed: ${ticketResponse.status}`);
+    const ticket = ((await ticketResponse.json()) as { ticket: string }).ticket;
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${wsBase}?token=${encodeURIComponent(token)}`);
+      const ws = new WebSocket(`${wsBase}?ticket=${encodeURIComponent(ticket)}`);
       ws.once('open', () => resolve(new TestClient(ws)));
       ws.once('error', reject);
     });
@@ -638,57 +647,54 @@ test('дружеский бой: сервер симулирует, но рей�
   cb.close();
 });
 
-test('награды за бой с ботом считает сервер', async () => {
+test('серверный бот-матч: бой симулируется и поражение сохраняется', async () => {
   const player = await register();
-  const before = await api('GET', '/api/me', undefined, player.token);
-  assert.equal(before.body.profile.trophies, 0);
+  const client = await TestClient.open(player.token);
+  await client.next('hello');
+  client.send({ t: 'queue.join' });
 
-  const win = await api(
+  const start = await client.next('match.start', 5000);
+  assert.equal(start.mode, 'bot');
+  assert.equal(start.ranked, true);
+  assert.equal(start.opponent, null);
+
+  const state = await client.nextWhere('match.state', (msg) => msg.matchId === start.matchId, 4000);
+  assert.equal(state.towers.length, 6);
+  assert.equal(state.blue.hand.length, 4);
+
+  const legacy = await api(
     'POST',
     '/api/match/bot-result',
-    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 140 },
+    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 90 },
     player.token
   );
-  assert.equal(win.status, 200);
-  assert.ok(win.body.trophyDelta > 0, 'победа должна давать кубки');
-  assert.equal(win.body.cards.length, 3, 'за победу три карты');
+  assert.equal(legacy.status, 404, 'клиент не может сам сообщить результат боя с ботом');
+
+  client.send({ t: 'match.input', action: 'forfeit' });
+  const end = await client.next('match.end', 5000);
+  assert.equal(end.matchId, start.matchId);
+  assert.equal(end.byForfeit, true);
+  assert.equal(end.winner, 'red');
 
   const after = await api('GET', '/api/me', undefined, player.token);
-  assert.ok(after.body.profile.trophies > 0);
-  assert.equal(after.body.profile.wins, 1);
-  const totalCopies = Object.values(after.body.cards as Record<string, { copies: number }>).reduce(
-    (sum, card) => sum + card.copies,
-    0
-  );
-  assert.ok(totalCopies >= 3, 'дубликаты карт должны сохраниться на сервере');
-
-  const loss = await api(
-    'POST',
-    '/api/match/bot-result',
-    { winner: 'red', difficulty: 'normal', blueCrowns: 0, redCrowns: 1, duration: 60 },
-    player.token
-  );
-  assert.equal(loss.status, 200);
-  assert.ok(loss.body.profile.trophies >= 0, 'кубки не уходят в минус');
-  assert.equal(loss.body.profile.losses, 1);
+  assert.ok(after.body.profile.trophies >= 0, 'кубки не уходят в минус');
+  assert.equal(after.body.profile.losses, 1);
 
   const history = await api('GET', '/api/history', undefined, player.token);
-  assert.equal(history.status, 200);
-  assert.ok(history.body.matches.length >= 2);
   const botMatch = history.body.matches.find((match: { mode: string }) => match.mode === 'bot');
+  assert.ok(botMatch);
   assert.equal(botMatch.mySide, 'blue');
   assert.equal(botMatch.winner, 'red');
+  client.close();
 });
 
 test('лидерборд: кубки, места и текущий игрок', async () => {
   const player = await register();
-  const win = await api(
-    'POST',
-    '/api/match/bot-result',
-    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 100 },
-    player.token
-  );
-  assert.equal(win.status, 200);
+  await app.store.mutateProfile(player.user.id, (state) => {
+    state.trophies = 40;
+    state.bestTrophies = 40;
+    state.wins = 2;
+  });
 
   const board = await api('GET', '/api/leaderboard?limit=100', undefined, player.token);
   assert.equal(board.status, 200);
@@ -873,21 +879,15 @@ test('сундуки: четыре слота пусты, бонус дня от
 
 test('сундуки: победа в рейтинге может дать сундук, открытие выдаёт награды один раз', async () => {
   const me = await register();
-  const result = await api(
-    'POST',
-    '/api/match/bot-result',
-    { winner: 'blue', difficulty: 'normal', blueCrowns: 1, redCrowns: 0, duration: 90 },
-    me.token
-  );
-  assert.equal(result.status, 200, JSON.stringify(result.body));
-  assert.ok(result.body.chest, 'при rng=0.1 и первой победе сундук должен выпасть');
+  const chest = await maybeDropChest(app.store, config, me.user.id);
+  assert.ok(chest, 'при rng=0.1 и первой победе сундук должен выпасть');
 
   const afterWin = await api('GET', '/api/chests', undefined, me.token);
   assert.equal(afterWin.status, 200, JSON.stringify(afterWin.body));
   assert.equal(afterWin.body.winsToday, 1);
   const filled = afterWin.body.slots.filter((slot: any) => slot !== null);
   assert.equal(filled.length, 1);
-  assert.equal(filled[0].tier, result.body.chest.tier);
+  assert.equal(filled[0].tier, chest.tier);
 
   const opened = await api('POST', `/api/chests/${filled[0].id}/open`, {}, me.token);
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
@@ -906,13 +906,7 @@ test('сундуки: победа в рейтинге может дать су�
 test('сундуки: после четырёх побед новые не выпадают, даже если слоты свободны', async () => {
   const me = await register();
   for (let index = 0; index < 5; index += 1) {
-    const result = await api(
-      'POST',
-      '/api/match/bot-result',
-      { winner: 'blue', difficulty: 'normal', blueCrowns: 1, redCrowns: 0, duration: 60 },
-      me.token
-    );
-    assert.equal(result.status, 200, JSON.stringify(result.body));
+    await maybeDropChest(app.store, config, me.user.id);
   }
 
   const chests = await api('GET', '/api/chests', undefined, me.token);
@@ -927,14 +921,8 @@ test('сундуки: после четырёх побед новые не вы�
   const afterOpen = await api('GET', '/api/chests', undefined, me.token);
   assert.equal(afterOpen.body.slots.filter((slot: any) => slot !== null).length, 3);
 
-  const sixth = await api(
-    'POST',
-    '/api/match/bot-result',
-    { winner: 'blue', difficulty: 'normal', blueCrowns: 1, redCrowns: 0, duration: 60 },
-    me.token
-  );
-  assert.equal(sixth.status, 200, JSON.stringify(sixth.body));
-  assert.equal(sixth.body.chest, null, 'после четырёх побед сундук не падает даже при свободном слоте');
+  const sixth = await maybeDropChest(app.store, config, me.user.id);
+  assert.equal(sixth, null, 'после четырёх побед сундук не падает даже при свободном слоте');
   const afterSixth = await api('GET', '/api/chests', undefined, me.token);
   assert.equal(afterSixth.body.winsToday, 5);
 });
@@ -942,8 +930,9 @@ test('сундуки: после четырёх побед новые не вы�
 
 test('сундуки: магазин продаёт три тира за монеты и ограничивает покупки', async () => {
   const me = await register();
-  const purse = await api('PUT', '/api/cards', { cards: {}, coins: 5000 }, me.token);
-  assert.equal(purse.status, 200, JSON.stringify(purse.body));
+  await app.store.mutateProfile(me.user.id, (state) => {
+    state.coins = 5000;
+  });
 
   const shop = await api('GET', '/api/shop', undefined, me.token);
   assert.equal(shop.status, 200, JSON.stringify(shop.body));
@@ -980,8 +969,132 @@ test('сундуки: магазин продаёт три тира за мон�
   assert.ok(chests.body.slots.some((slot: any) => slot?.source === 'shop'));
 
   const broke = await register();
-  await api('PUT', '/api/cards', { cards: {}, coins: 0 }, broke.token);
   const noMoney = await api('POST', '/api/chests/shop/buy', { tier: 'common' }, broke.token);
   assert.equal(noMoney.status, 400);
   assert.equal(noMoney.body.error.code, 'not_enough_coins');
+});
+
+test('безопасность: prototype-колода и прямая запись прогресса отклоняются', async () => {
+  const player = await register();
+  const badDeck = ['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString'];
+  const deck = await api('PUT', '/api/decks/0', { name: 'bad', cards: badDeck }, player.token);
+  assert.equal(deck.status, 400);
+
+  const legacy = await api('PUT', '/api/cards', { cards: {}, coins: 1_000_000 }, player.token);
+  assert.equal(legacy.status, 404);
+
+  const upgrade = await api('POST', `/api/cards/${CARD_ORDER[0]}/upgrade`, {}, player.token);
+  assert.equal(upgrade.status, 409, 'без копий апгрейд невозможен');
+});
+
+test('апгрейд карты: сервер списывает копии и монеты, старые эндпоинты закрыты', async () => {
+  const player = await register();
+  const cardId = CARD_ORDER[0];
+  await app.store.mutateProfile(player.user.id, (state) => {
+    state.coins = 1000;
+    state.cards[cardId].copies = 10;
+  });
+  const upgraded = await api('POST', `/api/cards/${cardId}/upgrade`, {}, player.token);
+  assert.equal(upgraded.status, 200, JSON.stringify(upgraded.body));
+  assert.equal(upgraded.body.cards[cardId].level, 2);
+  assert.ok(upgraded.body.profile.coins < 1000, 'монеты должны быть списаны');
+
+  const legacy = await api(
+    'PUT',
+    '/api/cards',
+    { cards: { [cardId]: { level: 10, copies: 1_000_000 } }, coins: 9_999_999 },
+    player.token
+  );
+  assert.equal(legacy.status, 404);
+  const me = await api('GET', '/api/me', undefined, player.token);
+  assert.equal(me.body.cards[cardId].level, 2);
+  assert.ok(me.body.profile.coins < 1000);
+});
+
+test('HTTP: битый JSON и некорректный percent-encoding не роняют процесс', async () => {
+  const brokenJson = await fetch(base + '/api/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{',
+  });
+  assert.equal(brokenJson.status, 400);
+  await brokenJson.text();
+
+  const brokenUri = await fetch(base + '/api/users/%E0%A4%A');
+  assert.equal(brokenUri.status, 400);
+  await brokenUri.text();
+
+  const health = await api('GET', '/api/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.body.db, 'ok');
+});
+
+test('WS: долгоживущий токен в query больше не принимается', async () => {
+  const player = await register();
+  await new Promise<void>((resolve, reject) => {
+    const ws = new WebSocket(`${wsBase}?token=${encodeURIComponent(player.token)}`);
+    const timer = setTimeout(() => reject(new Error('ws response timeout')), 3000);
+    ws.once('open', () => {
+      clearTimeout(timer);
+      ws.close();
+      reject(new Error('token query was accepted'));
+    });
+    ws.once('unexpected-response', (_request, response) => {
+      clearTimeout(timer);
+      assert.equal(response.statusCode, 401);
+      response.resume();
+      resolve();
+    });
+    ws.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+});
+
+test('сессии: logout отзывает все токены пользователя', async () => {
+  const player = await register();
+  const me = await api('GET', '/api/me', undefined, player.token);
+  assert.equal(me.status, 200);
+  const fresh = me.body.token as string;
+
+  const logout = await api('POST', '/api/auth/logout', {}, fresh);
+  assert.equal(logout.status, 200);
+
+  const after = await api('GET', '/api/me', undefined, fresh);
+  assert.equal(after.status, 401);
+  const old = await api('GET', '/api/me', undefined, player.token);
+  assert.equal(old.status, 401);
+});
+
+test('сундуки: параллельная покупка не даёт бесплатный сундук', async () => {
+  const me = await register();
+  await app.store.mutateProfile(me.user.id, (state) => {
+    state.coins = 1000;
+  });
+  const [first, second] = await Promise.all([
+    api('POST', '/api/chests/shop/buy', { tier: 'common' }, me.token),
+    api('POST', '/api/chests/shop/buy', { tier: 'common' }, me.token),
+  ]);
+  assert.equal([first.status, second.status].filter((status) => status === 200).length, 1);
+  assert.equal([first.status, second.status].filter((status) => status === 409).length, 1);
+
+  const after = await api('GET', '/api/me', undefined, me.token);
+  assert.equal(after.body.profile.coins, 700);
+  const chests = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(chests.body.slots.filter((slot: any) => slot !== null).length, 1);
+});
+
+test('сундуки: параллельное открытие награждает ровно один раз', async () => {
+  const me = await register();
+  const chest = await maybeDropChest(app.store, config, me.user.id);
+  assert.ok(chest);
+  const [first, second] = await Promise.all([
+    api('POST', `/api/chests/${chest.id}/open`, {}, me.token),
+    api('POST', `/api/chests/${chest.id}/open`, {}, me.token),
+  ]);
+  assert.equal([first.status, second.status].filter((status) => status === 200).length, 1);
+  assert.equal([first.status, second.status].filter((status) => status === 409).length, 1);
+  const after = await api('GET', '/api/chests', undefined, me.token);
+  assert.equal(after.body.slots.filter((slot: any) => slot !== null).length, 0);
 });

@@ -1,5 +1,5 @@
 import { GameEngine } from '../../src/game/engine';
-import type { CardId, EffectEvent, PlayerStats, Team } from '../../src/game/types';
+import type { CardId, Difficulty, EffectEvent, PlayerStats, Team } from '../../src/game/types';
 import type { MatchResult } from '../../src/game/types';
 import { OnlineSoundRecorder } from './onlineAudio';
 import type {
@@ -23,12 +23,14 @@ export interface BattlePlayer {
   bot?: boolean;
 }
 
-export type BattleMode = 'ranked' | 'friendly' | '2v2';
+export type BattleMode = 'ranked' | 'friendly' | '2v2' | 'bot';
 
 export interface BattleResult {
   matchId: number;
   mode: BattleMode;
   ranked: boolean;
+  /** Difficulty of the AI seat, used when settling a bot match. */
+  difficulty?: Difficulty;
   winner: Team | 'draw';
   blueCrowns: number;
   redCrowns: number;
@@ -47,7 +49,10 @@ export interface BattleOptions {
   mode: BattleMode;
   ranked: boolean;
   players: BattlePlayer[];
+  difficulty?: Difficulty;
   onState: (userId: number, state: MatchState) => void;
+  /** Optional raw path: lets the hub JSON-serialize one snapshot for all players. */
+  onStateRaw?: (userId: number, payload: string) => void;
   onEnd: (result: BattleResult) => void;
   tickMs?: number;
   now?: () => number;
@@ -63,6 +68,7 @@ export class Battle {
   public readonly matchId: number;
   public readonly mode: BattleMode;
   public readonly ranked: boolean;
+  public readonly difficulty: Difficulty;
   private readonly engine: GameEngine;
   private readonly soundRecorder: OnlineSoundRecorder;
   private readonly players: BattlePlayer[];
@@ -80,6 +86,7 @@ export class Battle {
     this.mode = options.mode;
     this.ranked = options.ranked;
     this.players = options.players;
+    this.difficulty = options.difficulty ?? 'normal';
     this.now = options.now ?? Date.now;
     this.lastTickAt = this.now();
 
@@ -107,6 +114,7 @@ export class Battle {
           : undefined,
       }
     );
+    this.engine.difficulty = this.difficulty;
     for (const player of this.players) {
       if (player.userId === null || player.bot) {
         this.engine.setSeatAi(player.team, player.seat, true);
@@ -175,6 +183,7 @@ export class Battle {
         mode: this.mode,
         ranked: this.ranked,
         winner,
+        difficulty: this.difficulty,
         blueCrowns: snap.blue.crowns,
         redCrowns: snap.red.crowns,
         duration: Math.round(this.engine.elapsed),
@@ -335,6 +344,7 @@ export class Battle {
       matchId: this.matchId,
       mode: this.mode,
       ranked: this.ranked,
+      difficulty: this.difficulty,
       winner: result.winner,
       blueCrowns: result.blueCrowns,
       redCrowns: result.redCrowns,
@@ -392,6 +402,13 @@ export class Battle {
 
   private broadcast(): void {
     const state = this.snapshot();
+    if (this.options.onStateRaw) {
+      const payload = JSON.stringify(state);
+      for (const player of this.players) {
+        if (player.userId !== null) this.options.onStateRaw(player.userId, payload);
+      }
+      return;
+    }
     for (const player of this.players) {
       if (player.userId !== null) this.options.onState(player.userId, state);
     }

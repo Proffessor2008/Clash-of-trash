@@ -119,6 +119,7 @@ export class ArenaSocket {
   private reconnectAttempt = 0;
   private closedByUser = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private authProvider: (() => Promise<string>) | null = null;
 
   constructor(private readonly url: string) {}
 
@@ -132,9 +133,32 @@ export class ArenaSocket {
     return () => this.statusHandlers.delete(handler);
   }
 
-  public connect(token: string): Promise<void> {
+  /**
+   * `provider` fetches a fresh one-shot ticket for every connection attempt.
+   * The long-lived bearer token never appears in the WebSocket URL.
+   */
+  public connect(provider: () => Promise<string>): Promise<void> {
+    this.authProvider = provider;
+    this.closedByUser = false;
+    return this.openSocket();
+  }
+
+  private async openSocket(): Promise<void> {
+    const provider = this.authProvider;
+    if (!provider) throw new Error('socket_auth_missing');
+    let ticket: string;
+    try {
+      ticket = await provider();
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (status === 401 || status === 403 || (error instanceof Error && error.message === 'no_session')) {
+        // Auth/session is gone; retrying forever would only spam the API.
+        this.closedByUser = true;
+      }
+      throw error;
+    }
     return new Promise((resolve, reject) => {
-      const url = `${this.url}${this.url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+      const url = `${this.url}${this.url.includes('?') ? '&' : '?'}ticket=${encodeURIComponent(ticket)}`;
       const ws = new WebSocket(url);
       this.ws = ws;
       ws.onopen = () => {
@@ -156,7 +180,7 @@ export class ArenaSocket {
       ws.onclose = () => {
         this.emitStatus(false);
         this.ws = null;
-        if (!this.closedByUser) this.scheduleReconnect(token);
+        if (!this.closedByUser) this.scheduleReconnect();
       };
     });
   }
@@ -182,13 +206,15 @@ export class ArenaSocket {
     for (const handler of this.statusHandlers) handler(connected);
   }
 
-  private scheduleReconnect(token: string): void {
+  private scheduleReconnect(): void {
     if (this.reconnectTimer) return;
     const delay = Math.min(15_000, 800 * Math.pow(2, this.reconnectAttempt));
     this.reconnectAttempt += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.connect(token).catch(() => this.scheduleReconnect(token));
+      this.openSocket().catch(() => {
+        if (!this.closedByUser) this.scheduleReconnect();
+      });
     }, delay);
   }
 }

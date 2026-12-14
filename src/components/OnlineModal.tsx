@@ -75,6 +75,7 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
   const socketRef = useRef<ArenaSocket | null>(null);
   const autoQueuedRef = useRef(false);
   const unsubRef = useRef<(() => void) | null>(null);
+  const statusUnsubRef = useRef<(() => void) | null>(null);
   const apiRef = useRef<ArenaApi | null>(null);
   const sessionRef = useRef<SessionWire | null>(null);
   const handoffRef = useRef(false);
@@ -168,12 +169,12 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
   );
 
   const connectSocket = useCallback(
-    async (activeSession: SessionWire) => {
+    async () => {
       const socket = new ArenaSocket(socketUrl);
       socketRef.current = socket;
-      socket.onStatus(setConnected);
+      statusUnsubRef.current = socket.onStatus(setConnected);
       unsubRef.current = socket.onMessage(handleMessage);
-      await socket.connect(activeSession.token);
+      await socket.connect(() => api.wsTicket().then((result) => result.ticket));
       apiRef.current = api;
       return socket;
     },
@@ -188,7 +189,7 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
       sessionRef.current = next;
       setStage('lobby');
       onSession?.(next, api);
-      await connectSocket(next);
+      await connectSocket();
       await refreshFriends();
     },
     [api, connectSocket, refreshFriends]
@@ -229,6 +230,8 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
     return () => {
       unsubRef.current?.();
       unsubRef.current = null;
+      statusUnsubRef.current?.();
+      statusUnsubRef.current = null;
       if (!handoffRef.current) {
         socketRef.current?.close();
         socketRef.current = null;
@@ -309,6 +312,7 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
   };
 
   const logout = () => {
+    void apiRef.current?.logout().catch(() => undefined);
     socketRef.current?.close();
     socketRef.current = null;
     clearStoredSession();

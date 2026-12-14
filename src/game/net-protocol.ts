@@ -235,7 +235,7 @@ export interface OpponentReconnectedWire {
 export interface MatchResumeWire {
   t: 'match.resume';
   matchId: number;
-  mode: 'ranked' | 'friendly' | '2v2';
+  mode: 'ranked' | 'friendly' | '2v2' | 'bot';
   ranked: boolean;
   side: Team;
   friendlyMode?: FriendlyMode;
@@ -243,6 +243,7 @@ export interface MatchResumeWire {
   teammate?: OpponentWire | null;
   opponents?: OpponentWire[];
   opponent: OpponentWire | null;
+  difficulty?: 'normal' | 'tactician';
 }
 
 export type DraftMode = 'draft' | 'megadraft';

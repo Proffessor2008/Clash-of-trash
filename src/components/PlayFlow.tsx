@@ -67,6 +67,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const sessionRef = useRef<SessionWire | null>(null);
   const socketRef = useRef<ArenaSocket | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
+  const statusUnsubRef = useRef<(() => void) | null>(null);
   const handoffRef = useRef(false);
   const deadlineRef = useRef<number | null>(null);
   const rejoinRef = useRef(false);
@@ -115,6 +116,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
             teammate: msg.teammate,
             opponents: msg.opponents,
             opponent: msg.opponent,
+            difficulty: msg.difficulty,
           },
           socket,
           api,
@@ -165,14 +167,14 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       unsubRef.current = socket.onMessage(handleMessage);
       // After an automatic reconnect, re-ask the server: it either re-queues us
       // or resends the bot match that was already created.
-      socket.onStatus((connected) => {
+      statusUnsubRef.current = socket.onStatus((connected) => {
         if (!connected || handoffRef.current || !joinedRef.current || draftRef.current) return;
         if (!acceptInviteId && !inviteTo) {
           socket.send({ t: mode === 'duo' ? 'duo.queue.poll' : 'queue.poll' });
         }
       });
       try {
-        await socket.connect(next.token);
+        await socket.connect(() => api.wsTicket().then((result) => result.ticket));
         if (handoffRef.current) return;
         joinedRef.current = true;
         socket.send(
@@ -229,6 +231,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   useEffect(() => {
     if (stage !== 'searching' || inviteTo || acceptInviteId) return;
     rejoinRef.current = false;
+    let rejoinTimer = 0;
     const timer = window.setInterval(() => {
       if (deadlineRef.current === null) return;
       const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
@@ -239,13 +242,16 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         // If the start packet was lost, ask again: the server resends the
         // already-created bot match instead of starting a second 10s window.
         rejoinRef.current = true;
-        window.setTimeout(
+        rejoinTimer = window.setTimeout(
           () => socketRef.current?.send({ t: mode === 'duo' ? 'duo.queue.poll' : 'queue.poll' }),
           1200
         );
       }
     }, 250);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(rejoinTimer);
+    };
   }, [stage, inviteTo, acceptInviteId, mode]);
 
   useEffect(() => {
@@ -254,6 +260,9 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         socketRef.current?.send({ t: 'draft.cancel', draftId: draftRef.current.draftId });
       }
       unsubRef.current?.();
+      unsubRef.current = null;
+      statusUnsubRef.current?.();
+      statusUnsubRef.current = null;
       if (!handoffRef.current) {
         socketRef.current?.close();
         socketRef.current = null;

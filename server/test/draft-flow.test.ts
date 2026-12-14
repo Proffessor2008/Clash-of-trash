@@ -9,6 +9,7 @@ const config = loadConfig({
   host: '127.0.0.1',
   dbPath: ':memory:',
   authSecret: 'draft-test',
+  rateLimitEnabled: false,
   matchWindowMs: 800,
   queueTickMs: 40,
   inviteTtlMs: 8000,
@@ -61,8 +62,8 @@ class Client {
   public messages: any[] = [];
   private waiters: Array<{ type: string; resolve: (msg: any) => void; timer: NodeJS.Timeout }> = [];
 
-  constructor(token: string) {
-    this.ws = new WebSocket(wsBase + '?token=' + encodeURIComponent(token));
+  constructor(ticket: string) {
+    this.ws = new WebSocket(wsBase + '?ticket=' + encodeURIComponent(ticket));
     this.ws.on('message', (data) => {
       const msg = JSON.parse(data.toString());
       const index = this.waiters.findIndex((waiter) => waiter.type === msg.t);
@@ -81,6 +82,19 @@ class Client {
       this.ws.once('open', () => resolve());
       this.ws.once('error', reject);
     });
+  }
+
+  public static async connect(token: string): Promise<Client> {
+    const response = await fetch(base + '/api/ws-ticket', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ role: 'game' }),
+    });
+    if (!response.ok) throw new Error('ws ticket failed: ' + response.status);
+    const { ticket } = (await response.json()) as { ticket: string };
+    const client = new Client(ticket);
+    await client.open();
+    return client;
   }
 
   public send(message: unknown): void {
@@ -115,9 +129,8 @@ test('Hub: приглашение в Мегавыбор запускает др�
   const incoming = await api('GET', '/api/friends', undefined, b.token);
   await api('POST', '/api/friends/' + incoming.incoming[0].friendshipId + '/accept', {}, b.token);
 
-  const ca = new Client(a.token);
-  const cb = new Client(b.token);
-  await Promise.all([ca.open(), cb.open()]);
+  const ca = await Client.connect(a.token);
+  const cb = await Client.connect(b.token);
   await Promise.all([ca.next('hello'), cb.next('hello')]);
 
   ca.send({ t: 'battle.invite', toUserId: b.user.id, friendlyMode: 'megadraft' });
@@ -158,9 +171,8 @@ test('Hub: обычный драфт передаёт ход после выбо
   const incoming = await api('GET', '/api/friends', undefined, b.token);
   await api('POST', '/api/friends/' + incoming.incoming[0].friendshipId + '/accept', {}, b.token);
 
-  const ca = new Client(a.token);
-  const cb = new Client(b.token);
-  await Promise.all([ca.open(), cb.open()]);
+  const ca = await Client.connect(a.token);
+  const cb = await Client.connect(b.token);
   await Promise.all([ca.next('hello'), cb.next('hello')]);
 
   ca.send({ t: 'battle.invite', toUserId: b.user.id, friendlyMode: 'draft' });

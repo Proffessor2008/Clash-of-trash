@@ -1,10 +1,8 @@
 import type { CardReward } from '../../src/game/types';
 import {
-  applyChestRewards,
   CHEST_SHOP_PRICES,
   pickChestTier,
   rollChestRewards,
-  type ChestRewardBundle,
   type ChestSource,
   type ChestTier,
 } from '../../src/game/chests';
@@ -12,8 +10,8 @@ import type { ServerConfig } from './config';
 import { moscowDay, nextMoscowMidnight } from './daily';
 import type { ChestRecord, ProfileRecord } from './db';
 import { HttpError } from './http';
-import { loadProfileState, persistProfileState } from './rewards';
 import type { DataStore as Repo } from './store';
+import { userLocks } from './locks';
 
 export interface PublicChest {
   id: number;
@@ -54,19 +52,11 @@ export function publicChest(chest: ChestRecord): PublicChest {
   };
 }
 
-/** Applies a bundle to the account and returns the cards with fresh upgrade badges. */
-async function grantBundle(repo: Repo, userId: number, bundle: ChestRewardBundle): Promise<CardReward[]> {
-  const profile = await loadProfileState(repo, userId);
-  const cards = applyChestRewards(profile, bundle);
-  await persistProfileState(repo, userId, profile);
-  return cards;
-}
-
 /**
  * Called after a ranked 1v1 win. Counts only the first four wins of the day,
  * gives each one a 50% chance, and never pushes a fifth chest into the four slots.
  */
-export async function maybeDropChest(
+async function maybeDropChestUnlocked(
   repo: Repo,
   config: ServerConfig,
   userId: number
@@ -98,34 +88,30 @@ export async function maybeDropChest(
 }
 
 /** Opens a chest that belongs to the player. Rewards were rolled at drop time. */
-export async function openChest(
+async function openChestUnlocked(
   repo: Repo,
   userId: number,
   chestId: number,
   now: number
 ): Promise<ChestOpenResult> {
-  const chest = await repo.getChest(userId, chestId);
-  if (!chest) throw new HttpError(404, 'chest_not_found', 'Сундук не найден');
-  if (chest.openedAt !== null) throw new HttpError(409, 'chest_already_opened', 'Сундук уже открыт');
-
-  // Claim the row first: two tabs cannot open the same chest twice.
-  const claimed = await repo.markChestOpened(userId, chestId, now);
-  if (!claimed) throw new HttpError(409, 'chest_already_opened', 'Сундук уже открыт');
-
-  const cards = await grantBundle(repo, userId, chest.rewards);
+  const result = await repo.openChestAtomic(userId, chestId, now);
+  if (!result.ok) {
+    if (result.reason === 'not_found') throw new HttpError(404, 'chest_not_found', 'Сундук не найден');
+    throw new HttpError(409, 'chest_already_opened', 'Сундук уже открыт');
+  }
   return {
-    chest: publicChest({ ...chest, openedAt: now }),
-    tier: chest.tier,
-    source: chest.source,
-    rewards: { coins: chest.rewards.coins, cards },
-    profile: await repo.getProfile(userId),
+    chest: publicChest(result.chest),
+    tier: result.chest.tier,
+    source: result.chest.source,
+    rewards: { coins: result.chest.rewards.coins, cards: result.cards },
+    profile: result.profile,
     cardProgress: await repo.getCardProgress(userId),
     resetAt: nextMoscowMidnight(now),
   };
 }
 
 /** Buys one tier in the shop and puts it into a free slot. */
-export async function buyShopChest(
+async function buyShopChestUnlocked(
   repo: Repo,
   config: ServerConfig,
   userId: number,
@@ -133,77 +119,81 @@ export async function buyShopChest(
 ): Promise<ChestBuyResult> {
   const now = config.now();
   const day = moscowDay(now);
-  const purchases = await repo.getChestShopPurchases(userId, day);
-  if (purchases.includes(tier)) {
-    throw new HttpError(409, 'chest_already_bought_today', 'Этот сундук уже куплен сегодня');
-  }
-
-  const existing = await repo.listChests(userId);
-  if (existing.length >= 4) {
-    throw new HttpError(409, 'chest_slots_full', 'Все слоты сундуков заняты');
-  }
-
   const price = CHEST_SHOP_PRICES[tier];
-  const profile = await loadProfileState(repo, userId);
-  if (profile.coins < price) {
+  const bundle = rollChestRewards(tier, config.rng);
+  const result = await repo.buyChestAtomic(userId, { tier, price, day, rewards: bundle, now });
+  if (!result.ok) {
+    if (result.reason === 'already_bought') {
+      throw new HttpError(409, 'chest_already_bought_today', 'Этот сундук уже куплен сегодня');
+    }
+    if (result.reason === 'slots_full') {
+      throw new HttpError(409, 'chest_slots_full', 'Все слоты сундуков заняты');
+    }
     throw new HttpError(400, 'not_enough_coins', 'Недостаточно монет');
   }
-
-  const bundle = rollChestRewards(tier, config.rng);
-  const used = new Set(existing.map((chest) => chest.slot));
-  const slot = [0, 1, 2, 3].find((candidate) => !used.has(candidate));
-  if (slot === undefined) {
-    throw new HttpError(409, 'chest_slots_full', 'Все слоты сундуков заняты');
-  }
-
-  // Take the coins first; if the insert fails, refund and surface the error.
-  profile.coins -= price;
-  await persistProfileState(repo, userId, profile);
-  let created: ChestRecord | null = null;
-  try {
-    const id = await repo.createChest(userId, { slot, tier, source: 'shop', rewards: bundle, now });
-    created = await repo.getChest(userId, id);
-  } catch (error) {
-    profile.coins += price;
-    await persistProfileState(repo, userId, profile);
-    throw error;
-  }
-  if (!created) {
-    profile.coins += price;
-    await persistProfileState(repo, userId, profile);
-    throw new HttpError(500, 'chest_create_failed', 'Не удалось создать сундук');
-  }
-
-  await repo.saveChestShopPurchase(userId, day, tier, now);
   return {
-    chest: publicChest(created),
-    coins: profile.coins,
-    profile: await repo.getProfile(userId),
-    freeChestSlots: Math.max(0, 4 - existing.length - 1),
+    chest: publicChest(result.chest),
+    coins: result.coins,
+    profile: result.profile,
+    freeChestSlots: result.freeSlots,
     resetAt: nextMoscowMidnight(now),
   };
 }
 
 /** The shop's one free common chest per Moscow day. */
-export async function claimDailyChest(
+async function claimDailyChestUnlocked(
   repo: Repo,
   config: ServerConfig,
   userId: number
 ): Promise<ChestOpenResult> {
   const now = config.now();
   const day = moscowDay(now);
-  const claimed = await repo.claimChestBonus(userId, day, now);
-  if (!claimed) throw new HttpError(409, 'daily_chest_claimed', 'Бонусный сундук уже открыт сегодня');
-
   const bundle = rollChestRewards('common', config.rng);
-  const cards = await grantBundle(repo, userId, bundle);
+  const result = await repo.claimDailyChestAtomic(userId, day, bundle, now);
+  if (!result.ok) throw new HttpError(409, 'daily_chest_claimed', 'Бонусный сундук уже открыт сегодня');
   return {
     chest: null,
     tier: 'common',
     source: 'daily',
-    rewards: { coins: bundle.coins, cards },
-    profile: await repo.getProfile(userId),
+    rewards: { coins: bundle.coins, cards: result.cards },
+    profile: result.profile,
     cardProgress: await repo.getCardProgress(userId),
     resetAt: nextMoscowMidnight(now),
   };
+}
+
+// Public entry points serialize all economy mutations for one user. The
+// unlocked functions above remain private so no caller can bypass the lock.
+export async function maybeDropChest(
+  repo: Repo,
+  config: ServerConfig,
+  userId: number
+): Promise<ChestRecord | null> {
+  return userLocks.run(String(userId), () => maybeDropChestUnlocked(repo, config, userId));
+}
+
+export async function openChest(
+  repo: Repo,
+  userId: number,
+  chestId: number,
+  now: number
+): Promise<ChestOpenResult> {
+  return userLocks.run(String(userId), () => openChestUnlocked(repo, userId, chestId, now));
+}
+
+export async function buyShopChest(
+  repo: Repo,
+  config: ServerConfig,
+  userId: number,
+  tier: ChestTier
+): Promise<ChestBuyResult> {
+  return userLocks.run(String(userId), () => buyShopChestUnlocked(repo, config, userId, tier));
+}
+
+export async function claimDailyChest(
+  repo: Repo,
+  config: ServerConfig,
+  userId: number
+): Promise<ChestOpenResult> {
+  return userLocks.run(String(userId), () => claimDailyChestUnlocked(repo, config, userId));
 }

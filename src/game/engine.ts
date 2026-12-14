@@ -41,6 +41,7 @@ import {
   TOWER_POSITIONS,
   getEnemyTeam,
   getUnitAltitude,
+  isCardId,
   isValidDeck,
 } from './constants';
 import {
@@ -144,7 +145,9 @@ function createPlayer(
       energySpent: 0,
       towerDamage: 0,
       unitsDestroyed: 0,
-      byCard: {},
+      // Null-prototype map: card IDs are attacker-influenced, so never inherit
+      // Object.prototype properties (e.g. "__proto__", "constructor").
+      byCard: Object.create(null) as Partial<Record<CardId, { plays: number; elixir: number }>>,
     },
   };
 }
@@ -847,7 +850,7 @@ export class GameEngine {
       this.emitHud(true);
       return;
     }
-    if (slot < 0 || slot > 3) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3) return;
     if (p.selectedSlot === slot) {
       p.selectedSlot = null;
     } else {
@@ -1046,9 +1049,11 @@ export class GameEngine {
     if (this.phase !== 'playing' && this.phase !== 'menu') return false;
     // During the tiebreaker the battlefield is frozen: no new troops.
     if (this.tiebreak) return false;
-    if (slot < 0 || slot > 3) return false;
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3) return false;
+    if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) return false;
     const player = this.seats[team][seat] ?? this.players[team];
     const cardId = player.hand[slot];
+    if (!isCardId(cardId)) return false;
     const def = CARDS[cardId];
 
     let x = rawX;

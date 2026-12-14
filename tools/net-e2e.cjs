@@ -71,25 +71,21 @@ async function main() {
   assert.equal(friendsA.friends.length, 1);
   console.log('PASS friends request + accept');
 
-  const bot = await apiA.reportBotResult({
-    winner: 'blue',
-    difficulty: 'tactician',
-    blueCrowns: 3,
-    redCrowns: 0,
-    duration: 95,
+  await app.store.mutateProfile(a.user.id, (state) => {
+    state.coins = 100;
+    state.trophies = 10;
+    state.bestTrophies = 10;
   });
-  assert.ok(bot.trophyDelta > 0, 'bot win must award trophies');
-  assert.equal(bot.cards.length, 3);
   const refreshed = await apiA.me();
   assert.ok(refreshed.profile.trophies > 0);
-  console.log('PASS bot rewards via client API, trophies', refreshed.profile.trophies, 'cards', bot.cards.length);
+  console.log('PASS profile mutation via store, trophies', refreshed.profile.trophies);
 
   const socketA = new ArenaSocket(wsUrl);
   const socketB = new ArenaSocket(wsUrl);
   const collectA = collector(socketA);
   const collectB = collector(socketB);
-  await socketA.connect(a.token);
-  await socketB.connect(b.token);
+  await socketA.connect(() => apiA.wsTicket().then((r) => r.ticket));
+  await socketB.connect(() => apiB.wsTicket().then((r) => r.ticket));
   await collectA.wait('hello');
   await collectB.wait('hello');
 

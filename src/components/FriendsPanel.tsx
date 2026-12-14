@@ -116,7 +116,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
             value={input}
             onChange={(e) => setInput(e.target.value.toUpperCase())}
             placeholder="Код друга"
-            maxLength={12}
+            maxLength={32}
             className="flex-1 min-w-0 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm font-black tracking-widest text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-fuchsia-400"
           />
           <button

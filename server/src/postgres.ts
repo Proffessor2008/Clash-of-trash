@@ -1,18 +1,26 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Pool, type PoolClient } from 'pg';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
-import type { CardId } from '../../src/game/types';
+import type { CardId, ProfileState } from '../../src/game/types';
+import { applyChestRewards, type ChestRewardBundle } from '../../src/game/chests';
 import type { FriendlyMode } from '../../src/game/friendlyModes';
 import { generateTag } from './auth';
 import type {
+  BuyChestAtomicInput,
+  BuyChestAtomicResult,
   ChestDailyRecord,
   ChestRecord,
+  ClaimDailyChestAtomicResult,
   CreateChestInput,
   DeckRecord,
   FriendEntry,
   InviteRecord,
   LeaderboardRecord,
   MatchRecord,
+  OpenChestAtomicResult,
   ProfileRecord,
+  PublicUserRecord,
   UserRecord,
   UserWithSecret,
 } from './db';
@@ -39,7 +47,8 @@ const STATEMENTS = [
     tag TEXT NOT NULL UNIQUE,
     avatar TEXT NOT NULL DEFAULT '{}',
     banner TEXT NOT NULL DEFAULT '',
-    created_at BIGINT NOT NULL
+    created_at BIGINT NOT NULL,
+    token_version INTEGER NOT NULL DEFAULT 1
   )`,
   `CREATE TABLE IF NOT EXISTS profiles (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -104,6 +113,7 @@ const STATEMENTS = [
     created_at BIGINT NOT NULL
   )`,
   "ALTER TABLE invites ADD COLUMN IF NOT EXISTS friendly_mode TEXT NOT NULL DEFAULT 'standard'",
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1',
   `CREATE TABLE IF NOT EXISTS shop_lot_purchases (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     day TEXT NOT NULL,
@@ -172,6 +182,7 @@ const STATEMENTS = [
   'CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status)',
   'CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status)',
   'CREATE INDEX IF NOT EXISTS idx_card_telemetry_day ON card_telemetry (day, mode)',
+  'CREATE INDEX IF NOT EXISTS idx_profiles_rank ON profiles (trophies DESC, wins DESC, user_id)',
 ];
 
 /**
@@ -190,69 +201,101 @@ export function requiresSsl(databaseUrl: string, env: NodeJS.ProcessEnv = proces
   return /supabase\.(com|co|net)/i.test(databaseUrl);
 }
 
+interface SslOptions {
+  ca?: string;
+  rejectUnauthorized: boolean;
+}
+
+function isSupabaseUrl(databaseUrl: string): boolean {
+  try {
+    return /(^|\.)supabase\.(com|co|net)$/i.test(new URL(databaseUrl).hostname);
+  } catch {
+    return /supabase\.(com|co|net)/i.test(databaseUrl);
+  }
+}
+
+/**
+ * Uses PG_CA_CERT (PEM; \n may be escaped), PG_CA_PATH, the bundled official
+ * Supabase CA for Supabase hosts, or the system trust store. Verification is
+ * on unless PG_TLS_INSECURE=1 is explicitly set by the operator.
+ */
+function sslConfigFor(databaseUrl: string): SslOptions | undefined {
+  if (!requiresSsl(databaseUrl)) return undefined;
+  let ca: string | undefined;
+  const inline = process.env.PG_CA_CERT?.trim();
+  if (inline) {
+    ca = inline.replace(/\\n/g, '\n');
+  } else {
+    const caPath = process.env.PG_CA_PATH?.trim();
+    if (caPath) {
+      try {
+        ca = readFileSync(caPath, 'utf8');
+      } catch (error) {
+        console.warn('[arena] Не удалось прочитать PG_CA_PATH; используется системное хранилище сертификатов', error);
+      }
+    } else if (isSupabaseUrl(databaseUrl)) {
+      const candidates = [
+        resolve(process.cwd(), 'server', 'certs', 'supabase-prod-ca-2021.crt'),
+        resolve(__dirname, '..', '..', '..', 'certs', 'supabase-prod-ca-2021.crt'),
+      ];
+      const bundled = candidates.find((candidate) => existsSync(candidate));
+      if (bundled) ca = readFileSync(bundled, 'utf8');
+    }
+  }
+  return { ...(ca ? { ca } : {}), rejectUnauthorized: process.env.PG_TLS_INSECURE !== '1' };
+}
+
 export class PostgresStore implements DataStore {
   private pool: Pool;
   private readonly url: string;
   private readonly poolMax: number;
-  private readonly injected: boolean;
-  private readonly preferSsl: boolean;
-  private sslEnabled: boolean;
+  private readonly ssl: SslOptions | undefined;
 
   constructor(databaseUrl: string, existingPool?: Pool) {
     this.url = databaseUrl;
-    this.injected = Boolean(existingPool);
     const parsedMax = Number(process.env.PG_POOL_MAX);
     this.poolMax = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 10;
-    this.preferSsl = (process.env.PGSSL ?? '').toLowerCase() === 'prefer';
-    this.sslEnabled = requiresSsl(databaseUrl);
-    this.pool = existingPool ?? this.makePool(this.sslEnabled);
+    this.ssl = sslConfigFor(databaseUrl);
+    this.pool = existingPool ?? this.makePool(this.url, this.poolMax, this.ssl);
   }
 
-  private makePool(ssl: boolean): Pool {
-    return new Pool({
-      connectionString: this.url,
-      ...(ssl ? { ssl: { rejectUnauthorized: false } } : {}),
-      max: this.poolMax,
+  private makePool(url: string, max: number, ssl: SslOptions | undefined): Pool {
+    const pool = new Pool({
+      connectionString: url,
+      ...(ssl ? { ssl } : {}),
+      max,
       connectionTimeoutMillis: 15_000,
       idleTimeoutMillis: 30_000,
+      statement_timeout: 10_000,
+      query_timeout: 15_000,
     });
+    // Idle-client errors are emitted on the Pool, not on individual queries.
+    // Without a listener Node treats the EventEmitter 'error' as uncaught.
+    pool.on('error', (error) => {
+      console.error('[pg] idle client error', error);
+    });
+    return pool;
   }
 
-  /** PGSSL=prefer: if TLS stalls, rebuild the runtime pool without it. */
+  /** No silent downgrade: a TLS/auth failure is surfaced to the caller. */
   private async ensureRuntimePool(): Promise<void> {
     try {
       await this.pool.query('SELECT 1');
     } catch (error) {
-      if (!this.preferSsl || !this.sslEnabled || this.injected) throw error;
-      console.warn('[arena] TLS до PostgreSQL не поднялся, повтор без TLS');
-      await this.pool.end().catch(() => undefined);
-      this.sslEnabled = false;
-      this.pool = this.makePool(false);
-      await this.pool.query('SELECT 1');
+      console.error(
+        '[arena] PostgreSQL connection failed. Проверьте PG_CA_PATH/PG_CA_CERT/PGSSL; ' +
+          'откат на незашифрованное соединение отключён.'
+      );
+      throw error;
     }
   }
 
   private async runSchemaOn(url: string, max: number): Promise<void> {
-    const attempt = async (ssl: boolean): Promise<void> => {
-      const pool = new Pool({
-        connectionString: url,
-        ...(ssl ? { ssl: { rejectUnauthorized: false } } : {}),
-        max,
-        connectionTimeoutMillis: 15_000,
-      });
-      try {
-        await this.runSchema(pool);
-      } finally {
-        await pool.end().catch(() => undefined);
-      }
-    };
-    const ssl = requiresSsl(url);
+    const pool = this.makePool(url, max, sslConfigFor(url));
     try {
-      await attempt(ssl);
-    } catch (error) {
-      if (!this.preferSsl || !ssl) throw error;
-      console.warn('[arena] TLS до PostgreSQL не поднялся, повтор без TLS');
-      await attempt(false);
+      await this.runSchema(pool);
+    } finally {
+      await pool.end().catch(() => undefined);
     }
   }
 
@@ -339,6 +382,35 @@ export class PostgresStore implements DataStore {
     return row ? { ...this.toUser(row), pass_hash: String(row.pass_hash) } : null;
   }
 
+  public async getPublicUsers(ids: number[]): Promise<PublicUserRecord[]> {
+    if (ids.length === 0) return [];
+    const placeholders = ids.map((_, index) => `$${index + 1}`).join(',');
+    const result = await this.pool.query(
+      `SELECT u.id, u.nick, u.tag, u.avatar, u.banner,
+              COALESCE(p.trophies, 0) AS trophies,
+              COALESCE(p.level, 1) AS level,
+              COALESCE(p.wins, 0) AS wins,
+              COALESCE(p.losses, 0) AS losses,
+              COALESCE(p.draws, 0) AS draws
+         FROM users u
+         LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE u.id IN (${placeholders})`,
+      ids
+    );
+    return (result.rows as Row[]).map((row) => ({
+      id: Number(row.id),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar),
+      banner: String(row.banner),
+      trophies: Number(row.trophies),
+      level: Number(row.level),
+      wins: Number(row.wins),
+      losses: Number(row.losses),
+      draws: Number(row.draws),
+    }));
+  }
+
   public async findUserByTag(tag: string): Promise<UserRecord | null> {
     const result = await this.pool.query(
       'SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE UPPER(tag) = UPPER($1)',
@@ -355,6 +427,21 @@ export class PostgresStore implements DataStore {
     );
     const row = result.rows[0] as Row | undefined;
     return row ? this.toUser(row) : null;
+  }
+
+  public async getTokenVersion(userId: number): Promise<number> {
+    const result = await this.pool.query('SELECT token_version FROM users WHERE id = $1', [userId]);
+    const row = result.rows[0] as Row | undefined;
+    return row ? Number(row.token_version ?? 1) : 1;
+  }
+
+  public async bumpTokenVersion(userId: number): Promise<number> {
+    const result = await this.pool.query(
+      'UPDATE users SET token_version = token_version + 1 WHERE id = $1 RETURNING token_version',
+      [userId]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return row ? Number(row.token_version) : 1;
   }
 
   private toUser(row: Row): UserRecord {
@@ -505,6 +592,274 @@ export class PostgresStore implements DataStore {
       if (!/coins/i.test(error instanceof Error ? error.message : String(error))) throw error;
       await this.pool.query('ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0');
       await this.pool.query(sql, params);
+    }
+  }
+
+  private async loadProfileStateOn(
+    client: PoolClient,
+    userId: number
+  ): Promise<{
+    state: ProfileState;
+    before: Map<CardId, { level: number; copies: number }>;
+  }> {
+    let profileResult = await client.query('SELECT * FROM profiles WHERE user_id = $1 FOR UPDATE', [userId]);
+    let profileRow = profileResult.rows[0] as Row | undefined;
+    if (!profileRow) {
+      await client.query('INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+      profileResult = await client.query('SELECT * FROM profiles WHERE user_id = $1 FOR UPDATE', [userId]);
+      profileRow = profileResult.rows[0] as Row | undefined;
+    }
+    const progressResult = await client.query(
+      'SELECT card_id, level, copies FROM card_progress WHERE user_id = $1',
+      [userId]
+    );
+    const progress = new Map<string, { level: number; copies: number }>();
+    for (const row of progressResult.rows as Row[]) {
+      progress.set(String(row.card_id), { level: Number(row.level), copies: Number(row.copies) });
+    }
+    const cards = {} as ProfileState['cards'];
+    const before = new Map<CardId, { level: number; copies: number }>();
+    for (const id of CARD_ORDER) {
+      const current = progress.get(id) ?? { level: 1, copies: 0 };
+      cards[id] = { ...current };
+      before.set(id, { ...current });
+    }
+    let claimedMilestones: number[] = [];
+    try {
+      const parsed = JSON.parse(String(profileRow?.claimed_milestones ?? '[]')) as unknown;
+      if (Array.isArray(parsed)) {
+        claimedMilestones = parsed.filter((value): value is number => typeof value === 'number');
+      }
+    } catch {
+      // corrupted JSON is treated as no claims; it will be overwritten on commit
+    }
+    return {
+      state: {
+        coins: Number(profileRow?.coins ?? 0),
+        trophies: Number(profileRow?.trophies ?? 0),
+        bestTrophies: Number(profileRow?.best_trophies ?? 0),
+        wins: Number(profileRow?.wins ?? 0),
+        losses: Number(profileRow?.losses ?? 0),
+        draws: Number(profileRow?.draws ?? 0),
+        streak: Number(profileRow?.streak ?? 0),
+        cards,
+        claimedMilestones,
+      },
+      before,
+    };
+  }
+
+  private async saveProfileStateOn(
+    client: PoolClient,
+    userId: number,
+    state: ProfileState,
+    before: Map<CardId, { level: number; copies: number }>
+  ): Promise<void> {
+    await client.query(
+      `UPDATE profiles SET coins = $1, trophies = $2, best_trophies = $3, wins = $4,
+            losses = $5, draws = $6, streak = $7, claimed_milestones = $8
+        WHERE user_id = $9`,
+      [
+        state.coins,
+        state.trophies,
+        state.bestTrophies,
+        state.wins,
+        state.losses,
+        state.draws,
+        state.streak,
+        JSON.stringify(state.claimedMilestones),
+        userId,
+      ]
+    );
+    for (const id of CARD_ORDER) {
+      const next = state.cards[id];
+      const previous = before.get(id);
+      if (!next || (previous && previous.level === next.level && previous.copies === next.copies)) continue;
+      await client.query(
+        `INSERT INTO card_progress (user_id, card_id, level, copies) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id, card_id) DO UPDATE SET level = EXCLUDED.level, copies = EXCLUDED.copies`,
+        [userId, id, next.level, next.copies]
+      );
+    }
+  }
+
+  private async profileRecordOn(client: PoolClient, userId: number): Promise<ProfileRecord> {
+    const result = await client.query('SELECT * FROM profiles WHERE user_id = $1', [userId]);
+    const row = (result.rows[0] ?? {}) as Row;
+    return {
+      user_id: userId,
+      coins: Number(row.coins ?? 0),
+      trophies: Number(row.trophies ?? 0),
+      best_trophies: Number(row.best_trophies ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+      streak: Number(row.streak ?? 0),
+      level: Number(row.level ?? 1),
+    };
+  }
+
+  /** Same contract as SqliteStore/Repo.mutateProfile, using a row lock and one transaction. */
+  public async mutateProfile<T>(userId: number, mutator: (state: ProfileState) => T): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { state, before } = await this.loadProfileStateOn(client, userId);
+      const result = mutator(state);
+      await this.saveProfileStateOn(client, userId, state, before);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  public async openChestAtomic(userId: number, chestId: number, now: number): Promise<OpenChestAtomicResult> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const chestResult = await client.query(
+        'SELECT * FROM chests WHERE user_id = $1 AND id = $2 FOR UPDATE',
+        [userId, chestId]
+      );
+      const chestRow = chestResult.rows[0] as Row | undefined;
+      if (!chestRow) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'not_found' };
+      }
+      const chest = this.toChest(chestRow);
+      if (chest.openedAt !== null) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'already_opened' };
+      }
+      const { state, before } = await this.loadProfileStateOn(client, userId);
+      const cards = applyChestRewards(state, chest.rewards);
+      await client.query('UPDATE chests SET opened_at = $1 WHERE user_id = $2 AND id = $3', [
+        now,
+        userId,
+        chestId,
+      ]);
+      await this.saveProfileStateOn(client, userId, state, before);
+      const profile = await this.profileRecordOn(client, userId);
+      await client.query('COMMIT');
+      return {
+        ok: true,
+        chest: { ...chest, openedAt: now },
+        cards,
+        profile,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  public async claimDailyChestAtomic(
+    userId: number,
+    day: string,
+    bundle: ChestRewardBundle,
+    now: number
+  ): Promise<ClaimDailyChestAtomicResult> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        'SELECT bonus_claimed_at FROM chest_daily WHERE user_id = $1 AND day = $2 FOR UPDATE',
+        [userId, day]
+      );
+      const dailyRow = existing.rows[0] as Row | undefined;
+      if (dailyRow?.bonus_claimed_at !== null && dailyRow?.bonus_claimed_at !== undefined) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'already_claimed' };
+      }
+      if (dailyRow) {
+        await client.query(
+          'UPDATE chest_daily SET bonus_claimed_at = $1 WHERE user_id = $2 AND day = $3 AND bonus_claimed_at IS NULL',
+          [now, userId, day]
+        );
+      } else {
+        await client.query('INSERT INTO chest_daily (user_id, day, bonus_claimed_at) VALUES ($1, $2, $3)', [
+          userId,
+          day,
+          now,
+        ]);
+      }
+      const { state, before } = await this.loadProfileStateOn(client, userId);
+      const cards = applyChestRewards(state, bundle);
+      await this.saveProfileStateOn(client, userId, state, before);
+      const profile = await this.profileRecordOn(client, userId);
+      await client.query('COMMIT');
+      return { ok: true, cards, profile };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  public async buyChestAtomic(userId: number, input: BuyChestAtomicInput): Promise<BuyChestAtomicResult> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { state, before } = await this.loadProfileStateOn(client, userId);
+      const purchases = await client.query(
+        'SELECT tier FROM chest_shop_purchases WHERE user_id = $1 AND day = $2',
+        [userId, input.day]
+      );
+      if (purchases.rows.some((row) => String((row as Row).tier) === input.tier)) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'already_bought' };
+      }
+      const slots = await client.query(
+        'SELECT slot FROM chests WHERE user_id = $1 AND opened_at IS NULL ORDER BY slot',
+        [userId]
+      );
+      const existingSlots = slots.rows.map((row) => Number((row as Row).slot));
+      if (existingSlots.length >= 4) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'slots_full' };
+      }
+      const used = new Set(existingSlots);
+      const slot = [0, 1, 2, 3].find((candidate) => !used.has(candidate));
+      if (slot === undefined) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'slots_full' };
+      }
+      if (state.coins < input.price) {
+        await client.query('ROLLBACK');
+        return { ok: false, reason: 'not_enough_coins' };
+      }
+      state.coins -= input.price;
+      await this.saveProfileStateOn(client, userId, state, before);
+      const chestResult = await client.query(
+        `INSERT INTO chests (user_id, slot, tier, source, rewards, created_at)
+         VALUES ($1, $2, $3, 'shop', $4, $5) RETURNING *`,
+        [userId, slot, input.tier, JSON.stringify(input.rewards), input.now]
+      );
+      await client.query(
+        'INSERT INTO chest_shop_purchases (user_id, day, tier, purchased_at) VALUES ($1, $2, $3, $4)',
+        [userId, input.day, input.tier, input.now]
+      );
+      const profile = await this.profileRecordOn(client, userId);
+      await client.query('COMMIT');
+      return {
+        ok: true,
+        chest: this.toChest(chestResult.rows[0] as Row),
+        coins: state.coins,
+        freeSlots: Math.max(0, 4 - existingSlots.length - 1),
+        profile,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
   }
 
@@ -844,9 +1199,10 @@ export class PostgresStore implements DataStore {
         now,
       ]);
       return true;
-    } catch {
-      // Another request claimed the same day first.
-      return false;
+    } catch (error) {
+      // Only a concurrent claim is a normal failure; real DB errors must surface.
+      if ((error as { code?: string }).code === '23505') return false;
+      throw error;
     }
   }
 
@@ -1132,14 +1488,27 @@ export class PostgresStore implements DataStore {
   }
 
   public async respondInvite(id: number, userId: number, accept: boolean, now: number): Promise<InviteRecord | null> {
-    const invite = await this.getInvite(id);
-    if (!invite || invite.toId !== userId || invite.status !== 'pending') return null;
-    if (invite.expiresAt <= now) {
-      await this.pool.query("UPDATE invites SET status = 'expired' WHERE id = $1", [id]);
+    const result = await this.pool.query(
+      "UPDATE invites SET status = $1 WHERE id = $2 AND to_id = $3 AND status = 'pending' AND expires_at > $4 RETURNING *",
+      [accept ? 'accepted' : 'declined', id, userId, now]
+    );
+    if (!result.rows[0]) {
+      await this.pool.query(
+        "UPDATE invites SET status = 'expired' WHERE id = $1 AND to_id = $2 AND status = 'pending' AND expires_at <= $3",
+        [id, userId, now]
+      );
       return null;
     }
-    await this.pool.query('UPDATE invites SET status = $1 WHERE id = $2', [accept ? 'accepted' : 'declined', id]);
-    return { ...invite, status: accept ? 'accepted' : 'declined' };
+    const row = result.rows[0] as Row;
+    return {
+      id: Number(row.id),
+      fromId: Number(row.from_id),
+      toId: Number(row.to_id),
+      status: String(row.status) as InviteRecord['status'],
+      matchId: row.match_id === null ? null : Number(row.match_id),
+      expiresAt: Number(row.expires_at),
+      friendlyMode: String(row.friendly_mode ?? 'standard') as FriendlyMode,
+    };
   }
 
   public async expireInvites(now: number): Promise<number> {

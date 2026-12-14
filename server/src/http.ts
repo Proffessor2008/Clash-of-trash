@@ -30,6 +30,7 @@ interface Route {
 }
 
 export function json(res: ServerResponse, status: number, payload: unknown): void {
+  if (res.writableEnded || res.destroyed) return;
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -43,16 +44,36 @@ export function readJson(req: IncomingMessage, limit = 64 * 1024): Promise<unkno
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => {
+    let settled = false;
+
+    const cleanup = (): void => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('aborted', onAborted);
+    };
+    const fail = (error: Error): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onData = (chunk: Buffer): void => {
+      if (settled) return;
       size += chunk.length;
       if (size > limit) {
-        reject(new HttpError(413, 'payload_too_large', 'Тело запроса слишком большое'));
-        req.destroy();
+        // Pause instead of destroying here: the router sends 413 and then
+        // closes the connection once the response has been flushed.
+        req.pause();
+        fail(new HttpError(413, 'payload_too_large', 'Тело запроса слишком большое'));
         return;
       }
       chunks.push(chunk);
-    });
-    req.on('end', () => {
+    };
+    const onEnd = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       if (chunks.length === 0) {
         resolve({});
         return;
@@ -62,9 +83,27 @@ export function readJson(req: IncomingMessage, limit = 64 * 1024): Promise<unkno
       } catch {
         reject(new HttpError(400, 'invalid_json', 'Некорректный JSON'));
       }
-    });
-    req.on('error', reject);
+    };
+    const onError = (): void => {
+      fail(new HttpError(400, 'request_error', 'Ошибка чтения запроса'));
+    };
+    const onAborted = (): void => {
+      fail(new HttpError(400, 'request_aborted', 'Запрос прерван'));
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
   });
+}
+
+function decodeParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new HttpError(400, 'invalid_uri', 'Некорректный URI');
+  }
 }
 
 export class Router {
@@ -84,54 +123,63 @@ export class Router {
     });
   }
 
-  public async handle(req: IncomingMessage, res: ServerResponse, resolveUser: (req: IncomingMessage) => number | null): Promise<void> {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const segments = url.pathname.split('/').filter(Boolean);
+  public async handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+    resolveUser: (req: IncomingMessage) => number | null | Promise<number | null>
+  ): Promise<void> {
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      const segments = url.pathname.split('/').filter(Boolean);
 
-    let matched: { route: Route; params: Record<string, string> } | null = null;
-    for (const route of this.routes) {
-      if (route.method !== (req.method ?? 'GET')) continue;
-      if (route.segments.length !== segments.length) continue;
-      const params: Record<string, string> = {};
-      let ok = true;
-      for (let i = 0; i < route.segments.length; i++) {
-        const expected = route.segments[i];
-        const actual = segments[i];
-        if (expected.startsWith(':')) {
-          params[expected.slice(1)] = decodeURIComponent(actual);
-        } else if (expected !== actual) {
-          ok = false;
+      let matched: { route: Route; params: Record<string, string> } | null = null;
+      for (const route of this.routes) {
+        if (route.method !== (req.method ?? 'GET')) continue;
+        if (route.segments.length !== segments.length) continue;
+        const params: Record<string, string> = {};
+        let ok = true;
+        for (let i = 0; i < route.segments.length; i++) {
+          const expected = route.segments[i];
+          const actual = segments[i];
+          if (expected.startsWith(':')) {
+            params[expected.slice(1)] = decodeParam(actual);
+          } else if (expected !== actual) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          matched = { route, params };
           break;
         }
       }
-      if (ok) {
-        matched = { route, params };
-        break;
+
+      if (!matched) {
+        json(res, 404, { error: { code: 'not_found', message: 'Маршрут не найден' } });
+        return;
       }
-    }
 
-    if (!matched) {
-      json(res, 404, { error: { code: 'not_found', message: 'Маршрут не найден' } });
-      return;
-    }
+      const userId = await resolveUser(req);
+      if (matched.route.auth && userId === null) {
+        json(res, 401, { error: { code: 'unauthorized', message: 'Требуется вход' } });
+        return;
+      }
 
-    const userId = resolveUser(req);
-    if (matched.route.auth && userId === null) {
-      json(res, 401, { error: { code: 'unauthorized', message: 'Требуется вход' } });
-      return;
-    }
+      let body: unknown = {};
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        body = await readJson(req);
+      }
 
-    let body: unknown = {};
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      body = await readJson(req);
-    }
-
-    const ctx: RequestContext = { req, res, url, params: matched.params, body, userId };
-    try {
+      const ctx: RequestContext = { req, res, url, params: matched.params, body, userId };
       await matched.route.handler(ctx);
     } catch (error) {
       if (error instanceof HttpError) {
         json(res, error.status, { error: { code: error.code, message: error.message } });
+        if (error.status === 413 && !req.destroyed) {
+          // Let the 413 response flush before tearing the socket down.
+          if (res.writableEnded) req.destroy();
+          else res.once('finish', () => req.destroy());
+        }
         return;
       }
       console.error('[api] unhandled error', error);

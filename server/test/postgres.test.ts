@@ -9,6 +9,7 @@ import { CARD_ORDER } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
 import { utcDay } from '../src/telemetry';
 import { claimDailyChest, maybeDropChest, openChest } from '../src/chests';
+import { settleRankedMatch } from '../../src/game/progression';
 
 const mem = newDb();
 const adapter = mem.adapters.createPg();
@@ -19,6 +20,7 @@ const config = loadConfig({
   host: '127.0.0.1',
   dbPath: ':memory:',
   authSecret: 'pg-test',
+  rateLimitEnabled: false,
   matchWindowMs: 500,
   queueTickMs: 40,
   inviteTtlMs: 5000,
@@ -137,17 +139,13 @@ test('PostgreSQL: друзья и история', async () => {
   assert.equal(history.body.matches.length, 0);
 });
 
-test('PostgreSQL: награды за бой с ботом сохраняются', async () => {
+test('PostgreSQL: награды за бой сохраняются атомарно', async () => {
   const player = await register();
-  const result = await api(
-    'POST',
-    '/api/match/bot-result',
-    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 90 },
-    player.token
+  const reward = await store.mutateProfile(player.user.id, (state) =>
+    settleRankedMatch(state, 'blue', 'tactician', 3, CARD_ORDER.slice(0, 8))
   );
-  assert.equal(result.status, 200);
-  assert.ok(result.body.trophyDelta > 0);
-  assert.equal(result.body.cards.length, 3);
+  assert.ok(reward.trophyDelta > 0);
+  assert.equal(reward.cards.length, 3);
 
   const me = await api('GET', '/api/me', undefined, player.token);
   assert.ok(me.body.profile.trophies > 0);
@@ -157,21 +155,22 @@ test('PostgreSQL: награды за бой с ботом сохраняютс�
   );
   assert.ok(copies >= 3);
 
-  const history = await api('GET', '/api/history', undefined, player.token);
-  assert.equal(history.body.matches.length, 1);
-  assert.equal(history.body.matches[0].mySide, 'blue');
-  assert.equal(history.body.matches[0].mode, 'bot');
+  const legacy = await api(
+    'POST',
+    '/api/match/bot-result',
+    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 90 },
+    player.token
+  );
+  assert.equal(legacy.status, 404, 'client-reported bot result endpoint must be gone');
 });
 
 test('PostgreSQL: лидерборд и место игрока', async () => {
   const player = await register();
-  const win = await api(
-    'POST',
-    '/api/match/bot-result',
-    { winner: 'blue', difficulty: 'tactician', blueCrowns: 3, redCrowns: 0, duration: 100 },
-    player.token
-  );
-  assert.equal(win.status, 200);
+  await store.mutateProfile(player.user.id, (state) => {
+    state.trophies = 40;
+    state.bestTrophies = 40;
+    state.wins = 2;
+  });
 
   const board = await api('GET', '/api/leaderboard?limit=100', undefined, player.token);
   assert.equal(board.status, 200);
@@ -260,7 +259,9 @@ test('PostgreSQL: сундуки создаются, открываются и �
 
 test('PostgreSQL: магазин сундуков списывает монеты и запоминает покупку', async () => {
   const player = await register();
-  await api('PUT', '/api/cards', { cards: {}, coins: 5000 }, player.token);
+  await store.mutateProfile(player.user.id, (state) => {
+    state.coins = 5000;
+  });
   const shop = await api('GET', '/api/shop', undefined, player.token);
   assert.equal(shop.status, 200, JSON.stringify(shop.body));
   assert.equal(shop.body.chestOffers.length, 3);

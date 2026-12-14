@@ -24,6 +24,19 @@ import type {
 
 const EMPTY_STATS: PlayerStats = { cardsPlayed: 0, energySpent: 0, towerDamage: 0, unitsDestroyed: 0, byCard: {} };
 
+// The profile object is stable for the duration of a battle. Caching the
+// derived level map avoids cloning 33 card entries for every snapshot/player.
+const PROFILE_LEVEL_CACHE = new WeakMap<object, Record<CardId, number>>();
+
+function levelMapFor(profile: HudSnapshot['profile']): Record<CardId, number> {
+  const cached = PROFILE_LEVEL_CACHE.get(profile);
+  if (cached) return cached;
+  const levels = {} as Record<CardId, number>;
+  for (const [id, progress] of Object.entries(profile.cards)) levels[id as CardId] = progress.level;
+  PROFILE_LEVEL_CACHE.set(profile, levels);
+  return levels;
+}
+
 function toPlayerStats(wire: MatchEndWire['blueStats']): PlayerStats {
   return { ...EMPTY_STATS, ...(wire ?? {}), byCard: wire?.byCard ?? {} };
 }
@@ -161,8 +174,12 @@ function toProjectile(state: MatchState['projectiles'][number], mirror: boolean)
 function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerStateWire): void {
   enginePlayer.energy = state.energy;
   enginePlayer.maxEnergy = state.maxEnergy ?? enginePlayer.maxEnergy;
-  enginePlayer.hand = [...state.hand] as [CardId, CardId, CardId, CardId];
-  enginePlayer.queue = [state.next, state.next, state.next, state.next];
+  // Mutate in place: this runs twice per 31 Hz snapshot, so handing a fresh
+  // tuple to the renderer four times a frame is avoidable GC pressure.
+  for (let i = 0; i < enginePlayer.hand.length; i++) {
+    enginePlayer.hand[i] = state.hand[i] ?? state.hand[0];
+  }
+  for (let i = 0; i < enginePlayer.queue.length; i++) enginePlayer.queue[i] = state.next;
   enginePlayer.selectedSlot = state.selectedSlot;
   enginePlayer.lastEnergyInt = Math.floor(state.energy);
 }
@@ -262,15 +279,12 @@ function playerSnapshot(
   towers: MatchState['towers'],
   side: Team,
   previous: HudSnapshot['blue'] | null,
-  profile: HudSnapshot['profile']
+  levels: Record<CardId, number>
 ): HudSnapshot['blue'] {
   const citadel = towers.find((tower) => tower.tm === side && tower.sl === 'citadel');
   const versions = previous
     ? previous.hand.map((card, index) => (card === state.hand[index] ? previous.slotVersions[index] : previous.slotVersions[index] + 1))
     : [1, 1, 1, 1];
-  const cardLevels = { ...profile.cards };
-  const levels: Record<CardId, number> = {} as Record<CardId, number>;
-  for (const [id, progress] of Object.entries(cardLevels)) levels[id as CardId] = progress.level;
   return {
     energy: state.energy,
     maxEnergy: state.maxEnergy ?? 10,
@@ -303,6 +317,7 @@ export function hudFromState(
   const foe = side === 'blue' ? state.red : state.blue;
   const foeAlly = side === 'blue' ? state.red2 : state.blue2;
   const duo = Boolean(state.blue2 || state.red2);
+  const levels = levelMapFor(base.profile);
   return {
     ...base,
     mode: duo ? '2v2' : 'online',
@@ -337,15 +352,15 @@ export function hudFromState(
           }
         : null),
     blue: {
-      ...playerSnapshot(my, state.towers, side, previous?.blue ?? null, base.profile),
+      ...playerSnapshot(my, state.towers, side, previous?.blue ?? null, levels),
       selectedSlot: localSelected,
     },
-    red: playerSnapshot(foe, state.towers, foeTeam, previous?.red ?? null, base.profile),
+    red: playerSnapshot(foe, state.towers, foeTeam, previous?.red ?? null, levels),
     ally: ally
-      ? playerSnapshot(ally, state.towers, side, previous?.ally ?? null, base.profile)
+      ? playerSnapshot(ally, state.towers, side, previous?.ally ?? null, levels)
       : undefined,
     enemyAlly: foeAlly
-      ? playerSnapshot(foeAlly, state.towers, foeTeam, previous?.enemyAlly ?? null, base.profile)
+      ? playerSnapshot(foeAlly, state.towers, foeTeam, previous?.enemyAlly ?? null, levels)
       : undefined,
   };
 }

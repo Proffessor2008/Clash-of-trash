@@ -118,10 +118,15 @@ npm run server:start        # http://127.0.0.1:8787 — отдаёт и клие
 | `HOST` | `0.0.0.0` | интерфейс прослушивания |
 | `DATABASE_URL` | — | PostgreSQL вместо SQLite (Supabase transaction pooler, 6543) |
 | `DIRECT_URL` | — | session pooler (5432) только для создания схемы |
-| `PGSSL` | авто | `require` / `disable` / `prefer` (TLS с откатом на открытое соединение) |
+| `PGSSL` | авто | `require` / `disable` / `prefer`; сертификат проверяется, откат на открытое соединение отключён |
+| `PG_CA_PATH` | встроенный CA Supabase | путь к PEM-CA для не-Supabase PostgreSQL |
+| `PG_TLS_INSECURE` | `0` | `1` — временно отключить проверку сертификата (не для production) |
 | `PG_POOL_MAX` | `4` | размер пула; у Supabase session-пулер даёт всего 15 клиентов |
 | `DB_PATH` | `server/data/arena.db` | файл SQLite; **должен лежать на постоянном диске** |
-| `AUTH_SECRET` | `dev-secret-change-me` | подпись токенов — **обязательно смените** |
+| `AUTH_SECRET` | — | обязателен в production, минимум 32 случайных символа; в dev без него создаётся эфемерный секрет |
+| `CORS_ORIGINS` | известные домены проекта | Origin для CORS/WS через запятую |
+| `TRUST_PROXY` | авто (Render) | `1` — доверять `X-Forwarded-For` от reverse proxy |
+| `RATE_LIMIT_ENABLED` | `1` | `0` — только для тестов |
 | `STATIC_DIR` | `dist` | папка со собранным клиентом |
 | `MATCH_WINDOW_MS` | `10000` | окно поиска живого соперника |
 | `RECONNECT_GRACE_MS` | `25000` | сколько держать место в бою после обрыва |
@@ -258,8 +263,9 @@ DIRECT_URL=postgresql://postgres.<ref>:<PASSWORD>@aws-0-eu-west-1.pooler.supabas
 поэтому с pgbouncer совместимо; регистрация выполняется в транзакции на одном соединении.
 
 TLS включается автоматически для хостов `*.supabase.com/co/net` и при `sslmode=require`.
-Принудительно: `PGSSL=require`, `PGSSL=disable` или `PGSSL=prefer` — последний сначала
-пробует TLS, а если рукопожатие зависает/обрывается, повторяет подключение без шифрования.
+Сертификат проверяется (для Supabase используется встроенный `server/certs/supabase-prod-ca-2021.crt`),
+откат на незашифрованное соединение отключён. Для своего CA задайте `PG_CA_PATH`, для
+временной диагностики — `PG_TLS_INSECURE=1`.
 
 ### Лимиты и адреса Supabase
 
@@ -444,7 +450,7 @@ curl https://<домен>/api/health
 | `esbuild ... Access is denied` при сборке | антивирус/права на TEMP (Windows). `$env:TEMP=(Resolve-Path .tmp).Path` |
 | «Не удалось подключиться к серверу» в онлайне | клиент собран без адреса сервера (вариант B) — задайте `VITE_API_BASE`/`VITE_WS_URL` |
 | Браузер пишет mixed content | Pages https + API http. Нужен https/wss |
-| WS не подключается, в консоли 401 | истёк токен или не передан `?token=`; войдите заново |
+| WS не подключается, в консоли 401 | истёк/отозван токен или не выдан одноразовый ticket; войдите заново |
 | WS обрывается через 60 секунд | прокси режет upgrade: `proxy_read_timeout 3600s` и заголовки `Upgrade/Connection` |
 | Аккаунты пропали после редеплоя | нет постоянного диска под `DB_PATH` |
 | Страница 404 на Pages | публикуется не `dist`, либо Pages не включён в Settings → Pages |

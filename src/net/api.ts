@@ -39,6 +39,11 @@ export interface SessionWire {
   profile: ProfileWire;
   decks: DeckWire[];
   cards: Record<string, { level: number; copies: number }>;
+  claimedMilestones?: number[];
+}
+
+export interface MilestoneClaimWire extends SessionWire {
+  rewards: CardRewardWire[];
 }
 
 export interface FriendWire {
@@ -118,18 +123,6 @@ export interface ChestBuyWire {
   resetAt: number;
 }
 
-export interface BotResultWire {
-  matchId: number;
-  trophyDelta: number;
-  coins: number;
-  streakBonus: number;
-  arenaChanged: 'up' | 'down' | 'none';
-  cards: CardRewardWire[];
-  chest?: ChestWire | null;
-  profile: ProfileWire;
-  cardProgress: Record<string, { level: number; copies: number }>;
-}
-
 export interface LeaderboardEntryWire {
   rank: number;
   userId: number;
@@ -193,14 +186,32 @@ export class ArenaApi {
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.token) headers.authorization = `Bearer ${this.token}`;
 
-    const response = await fetch(this.baseUrl + path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) throw new ApiError(0, 'timeout', 'Сервер не отвечает');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
 
     const text = await response.text();
-    const payload = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    let payload: Record<string, unknown> | null = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        throw new ApiError(response.status || 500, 'bad_response', 'Сервер вернул некорректный ответ');
+      }
+    }
     if (!response.ok) {
       const error = (payload?.error ?? {}) as { code?: string; message?: string };
       throw new ApiError(response.status, error.code ?? 'http_error', error.message ?? 'Ошибка сети');
@@ -220,6 +231,14 @@ export class ArenaApi {
     return this.request('GET', '/api/me');
   }
 
+  public logout(): Promise<{ ok: boolean }> {
+    return this.request('POST', '/api/auth/logout', {});
+  }
+
+  public wsTicket(role: 'lobby' | 'game' = 'game'): Promise<{ ticket: string; expiresAt: number }> {
+    return this.request('POST', '/api/ws-ticket', { role });
+  }
+
   public patchMe(input: { nick?: string; avatar?: string; banner?: string }): Promise<SessionWire> {
     return this.request('PATCH', '/api/me', input);
   }
@@ -232,11 +251,12 @@ export class ArenaApi {
     return this.request('POST', `/api/decks/${slot}/main`, {});
   }
 
-  public saveCards(
-    cards: Record<string, { level: number; copies: number }>,
-    coins?: number
-  ): Promise<{ ok: boolean }> {
-    return this.request('PUT', '/api/cards', { cards, coins });
+  public upgradeCard(cardId: CardId): Promise<SessionWire> {
+    return this.request('POST', `/api/cards/${encodeURIComponent(cardId)}/upgrade`, {});
+  }
+
+  public claimMilestone(arenaIndex: number): Promise<MilestoneClaimWire> {
+    return this.request('POST', `/api/arenas/${arenaIndex}/claim`, {});
   }
 
   public friends(): Promise<FriendsWire> {
@@ -328,13 +348,4 @@ export class ArenaApi {
     return this.request('GET', `/api/leaderboard?limit=${limit}`);
   }
 
-  public reportBotResult(input: {
-    winner: 'blue' | 'red' | 'draw';
-    difficulty: 'normal' | 'tactician';
-    blueCrowns: number;
-    redCrowns: number;
-    duration: number;
-  }): Promise<BotResultWire> {
-    return this.request('POST', '/api/match/bot-result', input);
-  }
 }

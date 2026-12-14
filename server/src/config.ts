@@ -1,3 +1,5 @@
+import { randomBytes, randomInt } from 'node:crypto';
+
 export interface ServerConfig {
   port: number;
   host: string;
@@ -16,9 +18,30 @@ export interface ServerConfig {
   databaseUrl?: string;
   /** Direct (session-mode) connection used only for schema creation. */
   directUrl?: string;
+  /** Browser origins allowed to call the API cross-origin. */
+  corsOrigins: string[];
+  /** Set to true behind a trusted reverse proxy that writes X-Forwarded-For. */
+  trustProxy: boolean;
+  /** Disable API/WS throttling only for local tests. */
+  rateLimitEnabled: boolean;
   queueTickMs: number;
   rng: () => number;
   now: () => number;
+}
+
+/** Known production clients; additional origins can be supplied via CORS_ORIGINS. */
+const DEFAULT_CORS_ORIGINS = [
+  'https://clash-of-trash.onrender.com',
+  'https://proffessor2008.github.io',
+];
+
+function parseOrigins(value: string | undefined): string[] {
+  const configured = value
+    ?.split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (configured && configured.length > 0) return configured;
+  return [...DEFAULT_CORS_ORIGINS];
 }
 
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -33,7 +56,9 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     // Empty values from hosting panels must behave like "not set"
     host: env.HOST?.trim() || '0.0.0.0',
     dbPath: env.DB_PATH?.trim() || 'server/data/arena.db',
-    authSecret: env.AUTH_SECRET?.trim() || 'dev-secret-change-me',
+    // Never use a public constant. In production index.ts refuses to start
+    // without an explicit AUTH_SECRET; dev gets an ephemeral random secret.
+    authSecret: env.AUTH_SECRET?.trim() || randomBytes(32).toString('hex'),
     tokenTtlMs: num(env.TOKEN_TTL_MS, 1000 * 60 * 60 * 24 * 30),
     matchWindowMs: num(env.MATCH_WINDOW_MS, 10_000),
     inviteTtlMs: num(env.INVITE_TTL_MS, 30_000),
@@ -41,8 +66,12 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     staticDir: env.STATIC_DIR?.trim() || 'dist',
     databaseUrl: env.DATABASE_URL?.trim() || undefined,
     directUrl: env.DIRECT_URL?.trim() || undefined,
+    corsOrigins: parseOrigins(env.CORS_ORIGINS),
+    trustProxy: env.TRUST_PROXY === '1' || env.RENDER === 'true',
+    rateLimitEnabled: env.RATE_LIMIT_ENABLED !== '0',
     queueTickMs: num(env.QUEUE_TICK_MS, 250),
-    rng: Math.random,
+    // Cryptographically strong default for loot boxes, bot decks and drafts.
+    rng: () => randomInt(0, 0x1_0000_0000) / 0x1_0000_0000,
     now: Date.now,
     ...overrides,
   };
