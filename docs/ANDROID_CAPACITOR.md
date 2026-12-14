@@ -18,6 +18,19 @@ Android-сплэша: при запуске виден тёмный систем
 - `dist` также вшивается в `assets/public` (резервная сборка), но при включённом
   `server.url` WebView грузит live-сайт.
 
+## Полноэкранный режим
+
+`MainActivity.java` включает immersive-режим:
+
+- `WindowCompat.setDecorFitsSystemWindows(false)` — контент рисуется под системными панелями;
+- `WindowInsetsControllerCompat.hide(systemBars())` — скрыты статус-бар и навигационная панель;
+- `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` — панели появляются только при свайпе от края и снова прячутся;
+- `layoutInDisplayCutoutMode = shortEdges` — работа под вырезами камеры;
+- `FLAG_KEEP_SCREEN_ON` — экран не гаснет во время боя;
+- режим повторно применяется в `onResume` и `onWindowFocusChanged`, чтобы панели не оставались после диалогов.
+
+Android не позволяет полностью запретить системный жест «сверху вниз» обычному приложению — панель может временно появиться при свайпе. Для полного киоск-режима нужны Device Owner / kiosk-права.
+
 ## Сборка
 
 Требования: JDK 21, Android SDK (compileSdk 36), Node 20+.
