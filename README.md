@@ -78,6 +78,8 @@ npm run sim:crossbow         # регрессия: Арбалет не пере�
   аналог Baby Dragon, 3 эл., 350 HP, 75/1.2, splash 36; реализован в коде.
 - [docs/HEAVY_PLAN.md](docs/HEAVY_PLAN.md) — Гелиос (inferno, лучевая башня с разгоном)
   и Гиперион-V (rocket, 6 эл., 780 урона, R110, падение 1.8с); реализованы в коде.
+- [docs/DESANT_PLAN.md](docs/DESANT_PLAN.md) — Десант (аналог Goblin Barrel):
+  3 эл., 3 дрона через 0.8с, деплой в любую точку; концепт.
 
 ## Структура
 

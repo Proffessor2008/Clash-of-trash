@@ -907,7 +907,10 @@ export class GameEngine {
     if (x < PLAY_LEFT + pad || x > PLAY_RIGHT - pad || y < PLAY_TOP + pad || y > PLAY_BOTTOM - pad) {
       return false;
     }
-    if (def.role === 'spell' && cardId !== 'log') return true;
+    if (def.role === 'spell' && cardId !== 'log') {
+      if (cardId === 'desant') return y <= RIVER_TOP - 6 || y >= RIVER_BOTTOM + 6;
+      return true;
+    }
     // The drill tunnels from the citadel, so it may surface anywhere on the arena
     if (cardId === 'drill') return true;
 
@@ -1227,6 +1230,38 @@ export class GameEngine {
     const def = CARDS[cardId];
     const level = this.teamCardLevels[team][cardId] ?? 1;
     const scaled = getScaledCardStats(cardId, level);
+
+    if (cardId === 'desant') {
+      const citadel = TOWER_POSITIONS[team].citadel;
+      const dist = Math.hypot(x - citadel.x, y - citadel.y);
+      const duration = def.deployTime ?? 0.8;
+      this.projectiles.push({
+        id: this.nextId++,
+        team,
+        kind: 'desant',
+        x: citadel.x,
+        y: citadel.y - 26,
+        startX: citadel.x,
+        startY: citadel.y - 26,
+        targetX: x,
+        targetY: y,
+        targetKey: null,
+        speed: dist / duration,
+        progress: 0,
+        duration,
+        arcHeight: Math.min(170, 110 + dist * 0.08),
+        damage: 0,
+        towerDamageMultiplier: 0,
+        splashRadius: 0,
+        slowDuration: 0,
+        knockback: 0,
+        angle: Math.atan2(y - citadel.y, x - citadel.x),
+        trail: [],
+      });
+      this.spawnRing(citadel.x, citadel.y - 26, 10, 40, '#38bdf8', 0.28, true);
+      if (this.isAudioLive()) this.audio?.playAirShot();
+      return;
+    }
 
     if (cardId === 'rocket') {
       const citadel = TOWER_POSITIONS[team].citadel;
@@ -3450,6 +3485,41 @@ export class GameEngine {
   private updateProjectiles(dt: number): void {
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
             const p = this.projectiles[i];
+            if (p.kind === 'desant') {
+                p.progress = Math.min(1, p.progress + dt / p.duration);
+                const k = p.progress;
+                const eased = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+                const nx = p.startX + (p.targetX - p.startX) * eased;
+                const ny = p.startY + (p.targetY - p.startY) * eased - Math.sin(eased * Math.PI) * p.arcHeight;
+                p.angle = Math.atan2(ny - p.y, nx - p.x);
+                p.x = nx;
+                p.y = ny;
+                p.trail.push({ x: p.x, y: p.y });
+                if (p.trail.length > 14) p.trail.shift();
+                if (p.progress >= 1) {
+                    const level = this.teamCardLevels[p.team]['desant'] ?? 1;
+                    const scatter = CARDS.desant.spawnScatter ?? 26;
+                    const offsets = [
+                        { dx: 0, dy: -scatter * 0.35 },
+                        { dx: -scatter * 0.8, dy: scatter * 0.45 },
+                        { dx: scatter * 0.8, dy: scatter * 0.45 },
+                    ];
+                    for (const off of offsets) {
+                        let sx = Math.max(PLAY_LEFT + 18, Math.min(PLAY_RIGHT - 18, p.targetX + off.dx));
+                        let sy = Math.max(PLAY_TOP + 18, Math.min(PLAY_BOTTOM - 18, p.targetY + off.dy));
+                        // Аэросани не высаживаются в воду: сдвигаем точку к ближайшему берегу.
+                        if (sy > RIVER_TOP - 6 && sy < RIVER_BOTTOM + 6) {
+                            sy = sy < RIVER_Y ? RIVER_TOP - 8 : RIVER_BOTTOM + 8;
+                        }
+                        this.spawnSingleUnit(p.team, 'swarm', sx, sy, 0.45, level);
+                    }
+                    this.spawnRing(p.targetX, p.targetY, 10, 44, '#38bdf8', 0.3, true);
+                    this.spawnRing(p.targetX, p.targetY, 4, 30, '#e0f2fe', 0.26, true);
+                    this.spawnBurst(p.targetX, p.targetY, 12, ['#ffffff', '#7dd3fc', '#38bdf8'], 32, 110, 2.4, 5, 0.2, 0.4, 'spark', true);
+                    this.projectiles.splice(i, 1);
+                }
+                continue;
+            }
             if (p.kind === 'log') {
                 const dir = p.team === 'blue' ? -1 : 1;
                 p.y += dir * p.speed * dt;

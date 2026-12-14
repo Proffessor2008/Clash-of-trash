@@ -285,7 +285,8 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
             cardId !== 'interceptor' &&
             cardId !== 'necromancer' &&
             cardId !== 'drake' &&
-            cardId !== 'rocket' && (
+            cardId !== 'rocket' &&
+            cardId !== 'desant' && (
             isWave ? (
               <g transform="scale(0.62)">
                 <WaveAttackFx cardId={cardId} nonce={nonce ?? 1} />
@@ -2738,6 +2739,59 @@ const RigBody: React.FC<{
             <line x1="-10" y1="0" x2="8" y2="0" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
             <polygon points="16,-3.2 34,0 16,3.2 19,0" fill="#f59e0b" />
             <path d="M 16 -16 L 38 0 L 16 16" fill="none" stroke="#38bdf8" strokeWidth="1.5" opacity="0.65" />
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'desant') {
+    return (
+      <g transform="scale(0.86)">
+        <svg x="-100" y="-100" width="200" height="200" viewBox="0 0 200 200" overflow="visible">
+          <defs>
+            <filter id={`${uid}-dcyan`} x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <polygon className="us-desant-shadow" points="88,132 112,132 116,138 112,144 88,144 84,138" fill="#030508" opacity="0.45" />
+          <g transform="translate(100 84)">
+            <g className="us-desant-pod">
+              <g transform="scale(2)">
+                <g className="us-desant-thruster">
+                  <polygon points="-14,-3.5 -34,0 -14,3.5" fill="#0284c7" />
+                  <polygon points="-14,-1.8 -23,0 -14,1.8" fill="#e0f2fe" />
+                </g>
+                <g className="us-desant-retro">
+                  <polygon points="10,-7 21,-12 13,-3.5" fill="#f97316" />
+                  <polygon points="10,7 21,12 13,3.5" fill="#f97316" />
+                  <polygon points="14,-1.8 24,0 14,1.8" fill="#fef08a" />
+                </g>
+                <polygon points="-14,-8 6,-11 16,-4 16,4 6,11 -14,8 -18,0" fill="#222b3a" stroke="#080a0f" strokeWidth="2.6" strokeLinejoin="round" />
+                <line x1="-14" y1="-8" x2="2" y2="0" stroke="#080a0f" strokeWidth="1.8" />
+                <line x1="-14" y1="8" x2="2" y2="0" stroke="#080a0f" strokeWidth="1.8" />
+                <line x1="16" y1="0" x2="2" y2="0" stroke="#080a0f" strokeWidth="1.8" />
+                <polygon points="-6,-9 4,-9 6,-6 -4,-6" fill="#f97316" />
+                <polygon points="-6,9 4,9 6,6 -4,6" fill="#f97316" />
+                <polygon points="-3,-3 5,0 -3,3" fill="#38bdf8" filter={`url(#${uid}-dcyan)`} />
+              </g>
+            </g>
+          </g>
+          <g className="us-desant-drones" opacity="0">
+            {[
+              { x: 100, y: 108 },
+              { x: 82, y: 140 },
+              { x: 118, y: 140 },
+            ].map((d) => (
+              <g key={`${d.x}-${d.y}`} transform={`translate(${d.x} ${d.y}) rotate(-90) scale(1.7)`}>
+                <polygon points="-7,-5 9,0 -7,5 -4,0" fill="#293345" stroke="#080a0f" strokeWidth="2" />
+                <circle cx="0" cy="0" r="2.2" fill="#38bdf8" />
+              </g>
+            ))}
           </g>
         </svg>
       </g>

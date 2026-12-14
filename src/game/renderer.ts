@@ -1517,6 +1517,56 @@ export class ArenaRenderer {
                 ? (def.splashRadius ?? 55)
                 : 0;
 
+    if (pv.cardId === 'desant') {
+      const rr = 30;
+      const color = affordable ? '#38bdf8' : '#f87171';
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.7;
+      ctx.setLineDash([8, 4]);
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr * (0.62 + Math.sin(t * 4) * 0.08), 0, Math.PI * 2);
+      ctx.stroke();
+      for (const [dx, dy] of [[0, -20], [-18, 12], [18, 12]]) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(gx + dx, gy + dy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Ghost capsule above the zone.
+      ctx.globalAlpha = affordable ? 0.75 : 0.35;
+      ctx.save();
+      ctx.translate(gx, gy - 6 + Math.sin(t * 3) * 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.scale(1.15, 1.15);
+      ctx.fillStyle = '#222b3a';
+      ctx.strokeStyle = '#080a0f';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-14, -8); ctx.lineTo(6, -11); ctx.lineTo(16, -4); ctx.lineTo(16, 4);
+      ctx.lineTo(6, 11); ctx.lineTo(-14, 8); ctx.lineTo(-18, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath(); ctx.moveTo(-6, -9); ctx.lineTo(4, -9); ctx.lineTo(6, -6); ctx.lineTo(-4, -6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-6, 9); ctx.lineTo(4, 9); ctx.lineTo(6, 6); ctx.lineTo(-4, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.moveTo(-3, -3); ctx.lineTo(5, 0); ctx.lineTo(-3, 3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+
     if (pv.cardId === 'rocket') {
       const rr = def.spellRadius ?? 110;
       const color = affordable ? '#f97316' : '#f87171';
@@ -4826,6 +4876,105 @@ export class ArenaRenderer {
   private drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, t: number): void {
     // Orb and flak fly as live rigs on the SVG layer, with their real cast animations.
     if (this.liveUnitRigs && (p.kind === 'orb' || p.kind === 'flak' || p.kind === 'log')) return;
+    if (p.kind === 'desant') {
+      const rr = 30;
+      const remain = Math.max(0, 1 - p.progress);
+      // holographic drop zone under the target
+      ctx.save();
+      ctx.translate(p.targetX, p.targetY);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([8, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(1, rr * remain), 0, Math.PI * 2);
+      ctx.stroke();
+      for (const [dx, dy] of [[0, -20], [-18, 12], [18, 12]]) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // soft contrail
+      if (p.trail.length > 1) {
+        for (let ti = 1; ti < p.trail.length; ti++) {
+          const a = ti / p.trail.length;
+          ctx.strokeStyle = 'rgba(56, 189, 248, ' + (0.16 * a).toFixed(2) + ')';
+          ctx.lineWidth = 2.4 * a;
+          ctx.beginPath();
+          ctx.moveTo(p.trail[ti - 1].x, p.trail[ti - 1].y);
+          ctx.lineTo(p.trail[ti].x, p.trail[ti].y);
+          ctx.stroke();
+        }
+      }
+
+      // ground shadow
+      const groundX = p.startX + (p.targetX - p.startX) * p.progress;
+      const groundY = p.startY + (p.targetY - p.startY) * p.progress;
+      ctx.save();
+      ctx.translate(groundX, groundY);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = 'rgba(3, 5, 8, 0.4)';
+      ctx.beginPath();
+      ctx.moveTo(-12, -6); ctx.lineTo(12, -6); ctx.lineTo(16, 0); ctx.lineTo(12, 6); ctx.lineTo(-12, 6); ctx.lineTo(-16, 0); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.scale(1.3, 1.3);
+      const brake = Math.max(0, Math.min(1, (p.progress - 0.55) / 0.25));
+      // main thruster
+      if (brake < 1) {
+        ctx.globalAlpha = 1 - brake;
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath(); ctx.moveTo(-14, -3.5); ctx.lineTo(-34, 0); ctx.lineTo(-14, 3.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath(); ctx.moveTo(-14, -1.8); ctx.lineTo(-23, 0); ctx.lineTo(-14, 1.8); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      // retro braking jets
+      if (brake > 0.05) {
+        ctx.globalAlpha = brake;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.moveTo(10, -7); ctx.lineTo(21, -12); ctx.lineTo(13, -3.5); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(10, 7); ctx.lineTo(21, 12); ctx.lineTo(13, 3.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.moveTo(14, -1.8); ctx.lineTo(24, 0); ctx.lineTo(14, 1.8); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      // hull
+      ctx.fillStyle = '#222b3a';
+      ctx.strokeStyle = '#080a0f';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-14, -8); ctx.lineTo(6, -11); ctx.lineTo(16, -4); ctx.lineTo(16, 4);
+      ctx.lineTo(6, 11); ctx.lineTo(-14, 8); ctx.lineTo(-18, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-14, -8); ctx.lineTo(2, 0); ctx.lineTo(-14, 8);
+      ctx.moveTo(16, 0); ctx.lineTo(2, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath(); ctx.moveTo(-6, -9); ctx.lineTo(4, -9); ctx.lineTo(6, -6); ctx.lineTo(-4, -6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-6, 9); ctx.lineTo(4, 9); ctx.lineTo(6, 6); ctx.lineTo(-4, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.moveTo(-3, -3); ctx.lineTo(5, 0); ctx.lineTo(-3, 3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (p.kind === 'rocket') {
       const rr = p.splashRadius || 110;
       const remain = Math.max(0, 1 - p.progress);

@@ -14,6 +14,11 @@ export interface CardMatchup {
  * Сверено с docs/BALANCE.md и прогонами tools/sim/duel.ts.
  */
 export const MATCHUPS: Record<CardId, CardMatchup> = {
+  desant: {
+    role: 'Спелл-десант: 3 дрона в любой точке',
+    strong: ['archer', 'pyromancer', 'crossbow', 'reactor', 'pylon'],
+    weak: ['flak', 'log', 'valkyrie', 'pyromancer', 'orb', 'pylon', 'cryomage'],
+  },
   rocket: {
     role: 'Сверхтяжёлый спелл с задержкой 1.8с',
     strong: ['swarm', 'wasps', 'shards', 'duelist', 'archer', 'pyromancer', 'necromancer', 'crossbow', 'drill'],

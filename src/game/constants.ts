@@ -208,6 +208,7 @@ export const CARD_ORDER: CardId[] = [
   'drake',
   'inferno',
   'rocket',
+  'desant',
   'glitch',
 ];
 
@@ -591,6 +592,22 @@ export const CARDS: Record<CardId, CardDef> = {
     knockback: 150,
     accent: '#f97316',
     description: 'Мощный метеор с Цитадели в любую точку: отбрасывает врагов и наносит 345 урона (138 башням).',
+  },
+  desant: {
+    id: 'desant',
+    name: 'Десант',
+    subtitle: 'Спелл-десант · 3 дрона',
+    cost: 3,
+    role: 'spell',
+    rarity: 'epic',
+    isNew: true,
+    deployTime: 0.8,
+    spawnCardId: 'swarm',
+    spawnCount: 3,
+    spawnScatter: 26,
+    accent: '#38bdf8',
+    description:
+      'Десантная капсула с тремя дронами «Роя»: через 0.8с после сброса высаживает 3 наземных дронов прямо в выбранной точке (не в реке). Дроны появляются с деплоем 0.45с. Прямого урона нет — только внезапный десант у башни или поддержки.',
   },
   rocket: {
     id: 'rocket',

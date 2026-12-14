@@ -461,6 +461,14 @@ export interface CounterRule {
  * Это не «мнение»: balance-audit падает, если ответов меньше двух или они дороже.
  */
 export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> = {
+  desant: [
+    { card: 'flak', reason: 'Залп 130 убивает 120-HP дрона одним попаданием.' },
+    { card: 'log', reason: 'Бревно 160 убивает всех трёх дронов.' },
+    { card: 'valkyrie', reason: 'Вихрь 124 снимает весь десант.' },
+    { card: 'pyromancer', reason: 'Сплэш 100 убивает дрона за один удар.' },
+    { card: 'orb', reason: 'Энергошар 345 забирает всех трёх.' },
+    { card: 'pylon', reason: 'Пилон 152 перестреливает дронов до контакта.' },
+  ],
   rocket: [
     { card: 'golem', reason: '780 урона не убивает Голема — он переживает удар.' },
     { card: 'leviathan', reason: 'Левиафан 1400 HP переживает ракету и продолжает пуш.' },

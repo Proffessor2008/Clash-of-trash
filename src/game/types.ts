@@ -41,7 +41,8 @@ export type CardId =
   | 'necromancer'
   | 'drake'
   | 'inferno'
-  | 'rocket';
+  | 'rocket'
+  | 'desant';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -86,6 +87,8 @@ export interface CardDef {
   spawnCount?: number;
   /** Card spawned by a passive spawner unit (Necromancer). */
   spawnCardId?: CardId;
+  /** Scatter radius used by spell drop-pods (Десант). */
+  spawnScatter?: number;
   deathSpawnCount?: number;
   duration?: number;
   projectileSpeed?: number;
@@ -230,6 +233,7 @@ export type ProjectileKind =
   | 'necro'
   | 'plasma'
   | 'rocket'
+  | 'desant'
   | 'rail';
 
 export interface Projectile {

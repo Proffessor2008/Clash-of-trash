@@ -3204,3 +3204,49 @@ body,
   100% { opacity: 0; transform: scale(1.5); }
 }
 
+
+/* Desant: drop-pod spell with a holographic drop zone and three drones. */
+.us-desant-thruster {
+  transform-origin: -14px 0px;
+  animation: us-desant-thruster 0.06s infinite;
+}
+.us-desant-retro { opacity: 0; }
+.us-desant-zone { animation: us-desant-zone 8s linear infinite; transform-origin: 100px 128px; }
+.us-desant-timer { transform-origin: 100px 128px; animation: us-desant-timer 1.65s ease-in-out infinite; }
+.us-desant-pod { animation: us-desant-hover 1.65s ease-in-out infinite; }
+.us-desant-drones { opacity: 0; }
+.us-state-attack .us-desant-pod { animation: us-desant-drop 0.55s cubic-bezier(0.25, 0.7, 0.2, 1) both; }
+.us-state-attack .us-desant-retro { opacity: 1; }
+.us-state-attack .us-desant-timer { animation: us-desant-timer-count 0.55s linear both; }
+.us-state-attack .us-desant-drones { animation: us-desant-drones 0.4s ease-out 0.16s both; }
+@keyframes us-desant-thruster {
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.95; }
+  50% { transform: scaleX(1.18) scaleY(0.85); opacity: 1; }
+}
+@keyframes us-desant-zone {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes us-desant-timer {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(0.8); opacity: 0.5; }
+}
+@keyframes us-desant-hover {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes us-desant-drop {
+  0% { transform: translateY(-66px); }
+  70% { transform: translateY(2px); }
+  100% { transform: translateY(0px); }
+}
+@keyframes us-desant-timer-count {
+  0% { transform: scale(1); opacity: 1; }
+  80% { transform: scale(0.16); opacity: 1; }
+  100% { transform: scale(0.05); opacity: 0; }
+}
+@keyframes us-desant-drones {
+  0% { opacity: 0; transform: scale(0.4); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
