@@ -2187,6 +2187,20 @@ export class GameEngine {
     const enemy = getEnemyTeam(u.team);
     const isAir = u.moveLayer === 'air';
 
+    // If the preferred side tower is gone, the remaining side tower must not pull
+    // units across the map. Follow the lane to the citadel instead. If the citadel
+    // is gone too, fall back to whatever tower is left.
+    const laneTowerAlive = this.towers.some(
+      (t) => t.team === enemy && t.slot === u.preferredLane && !t.destroyed
+    );
+    const citadelAlive = this.towers.some(
+      (t) => t.team === enemy && t.slot === 'citadel' && !t.destroyed
+    );
+    const towerAllowed = (t: Tower) =>
+      t.team === enemy &&
+      !t.destroyed &&
+      (!laneTowerAlive ? (!citadelAlive || t.slot === 'citadel') : true);
+
     const isMelee = !u.isBuilding && (CARDS[u.cardId].range ?? 0) <= 30;
     const sightRange = isMelee ? Math.max(u.sightRange, MELEE_SIGHT_RANGE) : u.sightRange;
     const sightLimit = Math.max(MELEE_SIGHT_RANGE, u.range + 20);
@@ -2250,7 +2264,7 @@ export class GameEngine {
         let towerDist = Infinity;
         const buildingMinRange = CARDS[u.cardId].minRange ?? 0;
         for (const t of this.towers) {
-          if (t.team !== enemy || t.destroyed) continue;
+          if (!towerAllowed(t)) continue;
           const dist = Math.hypot(t.x - u.x, t.y - u.y) - u.radius - t.radius;
           if (dist <= u.range && dist >= buildingMinRange && dist < towerDist) {
             towerDist = dist;
@@ -2267,7 +2281,7 @@ export class GameEngine {
     }
 
     for (const t of this.towers) {
-      if (t.team !== enemy || t.destroyed) continue;
+      if (!towerAllowed(t)) continue;
       const dist = Math.hypot(t.x - u.x, t.y - u.y) - u.radius - t.radius;
       if (dist <= u.range + 6 && dist >= minRange && dist < bestSightDist) {
         bestSightDist = dist;
@@ -2285,7 +2299,7 @@ export class GameEngine {
     let bestTowerScore = Infinity;
     const ignoresRiver = isAir || attackerDef.riverCrossing === 'ford';
     for (const t of this.towers) {
-      if (t.team !== enemy || t.destroyed) continue;
+      if (!towerAllowed(t)) continue;
       let score = this.effectiveDistance(u.x, u.y, t.x, t.y, ignoresRiver);
       if (t.slot === u.preferredLane) score -= 32;
       if (t.slot === 'citadel') {
