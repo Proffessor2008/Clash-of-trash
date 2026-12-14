@@ -15,3 +15,8 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>
 );
+
+const loader = (window as Window & { __TM_LOADER__?: { ready: () => void } }).__TM_LOADER__;
+if (loader) {
+  requestAnimationFrame(() => requestAnimationFrame(() => loader.ready()));
+}

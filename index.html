@@ -24,9 +24,334 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2" />
+    <style>
+      html, body { margin: 0; background: #070a0f; }
+      #loading-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
+        padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+        background:
+          radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.1) 0%, rgba(7, 10, 15, 0.96) 68%),
+          linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+        background-size: 100% 100%, 32px 32px, 32px 32px;
+        color: #f1f5f9;
+        font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s ease;
+        overflow: hidden;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #loading-screen * { box-sizing: border-box; margin: 0; padding: 0; }
+      #loading-screen.ls-fade { opacity: 0; transform: scale(1.03); pointer-events: none; }
+      .ls-corner {
+        position: absolute;
+        width: clamp(18px, 4vw, 34px);
+        height: clamp(18px, 4vw, 34px);
+        border-color: rgba(56, 189, 248, 0.45);
+        border-style: solid;
+        pointer-events: none;
+      }
+      .ls-tl { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); border-width: 2px 0 0 2px; }
+      .ls-tr { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-width: 2px 2px 0 0; }
+      .ls-bl { bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); border-width: 0 0 2px 2px; }
+      .ls-br { bottom: max(12px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); border-width: 0 2px 2px 0; }
+      .ls-top {
+        width: 100%;
+        max-width: 960px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: clamp(10px, 2.2vw, 12px);
+        font-weight: 700;
+        letter-spacing: 1px;
+        color: #64748b;
+        text-transform: uppercase;
+      }
+      .ls-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(13, 18, 28, 0.85);
+        border: 1px solid #1e293b;
+        padding: 6px 12px;
+        border-radius: 6px;
+        color: #cbd5e1;
+      }
+      .ls-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #38bdf8;
+        box-shadow: 0 0 8px #38bdf8;
+        animation: lsPulse 1.6s infinite;
+      }
+      @keyframes lsPulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(0.8); }
+      }
+      .ls-center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(14px, 3vh, 26px);
+        text-align: center;
+        width: 100%;
+        max-width: 680px;
+      }
+      .ls-emblem {
+        width: clamp(130px, 26vmin, 210px);
+        height: clamp(130px, 26vmin, 210px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .ls-emblem svg { width: 100%; height: 100%; overflow: visible; }
+      .ls-ring-outer { transform-origin: 100px 100px; animation: lsSpinCW 18s linear infinite; }
+      .ls-ring-inner { transform-origin: 100px 100px; animation: lsSpinCCW 10s linear infinite; }
+      .ls-core { transform-origin: 100px 100px; animation: lsBreath 2.4s ease-in-out infinite; }
+      @keyframes lsSpinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      @keyframes lsSpinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+      @keyframes lsBreath {
+        0%, 100% { transform: scale(0.94); opacity: 0.85; }
+        50% { transform: scale(1.06); opacity: 1; }
+      }
+      .ls-title { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .ls-game-title {
+        font-size: clamp(26px, 6vw, 48px);
+        font-weight: 900;
+        letter-spacing: clamp(2px, 0.8vw, 5px);
+        text-transform: uppercase;
+        background: linear-gradient(180deg, #ffffff 0%, #94a3b8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 4px 18px rgba(56, 189, 248, 0.25));
+      }
+      .ls-subtitle {
+        font-size: clamp(11px, 2.4vw, 14px);
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: #f97316;
+        text-transform: uppercase;
+      }
+      .ls-bottom {
+        width: 100%;
+        max-width: 640px;
+        display: flex;
+        flex-direction: column;
+        gap: clamp(12px, 2.2vh, 18px);
+      }
+      .ls-tip {
+        background: rgba(13, 18, 28, 0.85);
+        border: 1px solid #1e293b;
+        border-left: 3px solid #f97316;
+        border-radius: 8px;
+        padding: clamp(10px, 2vh, 14px) clamp(12px, 3vw, 18px);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        backdrop-filter: blur(6px);
+        text-align: left;
+      }
+      .ls-tip-label { font-size: 10px; font-weight: 800; letter-spacing: 1.2px; color: #f97316; text-transform: uppercase; }
+      .ls-tip-text {
+        font-size: clamp(12px, 2.8vw, 14px);
+        line-height: 1.4;
+        color: #cbd5e1;
+        transition: opacity 0.25s ease;
+        min-height: 2.8em;
+      }
+      .ls-loader { display: flex; flex-direction: column; gap: 8px; }
+      .ls-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: clamp(11px, 2.5vw, 13px);
+        font-weight: 700;
+        letter-spacing: 0.5px;
+      }
+      #ls-status { color: #94a3b8; text-transform: uppercase; }
+      #ls-percent { color: #38bdf8; font-variant-numeric: tabular-nums; font-size: clamp(13px, 3vw, 16px); }
+      .ls-track {
+        width: 100%;
+        height: clamp(10px, 1.8vh, 14px);
+        background: #111827;
+        border: 1px solid #283548;
+        padding: 2px;
+        clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      }
+      .ls-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #0284c7 0%, #38bdf8 65%, #f97316 100%);
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
+        clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+        transition: width 0.15s ease-out;
+      }
+      @media (max-height: 480px) and (orientation: landscape) {
+        .ls-center { flex-direction: row; text-align: left; gap: 24px; }
+        .ls-title { align-items: flex-start; }
+        .ls-emblem { width: 105px; height: 105px; }
+        .ls-tip { display: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ls-ring-outer, .ls-ring-inner, .ls-core, .ls-dot { animation: none; }
+      }
+    </style>
   </head>
   <body class="bg-[#060913] text-slate-100 antialiased overflow-hidden select-none">
+    <div id="loading-screen" aria-label="Загрузка Trash Manal">
+      <div class="ls-corner ls-tl"></div>
+      <div class="ls-corner ls-tr"></div>
+      <div class="ls-corner ls-bl"></div>
+      <div class="ls-corner ls-br"></div>
+
+      <header class="ls-top">
+        <div class="ls-pill"><span class="ls-dot"></span><span>ARENA NET // ONLINE</span></div>
+        <div>BUILD v1.0</div>
+      </header>
+
+      <main class="ls-center">
+        <div class="ls-emblem">
+          <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Эмблема арены">
+            <defs>
+              <filter id="lsGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+            </defs>
+            <g class="ls-ring-outer">
+              <circle cx="100" cy="100" r="86" fill="none" stroke="#1e293b" stroke-width="2" />
+              <circle cx="100" cy="100" r="86" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="36 24 10 24" opacity="0.8" />
+            </g>
+            <g class="ls-ring-inner">
+              <circle cx="100" cy="100" r="66" fill="none" stroke="#f97316" stroke-width="2" stroke-dasharray="18 14" opacity="0.85" />
+            </g>
+            <polygon points="78,44 122,44 156,78 156,122 122,156 78,156 44,122 44,78" fill="#161e2b" stroke="#080a0f" stroke-width="4" stroke-linejoin="round" />
+            <polygon points="88,58 112,58 142,88 142,112 112,142 88,142 58,112 58,88" fill="#1e293b" stroke="#334155" stroke-width="2" />
+            <g class="ls-core">
+              <circle cx="100" cy="100" r="24" fill="#0ea5e9" filter="url(#lsGlow)" opacity="0.9" />
+              <circle cx="100" cy="100" r="16" fill="#38bdf8" />
+              <circle cx="100" cy="100" r="8" fill="#ffffff" opacity="0.9" />
+            </g>
+          </svg>
+        </div>
+        <div class="ls-title">
+          <h1 class="ls-game-title">TRASH MANAL</h1>
+          <div class="ls-subtitle">Тактическая Арена // Сектор 07</div>
+        </div>
+      </main>
+
+      <footer class="ls-bottom">
+        <div class="ls-tip">
+          <div class="ls-tip-label">Тактический протокол</div>
+          <div class="ls-tip-text" id="ls-tip-text">Рейлган бьёт только по земле — воздушные Дредноут и Перехватчик для него недосягаемы.</div>
+        </div>
+        <div class="ls-loader">
+          <div class="ls-meta">
+            <span id="ls-status">Инициализация ядра арены...</span>
+            <span id="ls-percent">0%</span>
+          </div>
+          <div class="ls-track"><div class="ls-fill" id="ls-fill"></div></div>
+        </div>
+      </footer>
+    </div>
+
     <div id="root"></div>
+    <script>
+      (function () {
+        var screenEl = document.getElementById('loading-screen');
+        if (!screenEl) return;
+        var fill = document.getElementById('ls-fill');
+        var percentEl = document.getElementById('ls-percent');
+        var statusEl = document.getElementById('ls-status');
+        var tipEl = document.getElementById('ls-tip-text');
+        var tips = [
+          'Рейлган бьёт только по земле — воздушные Дредноут и Перехватчик для него недосягаемы.',
+          'Бур можно поставить в любую точку арены: он прокладывает тоннель и бурит по площади.',
+          'Бревно катится от точки броска на фиксированную дистанцию и сносит рой дронов с одного удара.',
+          'Разрушенный Дредноут оставляет бомбу с таймером 1.5 секунды — успейте отвести войска.',
+        ];
+        var tipIndex = 0;
+        var progress = 0;
+        var ready = false;
+        var finished = false;
+        var startedAt = Date.now();
+        var MIN_SHOW = 900;
+
+        function setProgress(value, text) {
+          progress = Math.max(0, Math.min(100, value));
+          fill.style.width = progress + '%';
+          percentEl.textContent = Math.round(progress) + '%';
+          if (text) statusEl.textContent = text;
+        }
+
+        function statusFor(value) {
+          if (value < 30) return 'Инициализация ядра арены...';
+          if (value < 60) return 'Загрузка моделей юнитов...';
+          if (value < 85) return 'Калибровка арены и спеллов...';
+          return 'Синхронизация колоды...';
+        }
+
+        function finish() {
+          if (finished) return;
+          finished = true;
+          setProgress(100, 'ПОДКЛЮЧЕНИЕ ЗАВЕРШЕНО');
+          window.setTimeout(function () {
+            screenEl.classList.add('ls-fade');
+            window.setTimeout(function () {
+              if (screenEl.parentNode) screenEl.parentNode.removeChild(screenEl);
+            }, 600);
+          }, 250);
+        }
+
+        function readyNow() {
+          if (ready || finished) return;
+          ready = true;
+          var wait = Math.max(0, MIN_SHOW - (Date.now() - startedAt));
+          window.setTimeout(function () {
+            setProgress(100, 'ПОДКЛЮЧЕНИЕ ЗАВЕРШЕНО');
+            finish();
+          }, wait);
+        }
+
+        window.__TM_LOADER__ = {
+          ready: readyNow,
+          setProgress: setProgress,
+        };
+
+        var progressTimer = window.setInterval(function () {
+          if (ready) return;
+          progress = Math.min(92, progress + Math.random() * 4.5 + 1.5);
+          setProgress(progress, statusFor(progress));
+        }, 120);
+
+        var tipTimer = window.setInterval(function () {
+          if (finished) return;
+          tipEl.style.opacity = '0';
+          window.setTimeout(function () {
+            tipIndex = (tipIndex + 1) % tips.length;
+            tipEl.textContent = tips[tipIndex];
+            tipEl.style.opacity = '1';
+          }, 250);
+        }, 3200);
+
+        window.addEventListener('load', function () {
+          window.clearTimeout(fallbackTimer);
+        });
+
+        var fallbackTimer = window.setTimeout(function () {
+          readyNow();
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
