@@ -3,8 +3,12 @@
 	"appName": "Trash Manal",
 	"webDir": "dist",
 	"server": {
+		"url": "https://clash-of-trash.onrender.com",
 		"androidScheme": "https",
-		"cleartext": false
+		"cleartext": false,
+		"allowNavigation": [
+			"clash-of-trash.onrender.com"
+		]
 	},
 	"android": {
 		"backgroundColor": "#070a0f",
