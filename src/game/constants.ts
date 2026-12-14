@@ -14,7 +14,7 @@ export const PLAY_BOTTOM = ARENA_H - WALL_PAD_Y;
 /** Renderer/placement grid. The Citadel stops at the far edge of the first cell after the side towers. */
 export const TILE_SIZE = 32.8;
 /** Effective sight range for every melee troop. */
-export const MELEE_SIGHT_RANGE = 220;
+export const MELEE_SIGHT_RANGE = 190;
 export const CITADEL_RANGE = 166.6; // 76 + 166.6 = 242.6 = 2 cells forward from the side tower's front edge (150 + 27 + 2×32.8)
 
 export const RIVER_Y = ARENA_H / 2; // 410

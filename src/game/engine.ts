@@ -2202,7 +2202,9 @@ export class GameEngine {
       (!laneTowerAlive ? (!citadelAlive || t.slot === 'citadel') : true);
 
     const isMelee = !u.isBuilding && (CARDS[u.cardId].range ?? 0) <= 30;
-    const sightRange = isMelee ? Math.max(u.sightRange, MELEE_SIGHT_RANGE) : u.sightRange;
+    // Uniform melee sight: enough for the centre-left unit, not enough to be
+    // pulled by a defensive building almost 2 cells off the centre seam.
+    const sightRange = isMelee ? MELEE_SIGHT_RANGE : u.sightRange;
     const sightLimit = Math.max(MELEE_SIGHT_RANGE, u.range + 20);
     const locked = this.resolveTargetByKey(u.lockedTargetKey, enemy, u);
     if (locked) {
