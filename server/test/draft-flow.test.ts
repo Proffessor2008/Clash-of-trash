@@ -140,7 +140,7 @@ test('Hub: приглашение в Мегавыбор запускает др�
 
   let [stateA, stateB] = await Promise.all([ca.next('draft.state'), cb.next('draft.state')]);
   assert.equal(stateA.mode, 'megadraft');
-  assert.equal(stateA.pool.length, 24);
+  assert.equal(stateA.pool.length, 30);
 
   for (let turn = 0; turn < 16; turn += 1) {
     const side = stateA.turn;
@@ -164,7 +164,7 @@ test('Hub: приглашение в Мегавыбор запускает др�
 });
 
 
-test('Hub: обычный драфт передаёт ход после выбора и запускает бой', async () => {
+test('Hub: обычный драфт даёт обоим выбирать параллельно и запускает бой', async () => {
   const a = await register();
   const b = await register();
   await api('POST', '/api/friends/request', { userId: b.user.id }, a.token);
@@ -182,15 +182,15 @@ test('Hub: обычный драфт передаёт ход после выбо
   let [stateA, stateB] = await Promise.all([ca.next('draft.state'), cb.next('draft.state')]);
   assert.equal(stateA.mode, 'draft');
   assert.ok(stateA.offer);
-  assert.equal(stateB.offer, null);
+  assert.ok(stateB.offer, 'второй игрок тоже выбирает сразу');
 
-  for (let turn = 0; turn < 8; turn += 1) {
-    const side = stateA.turn;
-    const actor = side === stateA.yourSide ? ca : cb;
-    const actorState = side === stateA.yourSide ? stateA : stateB;
-    assert.ok(actorState.offer);
-    actor.send({ t: 'draft.pick', draftId: stateA.draftId, cardId: actorState.offer[0] });
-    [stateA, stateB] = await Promise.all([ca.next('draft.state'), cb.next('draft.state')]);
+  for (let round = 0; round < 4; round += 1) {
+    ca.send({ t: 'draft.pick', draftId: stateA.draftId, cardId: stateA.offer![0] });
+    cb.send({ t: 'draft.pick', draftId: stateA.draftId, cardId: stateB.offer![0] });
+    await ca.next('draft.state');
+    stateA = await ca.next('draft.state');
+    await cb.next('draft.state');
+    stateB = await cb.next('draft.state');
   }
 
   assert.equal(stateA.yourPicks.length, 4);

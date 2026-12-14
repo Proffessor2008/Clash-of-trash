@@ -14,6 +14,31 @@ export interface CardMatchup {
  * Сверено с docs/BALANCE.md и прогонами tools/sim/duel.ts.
  */
 export const MATCHUPS: Record<CardId, CardMatchup> = {
+  icebreaker: {
+    role: 'Танк-приманка: идёт по зданиям, при смерти замедляет',
+    strong: ['pylon', 'crossbow', 'reactor', 'golem'],
+    weak: ['swarm', 'wasps', 'drake', 'shards'],
+  },
+  ram: {
+    role: 'Осадный таран: 300 по зданию + 2 штурмовика',
+    strong: ['pylon', 'crossbow', 'reactor', 'drill', 'archer'],
+    weak: ['flak', 'valkyrie', 'pyromancer', 'crater', 'mortar', 'glitch', 'wasps', 'rocket'],
+  },
+  stormtroopers: {
+    role: 'Пять независимых наземных бойцов: 5 × 250 HP / 65 DPS',
+    strong: ['golem', 'leviathan', 'bulwark', 'pylon', 'crossbow', 'reactor', 'drill', 'archer', 'duelist'],
+    weak: ['valkyrie', 'pyromancer', 'flak', 'mortar', 'crater', 'orb', 'rocket', 'wasps', 'log'],
+  },
+  crater: {
+    role: 'Наземная бомбардировка: 130 / 1.4с, сплэш 60',
+    strong: ['swarm', 'shards', 'bulwark', 'archer', 'pyromancer'],
+    weak: ['wasps', 'interceptor', 'drake', 'dreadnought', 'golem', 'leviathan', 'orb', 'rocket', 'pylon'],
+  },
+  fang: {
+    role: 'Наземная рельсовая турель, 58 / 0.6с',
+    strong: ['bulwark', 'golem', 'leviathan', 'raider', 'duelist', 'archer', 'pyromancer'],
+    weak: ['wasps', 'interceptor', 'drake', 'dreadnought', 'orb', 'rocket', 'glitch', 'pylon'],
+  },
   desant: {
     role: 'Спелл-десант: 3 дрона в любой точке',
     strong: ['archer', 'pyromancer', 'crossbow', 'reactor', 'pylon'],

@@ -53,6 +53,9 @@ const NEW_CARDS: CardId[] = [
   'inferno',
   'rocket',
   'desant',
+  'icebreaker',
+  'fang',
+  'crater',
   'glitch',
 ];
 

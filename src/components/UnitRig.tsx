@@ -45,6 +45,7 @@ const WAVE_SET = new Set<string>(WAVE_RIG_IDS);
 
 /** Ручная нормализация масштаба: тяжёлые модели чуть меньше, тонкие — крупнее. */
 const RIG_SCALE: Partial<Record<CardId, number>> = {
+  icebreaker: 1.15,
   fighter: 1.28,
   archer: 1.28,
   bulwark: 1.16,
@@ -286,7 +287,10 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
             cardId !== 'necromancer' &&
             cardId !== 'drake' &&
             cardId !== 'rocket' &&
-            cardId !== 'desant' && (
+            cardId !== 'desant' &&
+            cardId !== 'fang' &&
+            cardId !== 'crater' &&
+            cardId !== 'icebreaker' && (
             isWave ? (
               <g transform="scale(0.62)">
                 <WaveAttackFx cardId={cardId} nonce={nonce ?? 1} />
@@ -2798,6 +2802,266 @@ const RigBody: React.FC<{
     );
   }
 
+  if (cardId === 'fang') {
+    const supports = [-135, -45, 45, 135];
+    return (
+      <g transform={`scale(${single ? 0.33 : 0.78})`}>
+        <svg x="-150" y="-180" width="560" height="360" viewBox="0 0 560 360" overflow="visible">
+          <defs>
+            <filter id={`${uid}-famber`} x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g transform="translate(150 180)">
+            <g stroke="#080a0f" strokeWidth="3" strokeLinejoin="round">
+              {supports.map((deg) => (
+                <g key={deg} transform={`rotate(${deg})`}>
+                  <polygon points="-9,32 9,32 12,52 -12,52" fill="#1e2634" />
+                  <rect x="-5" y="42" width="10" height="5" rx="1" fill="#f59e0b" />
+                </g>
+              ))}
+            </g>
+            <polygon points="-20,-42 20,-42 42,-20 42,20 20,42 -20,42 -42,20 -42,-20" fill="#222b3a" stroke="#080a0f" strokeWidth="3.4" strokeLinejoin="round" />
+            <polygon points="-15,-33 15,-33 33,-15 33,15 15,33 -15,33 -33,15 -33,-15" fill="#2b3648" stroke="#11161f" strokeWidth="1.6" />
+            <circle cx="0" cy="0" r="24" fill="#151b26" stroke="#080a0f" strokeWidth="2.5" />
+            <g className="us-fang-rotator">
+              <g stroke="#080a0f" strokeWidth="2.6" strokeLinejoin="round">
+                <rect x="8" y="-12" width="90" height="5" rx="1" fill="#1b222e" />
+                <rect x="8" y="7" width="90" height="5" rx="1" fill="#1b222e" />
+              </g>
+              <line x1="14" y1="-9.5" x2="94" y2="-9.5" stroke="#f59e0b" strokeWidth="1.4" opacity="0.85" />
+              <line x1="14" y1="9.5" x2="94" y2="9.5" stroke="#f59e0b" strokeWidth="1.4" opacity="0.85" />
+              <g className="us-fang-barrel">
+                <polygon points="-6,-6.5 94,-6.5 100,-3 100,3 94,6.5 -6,6.5" fill="#334155" stroke="#080a0f" strokeWidth="2.8" strokeLinejoin="round" />
+                <polygon points="0,-2.5 92,-2.5 96,0 92,2.5 0,2.5" fill="#475569" />
+                <polygon points="90,-6.5 116,-6.5 103,-1.5 111,3.5 96,6.5 90,6.5" fill="#1e293b" stroke="#080a0f" strokeWidth="2.6" strokeLinejoin="round" />
+                <line x1="96" y1="-5" x2="113" y2="-5" stroke="#cbd5e1" strokeWidth="1.3" />
+                <rect className="us-fang-lock" x="14" y="-1.5" width="12" height="3" rx="1" fill="#f59e0b" />
+              </g>
+              <g className="us-fang-hull">
+                <polygon points="-24,-16 10,-16 20,-8 20,8 10,16 -24,16 -30,8 -30,-8" fill="#1e2634" stroke="#080a0f" strokeWidth="3" strokeLinejoin="round" />
+                <polygon points="-18,-11 6,-11 13,-5 13,5 6,11 -18,11" fill="#283345" />
+                <g transform="translate(7 -6)">
+                  <polygon points="-5,-3 6,-1 4,3 -5,2" fill="#080a0f" />
+                  <polygon className="us-fang-eye" points="-3.5,-1.8 4.5,-0.5 3,1.8 -3.5,1" fill="#f59e0b" filter={`url(#${uid}-famber)`} />
+                  <circle cx="1.5" cy="0" r="0.9" fill="#fef08a" />
+                </g>
+              </g>
+            </g>
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'crater') {
+    return (
+      <g transform={`scale(${single ? 0.33 : 0.78})`}>
+        <svg x="-140" y="-190" width="580" height="380" viewBox="0 0 580 380" overflow="visible">
+          <g transform="translate(140 190)">
+            <g stroke="#080a0f" strokeWidth="3" strokeLinejoin="round">
+              <rect x="-32" y="-54" width="54" height="14" rx="2" fill="#181f2a" />
+              <rect x="-32" y="40" width="54" height="14" rx="2" fill="#181f2a" />
+              <rect x="-60" y="-28" width="16" height="56" rx="2" fill="#151b24" />
+            </g>
+            <polygon points="-48,-42 36,-42 54,-24 54,24 36,42 -48,42" fill="#222b3a" stroke="#080a0f" strokeWidth="3.6" strokeLinejoin="round" />
+            <polygon points="-40,-34 30,-34 44,-18 44,18 30,34 -40,34" fill="#2c3749" stroke="#11161f" strokeWidth="1.8" />
+            <g stroke="#080a0f" strokeWidth="1.6">
+              <polygon points="28,-38 42,-24 36,-18 22,-32" fill="#f97316" />
+              <polygon points="28,38 42,24 36,18 22,32" fill="#f97316" />
+              <rect x="-45" y="-36" width="6" height="18" fill="#f97316" />
+              <rect x="-45" y="18" width="6" height="18" fill="#f97316" />
+            </g>
+            <g fill="#0f141c" stroke="#080a0f" strokeWidth="1.5">
+              <rect x="-56" y="-20" width="8" height="10" rx="1" />
+              <rect x="-56" y="-5" width="8" height="10" rx="1" />
+              <rect x="-56" y="10" width="8" height="10" rx="1" />
+            </g>
+            <g transform="translate(6 0)">
+              <circle cx="0" cy="0" r="34" fill="#111620" stroke="#080a0f" strokeWidth="3.2" />
+              <g className="us-crater-drum">
+                <circle cx="0" cy="0" r="30" fill="#1e2634" stroke="#080a0f" strokeWidth="2.4" />
+                <circle cx="0" cy="0" r="7" fill="#334155" stroke="#080a0f" strokeWidth="2.2" />
+                <circle cx="0" cy="0" r="2.5" fill="#f97316" />
+                {[0, 120, 240].map((deg) => (
+                  <g key={deg} transform={`rotate(${deg}) translate(17 0)`}>
+                    <circle cx="0" cy="0" r="10.5" fill="#2f3b4f" stroke="#080a0f" strokeWidth="2.6" />
+                    <circle cx="0" cy="0" r="8" fill="none" stroke="#f97316" strokeWidth="2" />
+                    <circle cx="0" cy="0" r="5.5" fill="#06080c" />
+                  </g>
+                ))}
+              </g>
+              <circle className="us-crater-flash" cx="17" cy="0" r="12" fill="#fbbf24" />
+            </g>
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'stormtroopers') {
+    const figures = single
+      ? [{ x: 0, y: 0, rot: 90, grip: -32, delay: '0s', dir: 1, hand: 1 }]
+      : [
+          { x: 0, y: -34, rot: -6, grip: -32, delay: '0s', dir: 1, hand: 1 },
+          { x: 32.3, y: -10.5, rot: 81, grip: 38, delay: '-0.7s', dir: -1, hand: -1 },
+          { x: 20, y: 27.5, rot: 133, grip: -46, delay: '-1.4s', dir: 1, hand: 1 },
+          { x: -20, y: 27.5, rot: 224, grip: 28, delay: '-0.3s', dir: -1, hand: -1 },
+          { x: -32.3, y: -10.5, rot: 281, grip: -24, delay: '-1.1s', dir: 1, hand: 1 },
+        ];
+    return (
+      <g transform={`scale(${single ? 0.95 : 0.92})`}>
+        <svg x="-78" y="-78" width="156" height="156" viewBox="-78 -78 156 156" overflow="visible">
+          {figures.map((f, idx) => (
+            <g
+              key={idx}
+              transform={`translate(${f.x} ${f.y}) rotate(${f.rot})`}
+              style={{ '--sd': f.delay, '--dir': f.dir } as React.CSSProperties}
+            >
+              <polygon points="-17,-7 -11,-13 11,-13 17,-7 15,10 9,14 -9,14 -15,10" fill="#06070a" opacity="0.45" transform="translate(0 3)" />
+              <g className="us-storm-leg-l">
+                <polygon points="-11,-6 -4.5,-6 -3.5,8 -12,8" fill="#14171f" stroke="#050608" strokeWidth="1.6" strokeLinejoin="miter" />
+                <polygon points="-10.2,-5.2 -5.3,-5.2 -4.8,-1.5 -10.7,-1.5" fill="#e84b1a" />
+              </g>
+              <g className="us-storm-leg-r">
+                <polygon points="4.5,-6 11,-6 12,8 3.5,8" fill="#14171f" stroke="#050608" strokeWidth="1.6" strokeLinejoin="miter" />
+                <polygon points="5.3,-5.2 10.2,-5.2 10.7,-1.5 4.8,-1.5" fill="#e84b1a" />
+              </g>
+              <g className="us-storm-breath">
+                <g transform={`rotate(${f.grip})`}>
+                  <g className="us-storm-axe">
+                    <g transform={f.dir < 0 ? 'scale(-1 1)' : undefined}>
+                      <path
+                        className="us-storm-slash"
+                        d="M -28 -16 L -12 -34 L 14 -34 L 30 -12 L 20 -5 L 9 -21 L -8 -21 L -18 -8 Z"
+                        fill="#ff5722"
+                      />
+                    </g>
+                    <polygon points="-2.3,-35 2.3,-35 2.6,8 -2.6,8" fill="#3f4756" stroke="#050608" strokeWidth="1.7" strokeLinejoin="miter" />
+                    <polygon points="-3.5,-26 3.5,-26 3.5,-13 -3.5,-13" fill="#222731" stroke="#050608" strokeWidth="1.4" />
+                    <polygon points="-1.3,-24.5 1.3,-24.5 1.3,-14.5 -1.3,-14.5" fill="#ff5722" />
+                    <polygon points="-4,5.5 4,5.5 3,9.5 -3,9.5" fill="#e84b1a" stroke="#050608" strokeWidth="1.3" />
+                    <polygon points="-15,-34 -7,-41 7,-41 15,-34 11,-24 4,-27 -4,-27 -11,-24" fill="#8e99ad" stroke="#050608" strokeWidth="1.9" strokeLinejoin="miter" />
+                    <polyline points="-15,-34 -7,-41 7,-41 15,-34" fill="none" stroke="#ff6b3d" strokeWidth="2.2" strokeLinejoin="miter" />
+                    <polygon
+                      points={`${f.hand * 1.6 - 3.6},-14 ${f.hand * 1.6 + 3.6},-14 ${f.hand * 1.6 + 3.2},-8 ${f.hand * 1.6 - 3.2},-8`}
+                      fill="#242934"
+                      stroke="#050608"
+                      strokeWidth="1.5"
+                    />
+                    <polygon
+                      points={`${-f.hand * 1.6 - 3.6},-5.5 ${-f.hand * 1.6 + 3.6},-5.5 ${-f.hand * 1.6 + 3.2},0.5 ${-f.hand * 1.6 - 3.2},0.5`}
+                      fill="#242934"
+                      stroke="#050608"
+                      strokeWidth="1.5"
+                    />
+                  </g>
+                </g>
+                <polygon points="-14,-11 14,-11 17,-4 15,8 10,12 -10,12 -15,8 -17,-4" fill="#272c36" stroke="#050608" strokeWidth="2" strokeLinejoin="miter" />
+                <polygon points="-6,-8 6,-8 7.5,7 -7.5,7" fill="#1b1f27" stroke="#050608" strokeWidth="1.4" />
+                <polygon points="-13.5,-8 -8,-8 -6.5,7.5 -12,7.5" fill="#e84b1a" stroke="#050608" strokeWidth="1.1" />
+                <polygon points="13.5,-8 8,-8 6.5,7.5 12,7.5" fill="#e84b1a" stroke="#050608" strokeWidth="1.1" />
+                <polygon points="-3.5,2.5 3.5,2.5 2.5,6 -2.5,6" fill="#ff5722" stroke="#050608" strokeWidth="1" />
+                <polygon points="-12,-10 -21,-6 -22,4 -16,9 -11.5,5" fill="#1e232c" stroke="#050608" strokeWidth="1.9" strokeLinejoin="miter" />
+                <polygon points="-13.5,-8 -19,-5 -19.5,-1.5 -13,-4" fill="#e84b1a" />
+                <polygon points="12,-10 21,-6 22,4 16,9 11.5,5" fill="#1e232c" stroke="#050608" strokeWidth="1.9" strokeLinejoin="miter" />
+                <polygon points="13.5,-8 19,-5 19.5,-1.5 13,-4" fill="#e84b1a" />
+                <polygon points="-5.5,-11.5 5.5,-11.5 9.5,-4.5 6.5,5.5 -6.5,5.5 -9.5,-4.5" fill="#1a1e26" stroke="#050608" strokeWidth="2" strokeLinejoin="miter" />
+                <polygon points="-1.6,-3 1.6,-3 2,4.5 -2,4.5" fill="#e84b1a" />
+                <polygon points="-7.5,-6 -3.8,-9.8 3.8,-9.8 7.5,-6 5.4,-3.8 -5.4,-3.8" fill="#ff2a1a" stroke="#050608" strokeWidth="1.2" strokeLinejoin="miter" />
+              </g>
+            </g>
+          ))}
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'ram') {
+    return (
+      <g transform={`scale(${single ? 0.33 : 0.62})`}>
+        <svg x="-150" y="-150" width="300" height="300" viewBox="-150 -150 300 300" overflow="visible">
+          <g transform={single ? 'rotate(90)' : undefined}>
+            <g className="us-ram-root">
+              <g className="us-ram-hull">
+                <g fill="#18202c" stroke="#0b0f17" strokeWidth="2">
+                  <rect x="-56" y="-42" width="16" height="30" rx="4" />
+                  <rect x="40" y="-42" width="16" height="30" rx="4" />
+                  <rect x="-56" y="14" width="16" height="30" rx="4" />
+                  <rect x="40" y="14" width="16" height="30" rx="4" />
+                </g>
+                <rect x="-44" y="-46" width="12" height="96" rx="3" fill="#273344" stroke="#111827" strokeWidth="1.5" />
+                <rect x="32" y="-46" width="12" height="96" rx="3" fill="#273344" stroke="#111827" strokeWidth="1.5" />
+                <g>
+                  <rect x="-24" y="48" width="12" height="10" rx="2" fill="#334155" stroke="#0f172a" strokeWidth="1.5" />
+                  <rect x="12" y="48" width="12" height="10" rx="2" fill="#334155" stroke="#0f172a" strokeWidth="1.5" />
+                </g>
+                <polygon points="-34,-50 34,-50 38,-36 38,44 30,52 -30,52 -38,44 -38,-36" fill="#475569" stroke="#1e293b" strokeWidth="2.5" />
+                <polygon points="-28,-42 28,-42 31,-30 31,38 25,44 -25,44 -31,38 -31,-30" fill="#64748b" stroke="#334155" strokeWidth="1.5" />
+                <polygon points="-34,-44 -22,-44 -26,-32 -36,-32" fill="#f97316" />
+                <polygon points="34,-44 22,-44 26,-32 36,-32" fill="#f97316" />
+                <rect x="-32" y="34" width="14" height="7" rx="1.5" fill="#ea580c" />
+                <rect x="18" y="34" width="14" height="7" rx="1.5" fill="#ea580c" />
+                <g>
+                  <rect x="-24" y="-74" width="9" height="26" rx="2" fill="#94a3b8" stroke="#1e293b" strokeWidth="1.5" />
+                  <rect x="15" y="-74" width="9" height="26" rx="2" fill="#94a3b8" stroke="#1e293b" strokeWidth="1.5" />
+                </g>
+                <g className="us-ram-plow">
+                  <polygon points="-48,-76 48,-76 54,-66 -54,-66" fill="#334155" stroke="#0f172a" strokeWidth="2" />
+                  <rect x="-48" y="-82" width="96" height="7" rx="2" fill="#f97316" stroke="#9a3412" strokeWidth="1.5" />
+                  <rect x="-42" y="-84" width="84" height="3" rx="1" fill="#e2e8f0" />
+                </g>
+                <rect x="-22" y="-22" width="44" height="48" rx="8" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
+                <rect x="-17" y="-16" width="34" height="36" rx="5" fill="#0f172a" />
+                {[-8, 8].map((tx) => (
+                  <g key={tx} transform={`translate(${tx} 2)`}>
+                    <polygon points="-6,-5 6,-5 7,4 0,8 -7,4" fill="#334155" stroke="#64748b" strokeWidth="1" />
+                    <polygon points="-5,-6 5,-6 4,-1 -4,-1" fill="#94a3b8" />
+                    <rect x="-4" y="-4" width="8" height="2.2" rx="1" fill="#f97316" />
+                  </g>
+                ))}
+              </g>
+              <g className="us-ram-frags" opacity="0">
+                {[
+                  { x: -24, y: -48, r: -8, c: '#334155', pts: '-18,-5 18,-5 22,5 -22,5' },
+                  { x: 24, y: -48, r: 9, c: '#f97316', pts: '-18,-5 18,-5 22,5 -22,5' },
+                  { x: -24, y: -22, r: -7, c: '#475569', pts: '-12,-14 10,-12 12,14 -14,12' },
+                  { x: 24, y: -22, r: 8, c: '#64748b', pts: '-12,-14 10,-12 12,14 -14,12' },
+                  { x: -26, y: 12, r: 8, c: '#18202c', pts: '-10,-15 8,-15 8,15 -10,15' },
+                  { x: 26, y: 12, r: -9, c: '#18202c', pts: '-8,-15 10,-15 10,15 -8,15' },
+                  { x: -14, y: 34, r: -6, c: '#ea580c', pts: '-12,-8 10,-10 12,8 -10,10' },
+                  { x: 14, y: 34, r: 7, c: '#475569', pts: '-12,-8 10,-10 12,8 -10,10' },
+                ].map((f, i) => (
+                  <polygon
+                    key={i}
+                    points={f.pts}
+                    fill={f.c}
+                    stroke="#0b0f17"
+                    strokeWidth="1.4"
+                    transform={`translate(${f.x} ${f.y - 20}) rotate(${f.r * 8})`}
+                  />
+                ))}
+              </g>
+              <g className="us-ram-troopers" opacity="0">
+                {[-14, 14].map((tx) => (
+                  <g key={tx} transform={`translate(${tx} -16)`}>
+                    <polygon points="-6,-5 6,-5 7,4 0,8 -7,4" fill="#334155" stroke="#64748b" strokeWidth="1" />
+                    <polygon points="-5,-6 5,-6 4,-1 -4,-1" fill="#94a3b8" />
+                    <rect x="-4" y="-4" width="8" height="2.2" rx="1" fill="#f97316" />
+                  </g>
+                ))}
+              </g>
+            </g>
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
   if (cardId === 'shards') {
     const list = single
       ? [{ x: 100, y: 100, s: 1, cls: 'us-shard-a' }]
@@ -2893,6 +3157,59 @@ const RigBody: React.FC<{
               <g transform="translate(178, 116) rotate(6)"><use href={`#${uid}-microbomb`} /></g>
               <g transform="translate(162, 92) rotate(-3)"><use href={`#${uid}-microbomb`} /></g>
               <g transform="translate(162, 108) rotate(3)"><use href={`#${uid}-microbomb`} /></g>
+            </g>
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'icebreaker') {
+    return (
+      <g transform={`scale(${single ? 0.33 : 0.8})`}>
+        <svg x="-320" y="-180" width="640" height="360" viewBox="0 0 640 360" overflow="visible">
+          <defs>
+            <radialGradient id={`${uid}-cryoaura`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.95" />
+              <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <g transform="translate(320 180)">
+            <g className="us-cryo-root">
+              <g className="us-cryo-foot-left">
+                <rect x="-24" y="-58" width="42" height="22" rx="4" fill="#1e293b" stroke="#090d16" strokeWidth="4.5" />
+                <rect x="-14" y="-54" width="24" height="14" rx="2" fill="#334155" />
+              </g>
+              <g className="us-cryo-foot-right">
+                <rect x="-24" y="36" width="42" height="22" rx="4" fill="#1e293b" stroke="#090d16" strokeWidth="4.5" />
+                <rect x="-14" y="40" width="24" height="14" rx="2" fill="#334155" />
+              </g>
+              <g className="us-cryo-torso">
+                <polygon points="-36,-44 18,-48 40,-24 40,24 18,48 -36,44 -48,22 -48,-22" fill="#263142" stroke="#090d16" strokeWidth="5" strokeLinejoin="round" />
+                <polygon points="-26,-32 14,-35 28,-18 28,18 14,35 -26,32 -34,16 -34,-16" fill="#334155" stroke="#090d16" strokeWidth="3" strokeLinejoin="round" />
+                <polygon points="24,-22 44,-14 44,14 24,22" fill="#1e293b" stroke="#090d16" strokeWidth="4" strokeLinejoin="round" />
+                <polygon points="32,-12 42,-8 42,8 32,12" fill="#38bdf8" />
+                <g className="us-cryo-shield-left">
+                  <polygon points="-24,-46 28,-56 54,-38 36,-26 -18,-30" fill="#38bdf8" stroke="#090d16" strokeWidth="4.5" strokeLinejoin="round" />
+                  <polygon points="-14,-42 24,-49 42,-37 28,-30 -10,-33" fill="#7dd3fc" />
+                  <polygon points="10,-46 24,-49 42,-37 28,-34" fill="#e0f2fe" opacity="0.85" />
+                  <rect x="-12" y="-44" width="16" height="10" rx="2" fill="#1e293b" stroke="#090d16" strokeWidth="3" />
+                </g>
+                <g className="us-cryo-shield-right">
+                  <polygon points="-24,46 28,56 54,38 36,26 -18,30" fill="#38bdf8" stroke="#090d16" strokeWidth="4.5" strokeLinejoin="round" />
+                  <polygon points="-14,42 24,49 42,37 28,30 -10,33" fill="#7dd3fc" />
+                  <polygon points="10,46 24,49 42,37 28,34" fill="#e0f2fe" opacity="0.85" />
+                  <rect x="-12" y="34" width="16" height="10" rx="2" fill="#1e293b" stroke="#090d16" strokeWidth="3" />
+                </g>
+                <g transform="translate(-26 0)">
+                  <circle className="us-cryo-aura" r="24" fill={`url(#${uid}-cryoaura)`} />
+                  <polygon points="-18,-14 0,-22 18,-14 18,14 0,22 -18,14" fill="#0f172a" stroke="#090d16" strokeWidth="4" strokeLinejoin="round" />
+                  <polygon points="-11,-8 0,-14 11,-8 11,8 0,14 -11,8" fill="#0284c7" stroke="#38bdf8" strokeWidth="2" />
+                  <circle className="us-cryo-core" r="7" fill="#e0f2fe" />
+                </g>
+              </g>
+              <polygon className="us-cryo-spark" opacity="0" points="46,-28 66,-14 54,0 66,14 46,28 52,0" fill="#bae6fd" stroke="#38bdf8" strokeWidth="2" />
             </g>
           </g>
         </svg>

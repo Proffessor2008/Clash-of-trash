@@ -137,7 +137,7 @@ export function getStatBudget(cardId: CardId): BudgetBreakdown {
   if (def.splashRadius || def.whirlwindRadius) {
     value = multiplyBy(value, 1.18, 'сплэш', multipliers);
   }
-  if (def.slowDuration || def.freezeDuration) value = multiplyBy(value, 1.25, 'контроль', multipliers);
+  if (def.slowDuration || def.freezeDuration || def.deathSlowDuration) value = multiplyBy(value, 1.25, 'контроль', multipliers);
   if (def.stealth) value = multiplyBy(value, 1.45, 'невидимость', multipliers);
   if (def.armor) value = multiplyBy(value, 1 + def.armor / 100, 'броня', multipliers);
   if (def.riverDamageReduction) value = multiplyBy(value, 1.1, 'вброд', multipliers);
@@ -357,6 +357,14 @@ export function getBreakpoints(): Breakpoint[] {
     equals('desant_spawns_three', 'Десант высаживает 3 дрона', CARDS.desant.spawnCount ?? 0, 3),
     equals('desant_total_hp', 'Три дрона Десанта: 360 HP', (CARDS.desant.spawnCount ?? 0) * (CARDS.swarm.hp ?? 0), 360),
     equals('desant_total_dps', 'Три дрона Десанта: 207.7 DPS', Math.round(((CARDS.desant.spawnCount ?? 0) * (CARDS.swarm.damage ?? 0)) / (CARDS.swarm.attackInterval ?? 1) * 10) / 10, 207.7),
+
+    // Ледокол: 2 эл., только здания, замедление при смерти.
+    equals('icebreaker_hp', 'Ледокол: 680 HP', CARDS.icebreaker.hp ?? 0, 680),
+    equals('icebreaker_death_slow', 'Ледокол замедляет врагов на 2с', CARDS.icebreaker.deathSlowDuration ?? 0, 2),
+    equals('icebreaker_death_damage', 'Взрыв Ледокола: 40 урона', CARDS.icebreaker.deathBlast ?? 0, 40),
+    equals('icebreaker_radius', 'Взрыв Ледокола: радиус 110', CARDS.icebreaker.deathBlastRadius ?? 0, 110),
+    equals('icebreaker_slow_speed', 'Ледокол замедляет скорость до 35%', Math.round((CARDS.icebreaker.deathSlowPower ?? 0) * 100), 35),
+    equals('icebreaker_slow_attack', 'Ледокол замедляет атаку до 35%', Math.round((CARDS.icebreaker.deathSlowPower ?? 0) * 100), 35),
   ];
 
   return out;
@@ -467,6 +475,53 @@ export interface CounterRule {
  * Это не «мнение»: balance-audit падает, если ответов меньше двух или они дороже.
  */
 export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> = {
+  icebreaker: [
+    { card: 'shards', reason: 'Осколки бьют землю и бесплатно снимают Ледокол, пока тот идёт по зданиям.' },
+    { card: 'wasps', reason: 'Осы летают, бьют землю и не дают Ледоколу дойти до башни.' },
+    { card: 'drake', reason: 'Дракончик наносит сплэш 36 и убивает приманку с воздуха.' },
+    { card: 'swarm', reason: 'Рой окружает и разбирает 650 HP быстрее, чем Ледокол дойдёт до башни.' },
+    { card: 'frost', reason: 'Крио-Нова 85 замораживает и не даёт добраться до здания.' },
+  ],
+  ram: [
+    { card: 'flak', reason: 'Залп 130 убивает двух штурмовиков после раскола.' },
+    { card: 'valkyrie', reason: 'Вихрь 124 снимает штурмовиков после контакта.' },
+    { card: 'pyromancer', reason: 'Сплэш 100 калечит обоих штурмовиков.' },
+    { card: 'crater', reason: 'Кратер 130 со сплэшем добивает раскол.' },
+    { card: 'mortar', reason: 'Мортира 260 накрывает и Молот, и вышедших штурмовиков.' },
+    { card: 'glitch', reason: 'Сбой останавливает Молот до контакта — 300 урона не будет.' },
+    { card: 'wasps', reason: 'Осы летают и не получают урона от наземного тарана.' },
+    { card: 'rocket', reason: 'Ракета 780 снимает 850 HP почти целиком, но штурмовики всё равно выйдут.' },
+  ],
+  stormtroopers: [
+    { card: 'valkyrie', reason: 'Вихрь 124 бьёт по площади: два удара снимают 250 HP бойца.' },
+    { card: 'pyromancer', reason: 'Сплэш 100 задевает сразу несколько штурмовиков.' },
+    { card: 'flak', reason: 'Залп 130 по области убивает бойца одним попаданием.' },
+    { card: 'mortar', reason: 'Мортира 260 по области накрывает рыхлую пятёрку.' },
+    { card: 'crater', reason: 'Кратер 130 со сплэшем 60 перемалывает несколько бойцов.' },
+    { card: 'orb', reason: 'Энергошар 345 в R78 убивает всех, кто попал в круг.' },
+    { card: 'rocket', reason: 'Ракета 780 ровняет всю пятёрку.' },
+    { card: 'wasps', reason: 'Осы — воздух, штурмовики по ним не бьют.' },
+  ],
+  crater: [
+    { card: 'wasps', reason: 'Осы — воздух: Кратер по ним не стреляет.' },
+    { card: 'interceptor', reason: 'Перехватчик безнаказанно снимает бункер с воздуха.' },
+    { card: 'drake', reason: 'Дракончик бьёт с воздуха, Кратер ему не отвечает.' },
+    { card: 'golem', reason: 'Голем ломает бункер быстрее, чем тот успевает нанести урон.' },
+    { card: 'leviathan', reason: 'Левиафан переживает чип и разбирает постройку.' },
+    { card: 'orb', reason: 'Три Энергошара снимают 900 HP.' },
+    { card: 'rocket', reason: 'Ракета 780 оставляет 120 HP — добивается любым касанием.' },
+    { card: 'pylon', reason: 'Пилон перестреливает с 152 и бьёт воздух.' },
+  ],
+  fang: [
+    { card: 'wasps', reason: 'Осы — воздух: Клык не может по ним стрелять.' },
+    { card: 'interceptor', reason: 'Воздушный юнит безнаказанно снимает Клык.' },
+    { card: 'drake', reason: 'Дракончик бьёт с воздуха, Клык ему не отвечает.' },
+    { card: 'orb', reason: 'Два Энергошара (345 + 345) убивают 650 HP.' },
+    { card: 'rocket', reason: 'Ракета 780 убивает Клык одним ударом.' },
+    { card: 'glitch', reason: 'Сбой задерживает перезарядку и ломает ритм выстрелов.' },
+    { card: 'golem', reason: 'Голем ломает постройку и переживает 96.7 DPS.' },
+    { card: 'pylon', reason: 'Пилон перестреливает с 152 и может бить воздух.' },
+  ],
   desant: [
     { card: 'flak', reason: 'Залп 130 убивает 120-HP дрона одним попаданием.' },
     { card: 'log', reason: 'Бревно 160 убивает всех трёх дронов.' },

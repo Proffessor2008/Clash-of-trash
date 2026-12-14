@@ -96,6 +96,7 @@ function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
     stealthCooldown: 0,
     stealthRevealed: false,
     healCooldown: 0,
+    splitSpawned: false,
     beamRamp: 0,
     beamAccum: 0,
     beamTargetKey: null,

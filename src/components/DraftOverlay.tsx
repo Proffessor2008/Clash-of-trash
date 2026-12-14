@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CARDS } from '../game/constants';
 import type { CardId } from '../game/types';
-import type { DraftCardGroup, DraftStateWire } from '../game/net-protocol';
+import type { DraftStateWire } from '../game/net-protocol';
 import { UnitRig } from './UnitRig';
 
 interface DraftOverlayProps {
@@ -9,16 +9,6 @@ interface DraftOverlayProps {
   onPick: (cardId: CardId) => void;
   onCancel: () => void;
 }
-
-const GROUP_LABEL: Record<DraftCardGroup, string> = {
-  tank: 'Танки',
-  spell: 'Заклинания',
-  building: 'Постройки',
-  air: 'Воздух и ПВО',
-  support: 'Поддержка',
-};
-
-const GROUP_ORDER: DraftCardGroup[] = ['tank', 'spell', 'building', 'air', 'support'];
 
 function CardChoice({
   cardId,
@@ -76,14 +66,6 @@ export function DraftOverlay({ state, onPick, onCancel }: DraftOverlayProps) {
   const secondsLeft = Math.max(0, Math.ceil((state.turnEndsAt - now) / 1000));
   const mega = state.mode === 'megadraft';
   const modeLabel = mega ? 'Мегавыбор' : 'Обычный драфт';
-  const poolByGroup = useMemo(() => {
-    if (!state.pool) return [];
-    return GROUP_ORDER.map((group) => ({
-      group,
-      cards: state.pool!.filter((card) => card.group === group),
-    })).filter((entry) => entry.cards.length > 0);
-  }, [state.pool]);
-
   const pickedBy = (cardId: CardId) => {
     if (!state.pool) return null;
     return state.pool.find((card) => card.id === cardId)?.owner ?? null;
@@ -142,29 +124,26 @@ export function DraftOverlay({ state, onPick, onCancel }: DraftOverlayProps) {
           </div>
 
           {mega && (
-            <div className="space-y-3">
-              {poolByGroup.map(({ group, cards }) => (
-                <div key={group}>
-                  <div className="mb-1 text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
-                    {GROUP_LABEL[group]}
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
-                    {cards.map((card) => {
-                      const owner = pickedBy(card.id);
-                      return (
-                        <CardChoice
-                          key={card.id}
-                          cardId={card.id}
-                          team={owner ?? 'blue'}
-                          disabled={!state.yourTurn || owner !== null}
-                          picked={owner !== null}
-                          onClick={() => onPick(card.id)}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
+                <span>Случайный пул</span>
+                <span>{state.pool?.length ?? 0} карт</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
+                {(state.pool ?? []).map((card) => {
+                  const owner = pickedBy(card.id);
+                  return (
+                    <CardChoice
+                      key={card.id}
+                      cardId={card.id}
+                      team={owner ?? 'blue'}
+                      disabled={!state.yourTurn || owner !== null}
+                      picked={owner !== null}
+                      onClick={() => onPick(card.id)}
+                    />
+                  );
+                })}
+              </div>
             </div>
           )}
 

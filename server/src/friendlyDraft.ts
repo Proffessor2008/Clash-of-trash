@@ -38,14 +38,6 @@ const PAIR_GROUPS: DraftCardGroup[] = [
   'air',
 ];
 
-const MEGA_GROUPS: Array<[DraftCardGroup, number]> = [
-  ['tank', 6],
-  ['spell', 5],
-  ['building', 4],
-  ['air', 5],
-  ['support', 4],
-];
-
 /** Coarse role buckets used by both draft variants. */
 export function draftGroup(cardId: CardId): DraftCardGroup {
   const def = CARDS[cardId];
@@ -78,33 +70,11 @@ function groupLists(rng: () => number): Record<DraftCardGroup, CardId[]> {
   return groups;
 }
 
+/** 30 random cards from the whole collection, with no category split. */
 export function buildMegaDraftPool(rng: () => number): DraftPoolCardWire[] {
-  const groups = groupLists(rng);
-  const used = new Set<CardId>();
-  const pool: DraftPoolCardWire[] = [];
-
-  const take = (group: DraftCardGroup): CardId | null => {
-    const found = groups[group].find((id) => !used.has(id));
-    if (!found) return null;
-    used.add(found);
-    return found;
-  };
-
-  for (const [group, count] of MEGA_GROUPS) {
-    for (let index = 0; index < count; index += 1) {
-      const id = take(group);
-      if (id) pool.push({ id, group, owner: null });
-    }
-  }
-
-  // Fill any gaps from the remaining cards so the pool is always exactly 24.
-  const remaining = CARD_ORDER.filter((id) => !used.has(id));
-  for (const id of shuffled(remaining, rng)) {
-    if (pool.length >= 24) break;
-    pool.push({ id, group: draftGroup(id), owner: null });
-  }
-
-  return shuffled(pool, rng);
+  return shuffled(CARD_ORDER, rng)
+    .slice(0, 30)
+    .map((id) => ({ id, group: draftGroup(id), owner: null }));
 }
 
 export function buildDraftPairs(rng: () => number): Array<[CardId, CardId]> {
@@ -173,12 +143,12 @@ export class FriendlyDraft {
   private readonly turnMs: number;
   private readonly order: Team[];
   private readonly pool: DraftPoolCardWire[] = [];
-  private readonly pairs: Array<[CardId, CardId]> = [];
+  private readonly normalPairs: Record<Team, Array<[CardId, CardId]>> = { blue: [], red: [] };
+  private readonly normalOfferIndex: Record<Team, number> = { blue: 0, red: 0 };
   private readonly picks: Record<Team, CardId[]> = { blue: [], red: [] };
   private readonly received: Record<Team, CardId[]> = { blue: [], red: [] };
   private turnIndex = 0;
   private turnSide: Team;
-  private offer: [CardId, CardId] | null = null;
   private turnEndsAt: number;
   private normalDeadline: number;
 
@@ -203,8 +173,9 @@ export class FriendlyDraft {
     if (options.mode === 'megadraft') {
       this.pool.push(...buildMegaDraftPool(this.rng));
     } else {
-      this.pairs.push(...buildDraftPairs(this.rng));
-      this.offer = this.pairs[0] ?? null;
+      const pairs = buildDraftPairs(this.rng);
+      this.normalPairs.blue = pairs.slice(0, 4);
+      this.normalPairs.red = pairs.slice(4, 8);
     }
   }
 
@@ -248,21 +219,18 @@ export class FriendlyDraft {
       return true;
     }
 
-    if (participant.side !== this.turnSide) return false;
-    if (!this.offer || !this.offer.includes(cardId)) return false;
-    const other = this.offer[0] === cardId ? this.offer[1] : this.offer[0];
+    const pair = this.normalPairs[participant.side][this.normalOfferIndex[participant.side]];
+    if (!pair || !pair.includes(cardId)) return false;
+    const other = pair[0] === cardId ? pair[1] : pair[0];
     const opponent = this.participants.find((entry) => entry.side !== participant.side)!;
     this.picks[participant.side].push(cardId);
     this.received[opponent.side].push(other);
-    this.offer = null;
+    this.normalOfferIndex[participant.side] += 1;
 
-    this.turnIndex += 1;
-    if (this.turnIndex >= this.order.length) {
+    if (this.picks.blue.length >= 4 && this.picks.red.length >= 4) {
       this.finish();
       return true;
     }
-    this.turnSide = this.order[this.turnIndex];
-    this.offer = this.pairs[this.turnIndex] ?? null;
     this.broadcast();
     return true;
   }
@@ -281,12 +249,14 @@ export class FriendlyDraft {
   }
 
   private autoPickNormal(): void {
-    while (!this.complete && this.turnIndex < this.order.length) {
-      const pair = this.offer;
-      if (!pair) break;
-      const cardId = pair[Math.floor(this.rng() * 2)] ?? pair[0];
-      const userId = this.participants.find((entry) => entry.side === this.turnSide)!.userId;
-      if (!this.pick(userId, cardId)) break;
+    for (const side of ['blue', 'red'] as Team[]) {
+      while (!this.complete && this.picks[side].length < 4) {
+        const pair = this.normalPairs[side][this.normalOfferIndex[side]];
+        if (!pair) break;
+        const cardId = pair[Math.floor(this.rng() * 2)] ?? pair[0];
+        const userId = this.participants.find((entry) => entry.side === side)!.userId;
+        if (!this.pick(userId, cardId)) break;
+      }
     }
   }
 
@@ -309,6 +279,9 @@ export class FriendlyDraft {
   private stateFor(side: Team): DraftStateWire {
     const other = side === 'blue' ? 'red' : 'blue';
     const normal = this.mode === 'draft';
+    const offer = normal && !this.complete && this.picks[side].length < 4
+      ? this.normalPairs[side][this.normalOfferIndex[side]] ?? null
+      : null;
     return {
       t: 'draft.state',
       draftId: this.draftId,
@@ -319,14 +292,14 @@ export class FriendlyDraft {
         this.mode === 'megadraft'
           ? this.pool.map((card) => ({ ...card }))
           : undefined,
-      offer: normal && !this.complete && side === this.turnSide ? this.offer : null,
+      offer,
       yourPicks: [...this.picks[side]],
       opponentPicks: this.mode === 'megadraft' ? [...this.picks[other]] : undefined,
       hiddenReceived: this.received[side].length,
-      turn: this.turnSide,
-      yourTurn: !this.complete && side === this.turnSide,
-      round: Math.min(this.order.length, this.turnIndex + 1),
-      totalRounds: this.order.length,
+      turn: normal ? side : this.turnSide,
+      yourTurn: !this.complete && (normal ? this.picks[side].length < 4 : side === this.turnSide),
+      round: normal ? Math.min(4, this.picks[side].length + 1) : Math.min(this.order.length, this.turnIndex + 1),
+      totalRounds: normal ? 4 : this.order.length,
       turnEndsAt: normal ? this.normalDeadline : this.turnEndsAt,
     };
   }

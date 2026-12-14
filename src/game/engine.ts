@@ -34,6 +34,7 @@ import {
   SLOW_ATTACK_MULT,
   SLOW_SPEED_MULT,
   START_ENERGY,
+  PENTAGON_OFFSETS,
   SWARM_OFFSETS,
   TEAM_PALETTE,
   TRIO_OFFSETS,
@@ -1191,6 +1192,7 @@ export class GameEngine {
       stealthCooldown: 0,
       stealthRevealed: false,
       healCooldown: 0.6,
+      splitSpawned: false,
       beamRamp: 0,
       beamAccum: 0,
       beamTargetKey: null,
@@ -1340,6 +1342,7 @@ export class GameEngine {
         if (Math.hypot(u.x - x, u.y - y) <= r + u.radius) {
           u.freezeTimer = Math.max(u.freezeTimer, unitFreeze);
           u.slowTimer = Math.max(u.slowTimer, unitFreeze + 1.1);
+          u.slowFactor = SLOW_SPEED_MULT;
           u.hasAimLock = false;
           // Freeze also breaks the target lock: after thawing the unit picks a fresh target.
           u.lockedTargetKey = null;
@@ -1358,6 +1361,7 @@ export class GameEngine {
         if (Math.hypot(tw.x - x, tw.y - y) <= r + tw.radius) {
           tw.freezeTimer = Math.max(tw.freezeTimer, towerFreeze);
           tw.slowTimer = Math.max(tw.slowTimer, towerFreeze + 1.0);
+          tw.slowFactor = SLOW_SPEED_MULT;
           tw.lockedTargetKey = null;
           this.applyDamage(
             team,
@@ -1622,11 +1626,13 @@ export class GameEngine {
         ? SWARM_OFFSETS
         : count === 3
           ? TRIO_OFFSETS
-          : count === 2
-            ? [
-                { dx: -13, dy: 2 },
-                { dx: 13, dy: -2 },
-              ]
+          : count === 5
+            ? PENTAGON_OFFSETS
+            : count === 2
+              ? [
+                  { dx: -13, dy: 2 },
+                  { dx: 13, dy: -2 },
+                ]
             : [{ dx: 0, dy: 0 }];
     for (const off of offsets) {
       this.spawnSingleUnit(team, cardId, x + off.dx, y + off.dy);
@@ -2415,8 +2421,9 @@ export class GameEngine {
             }
             const hasted = u.hasteTimer > 0;
             const slowed = u.slowTimer > 0;
-            const atkRate = (hasted ? HASTE_ATTACK_MULT : 1) * (slowed ? SLOW_ATTACK_MULT : 1);
-            const moveRate = (hasted ? HASTE_SPEED_MULT : 1) * (slowed ? SLOW_SPEED_MULT : 1);
+            const slowPower = slowed ? (u.slowFactor ?? SLOW_SPEED_MULT) : 1;
+            const atkRate = (hasted ? HASTE_ATTACK_MULT : 1) * (slowed ? (u.slowFactor ?? SLOW_ATTACK_MULT) : 1);
+            const moveRate = (hasted ? HASTE_SPEED_MULT : 1) * (slowed ? slowPower : 1);
             // Support drone: repairs allies instead of fighting
             if (u.cardId === 'medic') {
                 this.updateMedic(u, dt, atkRate, moveRate);
@@ -2754,6 +2761,85 @@ export class GameEngine {
         if (u.cardId === 'imp') {
             // Contact detonation: the bomber removes itself, cleanupDead fires the blast
             u.hp = 0;
+            return;
+        }
+        if (u.cardId === 'ram') {
+            // Ram: 300 impact damage, two Stormtroopers jump out, the hull is spent.
+            this.applyDamage(u.team, target, u.damage);
+            const fx = u.x + Math.cos(u.angle) * (u.radius + 12);
+            const fy = u.y + Math.sin(u.angle) * (u.radius + 12);
+            const px = -Math.sin(u.angle);
+            const py = Math.cos(u.angle);
+            for (const off of [-13, 13]) {
+                this.spawnSingleUnit(u.team, 'stormtroopers', fx + px * off, fy + py * off, 0.25, u.level);
+            }
+            u.splitSpawned = true;
+            this.spawnRing(fx, fy, 10, 52, '#fb923c', 0.34, true);
+            this.spawnRing(fx, fy, 5, 34, '#fde68a', 0.26, true);
+            this.spawnBurst(fx, fy, 16, ['#f97316', '#fbbf24', '#e2e8f0', '#334155'], 42, 130, 2.6, 5.4, 0.24, 0.5, 'shard', true);
+            this.addShake(5.2);
+            if (this.isAudioLive()) this.audio?.playBombExplode();
+            u.hp = 0;
+            return;
+        }
+        if (u.cardId === 'crater') {
+            // Cluster mortar: lobbed ground-only bomb with a smoke trail and a splash blast.
+            const tAlt = target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4;
+            const sx = u.x + Math.cos(u.angle) * 18;
+            const sy = u.y - 14;
+            const tx = target.x;
+            const ty = target.y - tAlt;
+            const dist = Math.hypot(tx - sx, ty - sy);
+            const duration = 0.6;
+            this.projectiles.push({
+                id: this.nextId++,
+                team: u.team,
+                kind: 'crater',
+                x: sx,
+                y: sy,
+                startX: sx,
+                startY: sy,
+                targetX: tx,
+                targetY: ty,
+                targetKey: null,
+                speed: dist / duration,
+                progress: 0,
+                duration,
+                arcHeight: 110,
+                damage: u.damage,
+                towerDamageMultiplier: 1,
+                splashRadius: CARDS.crater.splashRadius ?? 60,
+                slowDuration: 0,
+                knockback: 0,
+                angle: Math.atan2(ty - sy, tx - sx),
+                trail: [],
+            });
+            this.spawnMuzzleFlash(sx, sy, u.angle, 12, '#fbbf24');
+            if (this.isAudioLive()) this.audio?.playArrow();
+            return;
+        }
+        if (u.cardId === 'fang') {
+            // Hypervelocity tungsten dart: white hitscan trace with recoil, no explosion or splash.
+            const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
+            const mx = u.x + Math.cos(u.angle) * (u.radius + 22);
+            const my = u.y - 6 + Math.sin(u.angle) * 16;
+            this.applyDamage(u.team, target, u.damage);
+            this.beams.push({
+                x1: mx,
+                y1: my,
+                x2: target.x,
+                y2: ty,
+                color: '#f8fafc',
+                coreColor: '#ffffff',
+                width: 2.4,
+                life: 0,
+                maxLife: 0.16,
+                jagged: false,
+                kind: 'rail',
+            });
+            this.spawnMuzzleFlash(mx, my, u.angle, 10, '#fef08a');
+            this.spawnBurst(target.x, target.y, 3, ['#ffffff', '#fef08a'], 26, 70, 1.8, 3.4, 0.1, 0.2, 'spark', true);
+            if (this.isAudioLive()) this.audio?.playArrow();
             return;
         }
         if (u.cardId === 'fighter') {
@@ -3403,7 +3489,7 @@ export class GameEngine {
             // Glitch: the tower goes dark for the stun window and its cooldown stops ticking.
             if (t.stunTimer > 0)
                 continue;
-            const rate = (t.hasteTimer > 0 ? HASTE_ATTACK_MULT : 1) * (t.slowTimer > 0 ? SLOW_ATTACK_MULT : 1);
+            const rate = (t.hasteTimer > 0 ? HASTE_ATTACK_MULT : 1) * (t.slowTimer > 0 ? (t.slowFactor ?? SLOW_ATTACK_MULT) : 1);
             t.spinPhase += dt * (t.active ? 1.85 * rate : 0.65);
             if (t.active && t.awakenProgress < 1) {
                 t.awakenProgress = Math.min(1, t.awakenProgress + dt * 2.1);
@@ -3568,9 +3654,9 @@ export class GameEngine {
             const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' ? 10 : p.kind === 'rocket' ? 18 : p.kind === 'frost' ? 9 : 7;
             if (p.trail.length > maxTrail)
                 p.trail.shift();
-            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' || p.kind === 'rocket') {
+            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' || p.kind === 'rocket' || p.kind === 'crater') {
                 p.progress = Math.min(1, p.progress + dt / p.duration);
-                const ease = p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' || p.kind === 'rocket' ? p.progress * p.progress : p.progress;
+                const ease = p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' || p.kind === 'rocket' || p.kind === 'crater' ? p.progress * p.progress : p.progress;
                 const linX = p.startX + (p.targetX - p.startX) * p.progress;
                 const linY = p.startY + (p.targetY - p.startY) * ease;
                 const lift = Math.sin(p.progress * Math.PI) * p.arcHeight;
@@ -3683,6 +3769,7 @@ export class GameEngine {
             const uy = u.y - getUnitAltitude(u.cardId);
             if (Math.hypot(u.x - p.targetX, uy - p.targetY) <= r + u.radius) {
                 u.slowTimer = Math.max(u.slowTimer, slow);
+                u.slowFactor = SLOW_SPEED_MULT;
                 this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage);
             }
         }
@@ -3691,6 +3778,7 @@ export class GameEngine {
                 continue;
             if (Math.hypot(tw.x - p.targetX, tw.y - p.targetY) <= r + tw.radius) {
                 tw.slowTimer = Math.max(tw.slowTimer, slow * 0.85);
+                tw.slowFactor = SLOW_SPEED_MULT;
                 this.applyDamage(p.team, { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius }, p.damage);
             }
         }
@@ -3812,6 +3900,26 @@ export class GameEngine {
             if (this.isAudioLive()) this.audio?.playBombExplode();
             return;
         }
+        if (p.kind === 'crater') {
+            // Ground cluster strike: dark crater, ring of dirt clods, no air damage.
+            this.decals.push({
+                x: p.targetX,
+                y: p.targetY,
+                radius: r * 0.95,
+                kind: 'scorch',
+                color: '#f97316',
+                life: 0,
+                maxLife: 5,
+                seed: Math.random() * 100,
+            });
+            this.spawnRing(p.targetX, p.targetY, 10, r * 1.15, '#fb923c', 0.32, true);
+            this.spawnRing(p.targetX, p.targetY, 5, r * 0.7, '#fbbf24', 0.24, true);
+            this.spawnBurst(p.targetX, p.targetY, 16, ['#f97316', '#334155', '#1e293b', '#fbbf24'], 34, 110, 2.6, 5.4, 0.2, 0.42, 'shard', true);
+            this.spawnBurst(p.targetX, p.targetY, 10, ['#64748b', '#475569'], 16, 58, 7, 14, 0.4, 0.7, 'smoke', false);
+            this.addShake(5.5);
+            if (this.isAudioLive()) this.audio?.playBombExplode();
+            return;
+        }
         if (p.kind === 'flak') {
             // Mid-air cluster detonation: no scorch on the floor, just a shrapnel halo
             const by = p.targetY - 34;
@@ -3873,6 +3981,7 @@ export class GameEngine {
         const enemy = getEnemyTeam(u.team);
         const pal = TEAM_PALETTE[u.team];
         const py = u.y - 4;
+        const deathSlow = CARDS[u.cardId].deathSlowDuration ?? 0;
         for (const c of this.units) {
             if (c.team !== enemy || c.hp <= 0 || c === u)
                 continue;
@@ -3881,6 +3990,10 @@ export class GameEngine {
             if (d > radius + c.radius)
                 continue;
             this.applyDamage(u.team, { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius }, damage, true);
+            if (deathSlow > 0) {
+                c.slowTimer = Math.max(c.slowTimer, deathSlow);
+                c.slowFactor = CARDS[u.cardId].deathSlowPower ?? SLOW_SPEED_MULT;
+            }
             if (!c.isBuilding) {
                 const ang = d > 0.1 ? Math.atan2(cy - py, c.x - u.x) : u.team === 'blue' ? -Math.PI / 2 : Math.PI / 2;
                 const force = 120 * (1 - Math.min(0.7, d / (radius + 30)));
@@ -3894,6 +4007,10 @@ export class GameEngine {
             if (Math.hypot(t.x - u.x, t.y - py) > radius + t.radius)
                 continue;
             this.applyDamage(u.team, { key: `t:${t.id}`, kind: 'tower', tower: t, x: t.x, y: t.y, radius: t.radius }, Math.round(damage * 0.6), true);
+            if (deathSlow > 0) {
+                t.slowTimer = Math.max(t.slowTimer, deathSlow);
+                t.slowFactor = CARDS[u.cardId].deathSlowPower ?? SLOW_SPEED_MULT;
+            }
         }
         this.decals.push({
             x: u.x,
@@ -4068,6 +4185,16 @@ export class GameEngine {
                     count: 2,
                     level: u.level,
                     cardId: 'golemite',
+                });
+            }
+            if (u.cardId === 'ram' && !u.splitSpawned) {
+                deathSpawns.push({
+                    team: u.team,
+                    x: u.x,
+                    y: u.y,
+                    count: CARDS.ram.spawnCount ?? 2,
+                    level: u.level,
+                    cardId: 'stormtroopers',
                 });
             }
             if (u.cardId === 'reactor') {

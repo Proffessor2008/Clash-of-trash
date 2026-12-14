@@ -3250,3 +3250,268 @@ body,
   100% { opacity: 1; transform: scale(1); }
 }
 
+
+/* Fang: ground rail turret with a scanning sensor and a recoiling hex barrel. */
+.us-fang-eye { animation: us-fang-eye 2.2s ease-in-out infinite; }
+.us-fang-rotator {
+  transform-origin: 0px 0px;
+  animation: us-fang-scan 5.5s ease-in-out infinite;
+}
+.us-state-attack .us-fang-rotator { animation: none; }
+.us-state-attack .us-fang-barrel { animation: us-fang-recoil 0.56s ease-out both; }
+.us-state-attack .us-fang-hull { animation: us-fang-kick 0.56s ease-out both; }
+.us-state-attack .us-fang-lock { animation: us-fang-lock 0.56s linear both; }
+@keyframes us-fang-eye {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; }
+}
+@keyframes us-fang-scan {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-7deg); }
+  70% { transform: rotate(7deg); }
+}
+@keyframes us-fang-recoil {
+  0% { transform: translate(0px, 0px); }
+  15% { transform: translate(-18px, 0px); }
+  45% { transform: translate(-18px, 0px); }
+  85% { transform: translate(0px, 0px); }
+  92% { transform: translate(1.8px, 0px); }
+  100% { transform: translate(0px, 0px); }
+}
+@keyframes us-fang-kick {
+  0% { transform: translate(0px, 0px); }
+  11% { transform: translate(-3.5px, 0px); }
+  22%, 100% { transform: translate(0px, 0px); }
+}
+@keyframes us-fang-lock {
+  0%, 85% { fill: #f59e0b; }
+  92% { fill: #ffffff; }
+  100% { fill: #f59e0b; }
+}
+
+
+/* Crater: bunker silo with a revolving mortar drum and a muzzle flash. */
+.us-crater-drum {
+  transform-origin: 0px 0px;
+  animation: us-crater-spin 12s linear infinite;
+}
+.us-crater-flash { opacity: 0; }
+.us-state-attack .us-crater-drum { animation: us-crater-spin 0.6s linear infinite; }
+.us-state-attack .us-crater-flash { animation: us-crater-flash 0.35s ease-out both; }
+@keyframes us-crater-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes us-crater-flash {
+  0% { opacity: 0.95; transform: scale(1); transform-origin: 17px 0px; }
+  100% { opacity: 0; transform: scale(1.8); transform-origin: 17px 0px; }
+}
+
+
+/* Icebreaker / Cryo-Bastion: breathing dome, waddling walk, ramming attack. */
+.us-cryo-root { animation: us-cryo-breathe 2.856s ease-in-out infinite; }
+.us-cryo-shield-left { animation: us-cryo-shield-l 2.856s ease-in-out infinite; }
+.us-cryo-shield-right { animation: us-cryo-shield-r 2.856s ease-in-out infinite; }
+.us-cryo-core { animation: us-cryo-core 1.571s ease-in-out infinite; transform-origin: 0px 0px; }
+.us-cryo-aura { animation: us-cryo-aura 1.571s ease-in-out infinite; transform-origin: 0px 0px; }
+.us-cryo-spark { opacity: 0; }
+
+.us-state-move .us-cryo-root { animation: us-cryo-waddle 1.4s ease-in-out infinite; }
+.us-state-move .us-cryo-torso { animation: us-cryo-torso 1.4s ease-in-out infinite; transform-origin: 0px 0px; }
+.us-state-move .us-cryo-foot-left { animation: us-cryo-foot-l 1.4s ease-in-out infinite; }
+.us-state-move .us-cryo-foot-right { animation: us-cryo-foot-r 1.4s ease-in-out infinite; }
+.us-state-move .us-cryo-shield-left { animation: us-cryo-move-shield-l 1.4s ease-in-out infinite; }
+.us-state-move .us-cryo-shield-right { animation: us-cryo-move-shield-r 1.4s ease-in-out infinite; }
+
+.us-state-attack .us-cryo-root { animation: us-cryo-ram 1.176s linear infinite; }
+.us-state-attack .us-cryo-torso { animation: none; transform: rotate(0deg); }
+.us-state-attack .us-cryo-shield-left { animation: us-cryo-ram-shield-l 1.176s linear infinite; }
+.us-state-attack .us-cryo-shield-right { animation: us-cryo-ram-shield-r 1.176s linear infinite; }
+.us-state-attack .us-cryo-spark { animation: us-cryo-spark 1.176s linear infinite; }
+
+@keyframes us-cryo-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+@keyframes us-cryo-shield-l {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.2px); }
+}
+@keyframes us-cryo-shield-r {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(1.2px); }
+}
+@keyframes us-cryo-core {
+  0%, 100% { transform: scale(0.92); opacity: 0.9; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+@keyframes us-cryo-aura {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+@keyframes us-cryo-waddle {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(5px, 3px); }
+  50% { transform: translate(0px, 0px); }
+  75% { transform: translate(5px, -3px); }
+}
+@keyframes us-cryo-torso {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(7.5deg); }
+  75% { transform: rotate(-7.5deg); }
+}
+@keyframes us-cryo-foot-l {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(14px, 0px); }
+  75% { transform: translate(-14px, 0px); }
+}
+@keyframes us-cryo-foot-r {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(-14px, 0px); }
+  75% { transform: translate(14px, 0px); }
+}
+@keyframes us-cryo-move-shield-l {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(3.5px, 0px); }
+  75% { transform: translate(-3.5px, 0px); }
+}
+@keyframes us-cryo-move-shield-r {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(-3.5px, 0px); }
+  75% { transform: translate(3.5px, 0px); }
+}
+@keyframes us-cryo-ram {
+  0% { transform: translateX(0px); }
+  35% { transform: translateX(-18px); }
+  52% { transform: translateX(106px); }
+  72% { transform: translateX(68.9px); }
+  100% { transform: translateX(0px); }
+}
+@keyframes us-cryo-ram-shield-l {
+  0%, 51%, 73%, 100% { transform: translate(0px, 2px); }
+  52%, 72% { transform: translate(4px, 2px); }
+}
+@keyframes us-cryo-ram-shield-r {
+  0%, 51%, 73%, 100% { transform: translate(0px, -2px); }
+  52%, 72% { transform: translate(4px, -2px); }
+}
+@keyframes us-cryo-spark {
+  0%, 51% { opacity: 0; }
+  53% { opacity: 1; }
+  72%, 100% { opacity: 0; }
+}
+
+
+/* Stormtroopers: five independent axe fighters in staggered poses. */
+.us-storm-breath {
+  transform-origin: 0px 8px;
+  animation: us-storm-idle 2.9s ease-in-out infinite;
+  animation-delay: var(--sd, 0s);
+}
+.us-storm-leg-l,
+.us-storm-leg-r {
+  animation-delay: var(--sd, 0s);
+}
+.us-storm-axe {
+  transform-origin: 0px 8px;
+  animation-delay: var(--sd, 0s);
+}
+.us-storm-slash {
+  opacity: 0;
+  animation-delay: var(--sd, 0s);
+}
+.us-state-move .us-storm-breath {
+  animation: us-storm-run 0.44s ease-in-out infinite;
+}
+.us-state-move .us-storm-leg-l { animation: us-storm-leg-l 0.22s ease-in-out infinite alternate; }
+.us-state-move .us-storm-leg-r { animation: us-storm-leg-r 0.22s ease-in-out infinite alternate; }
+.us-state-attack .us-storm-breath {
+  animation: us-storm-swing 0.84s ease-out infinite;
+}
+.us-state-attack .us-storm-axe { animation: us-storm-axe-swing 0.84s ease-out infinite; }
+.us-state-attack .us-storm-slash { animation: us-storm-slash 0.84s ease-out infinite; }
+
+@keyframes us-storm-idle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(calc(var(--dir, 1) * 4.5deg)); }
+  75% { transform: rotate(calc(var(--dir, 1) * -4.5deg)); }
+}
+@keyframes us-storm-run {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-2.2px) rotate(11deg); }
+  75% { transform: translateY(-2.2px) rotate(-11deg); }
+}
+@keyframes us-storm-leg-l {
+  0% { transform: translateY(-8.5px); }
+  100% { transform: translateY(8.5px); }
+}
+@keyframes us-storm-leg-r {
+  0% { transform: translateY(8.5px); }
+  100% { transform: translateY(-8.5px); }
+}
+@keyframes us-storm-swing {
+  0% { transform: rotate(0deg); }
+  34% { transform: rotate(calc(var(--dir, 1) * -22deg)); }
+  58% { transform: rotate(calc(var(--dir, 1) * 26deg)); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes us-storm-axe-swing {
+  0% { transform: rotate(0deg); }
+  34% { transform: rotate(calc(var(--dir, 1) * -58deg)); }
+  58% { transform: rotate(calc(var(--dir, 1) * 78deg)); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes us-storm-slash {
+  0%, 33% { opacity: 0; }
+  46% { opacity: 0.92; }
+  58%, 100% { opacity: 0; }
+}
+
+
+/* Hammer (ram): heavy wedge that lunges, breaks apart and releases two troopers. */
+.us-ram-root { animation: us-ram-idle 1.257s ease-in-out infinite; }
+.us-state-move .us-ram-root { animation: us-ram-move 0.898s ease-in-out infinite; }
+.us-state-move .us-ram-plow { animation: us-ram-plow-move 0.898s ease-in-out infinite; }
+.us-state-attack .us-ram-root { animation: us-ram-impact 1.45s linear infinite; }
+.us-state-attack .us-ram-plow { animation: us-ram-plow-impact 1.45s linear infinite; }
+.us-state-attack .us-ram-hull { animation: us-ram-hull-break 1.45s linear infinite; }
+.us-state-attack .us-ram-frags { animation: us-ram-frags 1.45s linear infinite; }
+.us-state-attack .us-ram-troopers { animation: us-ram-troopers 1.45s linear infinite; }
+@keyframes us-ram-idle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-0.8px); }
+}
+@keyframes us-ram-move {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3.5px); }
+}
+@keyframes us-ram-plow-move {
+  0%, 100% { transform: translateY(1.2px); }
+  50% { transform: translateY(-1.2px); }
+}
+@keyframes us-ram-impact {
+  0% { transform: translateY(24px); }
+  22% { transform: translateY(-20px); }
+  100% { transform: translateY(-20px); }
+}
+@keyframes us-ram-plow-impact {
+  0% { transform: translateY(0px); }
+  22%, 100% { transform: translateY(-5px); }
+}
+@keyframes us-ram-hull-break {
+  0%, 21% { opacity: 1; }
+  22%, 100% { opacity: 0; }
+}
+@keyframes us-ram-frags {
+  0%, 22% { opacity: 0; transform: translateY(0px) scale(0.6); }
+  23% { opacity: 1; transform: translateY(0px) scale(0.7); }
+  60% { opacity: 0.9; transform: translateY(-14px) scale(1); }
+  100% { opacity: 0; transform: translateY(-26px) scale(1.15); }
+}
+@keyframes us-ram-troopers {
+  0%, 26% { opacity: 0; transform: translateY(10px) scale(0.6); }
+  34% { opacity: 1; transform: translateY(0px) scale(1); }
+  84% { opacity: 1; transform: translateY(0px) scale(1); }
+  100% { opacity: 0; transform: translateY(-4px) scale(1); }
+}
+

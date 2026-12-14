@@ -67,6 +67,8 @@ function unitWeight(cardId: CardId): number {
       return 6.0;
     case 'golem':
       return 5.2;
+    case 'icebreaker':
+      return 2.8;
     case 'sniper':
       return 4.6;
     case 'necromancer':
@@ -117,6 +119,20 @@ function unitWeight(cardId: CardId): number {
       return 3.2;
     case 'shards':
       return 2.0;
+    case 'stormtroopers':
+      return 4.2;
+    case 'ram':
+      return 4.4;
+    case 'fang':
+      return 3.8;
+    case 'crater':
+      return 4.0;
+    case 'desant':
+      return 3.0;
+    case 'rocket':
+      return 3.4;
+    case 'inferno':
+      return 4.2;
     default:
       return 0.9;
   }
@@ -942,6 +958,7 @@ export function decideAiMove(
         : (tryPlace('raider', bx, bridgeY) ??
           tryPlace('duelist', bx, bridgeY) ??
           tryPlace('wasps', bx + jitter(10), bridgeY))) ??
+      tryPlace('icebreaker', bx, backY + dir * 18) ??
       tryPlace('colossus', bx, backY + dir * 26) ??
       tryPlace('pyromancer', bx, backY + dir * 30) ??
       tryPlace('shards', bx - jitter(8), bridgeY) ??

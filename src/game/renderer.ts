@@ -12,6 +12,7 @@ import {
   PLAY_LEFT,
   PLAY_RIGHT,
   PLAY_TOP,
+  PENTAGON_OFFSETS,
   POCKET_BLUE_MIN_Y,
   POCKET_RED_MAX_Y,
   RIVER_BOTTOM,
@@ -3293,7 +3294,7 @@ export class ArenaRenderer {
       }
     } else {
       const offsets =
-        def.count === 4 ? SWARM_OFFSETS : def.count === 3 ? TRIO_OFFSETS : [{ dx: 0, dy: 0 }];
+        def.count === 5 ? PENTAGON_OFFSETS : def.count === 4 ? SWARM_OFFSETS : def.count === 3 ? TRIO_OFFSETS : [{ dx: 0, dy: 0 }];
       const alt = getUnitAltitude(pv.cardId);
       ctx.globalAlpha = affordable ? 0.78 : 0.36;
       for (const off of offsets) {
@@ -6395,6 +6396,79 @@ export class ArenaRenderer {
   private drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, t: number): void {
     // Orb and flak fly as live rigs on the SVG layer, with their real cast animations.
     if (this.liveUnitRigs && (p.kind === 'orb' || p.kind === 'flak' || p.kind === 'log')) return;
+    if (p.kind === 'crater') {
+      const rr = p.splashRadius || 60;
+      const remain = Math.max(0, 1 - p.progress);
+      // Ground-only target marker under the falling bomb.
+      ctx.save();
+      ctx.translate(p.targetX, p.targetY);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.07)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2, rr * remain), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Smoke trail puffs.
+      for (let ti = 0; ti < p.trail.length; ti++) {
+        const point = p.trail[ti];
+        const k = ti / Math.max(1, p.trail.length);
+        ctx.fillStyle = 'rgba(100, 116, 139, ' + (0.1 + 0.3 * k).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 3 + 4 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Falling shadow.
+      const groundX = p.startX + (p.targetX - p.startX) * p.progress;
+      const groundY = p.startY + (p.targetY - p.startY) * p.progress;
+      ctx.save();
+      ctx.translate(groundX, groundY);
+      ctx.fillStyle = 'rgba(3, 5, 8, 0.4)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9 * (1 - Math.sin(p.progress * Math.PI) * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Cluster bomb body.
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.scale(1.7, 1.7);
+      ctx.fillStyle = '#f97316';
+      ctx.strokeStyle = '#080a0f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10, -6); ctx.lineTo(-4, -3); ctx.lineTo(-4, 3); ctx.lineTo(-10, 6); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#283242';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -5); ctx.lineTo(5, -6); ctx.lineTo(11, 0); ctx.lineTo(5, 6); ctx.lineTo(-6, 5); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -5); ctx.lineTo(0, 5);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(6, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (p.kind === 'desant') {
       const rr = 30;
       const remain = Math.max(0, 1 - p.progress);
@@ -6524,7 +6598,7 @@ export class ArenaRenderer {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
-      ctx.scale(1.55, 1.55);
+      ctx.scale(1.2, 1.2);
       const flick = 0.9 + Math.sin(t * 40 + p.id) * 0.15;
       // exhaust plume
       ctx.fillStyle = '#f97316';

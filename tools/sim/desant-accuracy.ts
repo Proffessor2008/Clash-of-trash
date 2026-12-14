@@ -1,9 +1,9 @@
 import { GameEngine } from '../../src/game/engine';
-import { RIVER_TOP, RIVER_BOTTOM } from '../../src/game/constants';
+import { CARDS, RIVER_TOP, RIVER_BOTTOM } from '../../src/game/constants';
 
 /**
  * Desant regression:
- * - lands in 0.8s, not earlier/later;
+ * - lands after the configured deployTime, not earlier/later;
  * - spawns exactly 3 ground Swarm drones at the cast point;
  * - river is not a valid drop;
  * - no direct damage (tower HP is unchanged by the pod itself).
@@ -43,14 +43,15 @@ const redTowerBefore = timing.towers.find((t) => t.team === 'red' && t.slot === 
   .spawnCardEffect('blue', 'desant', target.x, target.y);
 const projectile = timing.projectiles.find((p) => p.kind === 'desant')!;
 const pointOk = projectile.targetX === target.x && projectile.targetY === target.y;
-step(timing, 0.7);
-const dronesAt07 = timing.units.filter((u) => u.team === 'blue' && u.cardId === 'swarm').length;
+const delay = CARDS.desant.deployTime ?? 0.8;
+step(timing, delay - 0.1);
+const dronesEarly = timing.units.filter((u) => u.team === 'blue' && u.cardId === 'swarm').length;
 step(timing, 0.2);
 const dronesAfter = timing.units.filter((u) => u.team === 'blue' && u.cardId === 'swarm').length;
-const timingOk = dronesAt07 === 0 && dronesAfter === 3;
+const timingOk = dronesEarly === 0 && dronesAfter === 3;
 console.log(
-  (timingOk ? 'PASS' : 'FAIL') + ' timing: drones at 0.7s=' + dronesAt07 +
-  ', at 0.9s=' + dronesAfter
+  (timingOk ? 'PASS' : 'FAIL') + ' timing (' + delay + 's): drones at ' + (delay - 0.1) +
+  's=' + dronesEarly + ', after=' + dronesAfter
 );
 
 // 2. Settlement around the cast point.

@@ -42,7 +42,12 @@ export type CardId =
   | 'drake'
   | 'inferno'
   | 'rocket'
-  | 'desant';
+  | 'desant'
+  | 'fang'
+  | 'crater'
+  | 'icebreaker'
+  | 'stormtroopers'
+  | 'ram';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -113,6 +118,10 @@ export interface CardDef {
   /** Detonates on death, damaging enemies of the owner. */
   deathBlast?: number;
   deathBlastRadius?: number;
+  /** Slow applied to enemy units by the death explosion (Icebreaker). */
+  deathSlowDuration?: number;
+  /** Multiplier for the death slow (0.35 = slowed by 65%). */
+  deathSlowPower?: number;
   accent: string;
   description: string;
 }
@@ -146,6 +155,8 @@ export interface Tower {
   hitFlash: number;
   hasteTimer: number;
   slowTimer: number;
+  /** Per-effect slow multiplier; undefined = default slow strength. */
+  slowFactor?: number;
   freezeTimer: number;
   stunTimer: number;
   spinPhase: number;
@@ -188,6 +199,8 @@ export interface Unit {
   stepTimer: number;
   hasteTimer: number;
   slowTimer: number;
+  /** Per-effect slow multiplier; undefined = default slow strength. */
+  slowFactor?: number;
   freezeTimer: number;
   /** Glitch stun: freezes AI, attack and cooldown timers without the ice visuals. */
   stunTimer: number;
@@ -210,6 +223,8 @@ export interface Unit {
   stealthRevealed: boolean;
   /** Support characters: cooldown until the next healing pulse. */
   healCooldown: number;
+  /** Ram spends itself on impact and must not spawn its two troops twice. */
+  splitSpawned: boolean;
   /** Helios beam ramp: seconds held on the current target and fractional damage accumulator. */
   beamRamp: number;
   beamAccum: number;
@@ -234,6 +249,7 @@ export type ProjectileKind =
   | 'plasma'
   | 'rocket'
   | 'desant'
+  | 'crater'
   | 'rail';
 
 export interface Projectile {

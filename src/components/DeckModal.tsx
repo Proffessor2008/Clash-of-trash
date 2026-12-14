@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CARDS, CARD_ORDER, DECK_SIZE, getAverageCost } from '../game/constants';
+import { CARDS, CARD_ORDER, DECK_SIZE, getAverageCost, getCardArenaIndex } from '../game/constants';
 import {
   MAX_CARD_LEVEL,
   canUpgradeCard,
@@ -60,6 +60,32 @@ const RIVER_LABEL: Record<string, string> = {
   air: 'Полёт',
 };
 
+type CollectionSortKey = 'cost' | 'level' | 'rarity' | 'arena';
+type CollectionSortDir = 'asc' | 'desc';
+
+const COLLECTION_SORT_CYCLE: readonly CollectionSortKey[] = ['cost', 'level', 'rarity', 'arena'];
+
+const COLLECTION_SORT_META: Record<CollectionSortKey, { label: string; defaultDir: CollectionSortDir }> = {
+  cost: { label: 'По эликсиру', defaultDir: 'asc' },
+  level: { label: 'По уровню', defaultDir: 'desc' },
+  rarity: { label: 'По редкости', defaultDir: 'asc' },
+  arena: { label: 'По арене', defaultDir: 'asc' },
+};
+
+/**
+ * Rarity order used by the collection sorter.
+ * Legendary/champion slots are reserved for future card sets; current cards use core/rare/epic.
+ */
+const RARITY_SORT_RANK: Record<string, number> = {
+  core: 0,
+  rare: 1,
+  epic: 2,
+  legendary: 3,
+  champion: 4,
+};
+
+const CARD_ORDER_INDEX = new Map<CardId, number>(CARD_ORDER.map((id, index) => [id, index]));
+
 function toSlots(deck: CardId[]): Slots {
   const slots: Slots = Array.from({ length: DECK_SIZE }, () => null);
   deck.slice(0, DECK_SIZE).forEach((id, index) => {
@@ -91,6 +117,8 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   const [justUpgraded, setJustUpgraded] = useState<Partial<Record<CardId, number>>>({});
   const timersRef = useRef<Partial<Record<CardId, number>>>({});
   const [ghost, setGhost] = useState<{ id: CardId; x: number; y: number } | null>(null);
+  const [collectionSort, setCollectionSort] = useState<CollectionSortKey>('arena');
+  const [collectionDir, setCollectionDir] = useState<CollectionSortDir>('asc');
   const suppressClickRef = useRef(false);
   const touchRef = useRef<{
     id: CardId;
@@ -104,6 +132,36 @@ export const DeckModal: React.FC<DeckModalProps> = ({
 
   const isBlue = team === 'blue';
   const picked = useMemo(() => draft.filter((id): id is CardId => Boolean(id)), [draft]);
+
+  const collectionCards = useMemo(() => {
+    const direction = collectionDir === 'asc' ? 1 : -1;
+    const levelOf = (id: CardId) => (isBlue ? profile.cards[id]?.level ?? 1 : 1);
+    return [...CARD_ORDER].sort((a, b) => {
+      let cmp = 0;
+      if (collectionSort === 'cost') {
+        cmp = CARDS[a].cost - CARDS[b].cost;
+      } else if (collectionSort === 'level') {
+        cmp = levelOf(a) - levelOf(b);
+      } else if (collectionSort === 'rarity') {
+        cmp = (RARITY_SORT_RANK[CARDS[a].rarity] ?? 0) - (RARITY_SORT_RANK[CARDS[b].rarity] ?? 0);
+      } else {
+        cmp = getCardArenaIndex(a) - getCardArenaIndex(b);
+      }
+      if (cmp !== 0) return cmp * direction;
+      // Keep the original arena/unlock order inside equal-value groups in both directions.
+      return (CARD_ORDER_INDEX.get(a) ?? 0) - (CARD_ORDER_INDEX.get(b) ?? 0);
+    });
+  }, [collectionSort, collectionDir, isBlue, profile]);
+
+  const cycleCollectionSort = () => {
+    const next = COLLECTION_SORT_CYCLE[(COLLECTION_SORT_CYCLE.indexOf(collectionSort) + 1) % COLLECTION_SORT_CYCLE.length];
+    setCollectionSort(next);
+    setCollectionDir(COLLECTION_SORT_META[next].defaultDir);
+  };
+
+  const toggleCollectionDir = () => {
+    setCollectionDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+  };
 
   useEffect(() => {
     setRigState('idle');
@@ -505,10 +563,50 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         </div>
       </div>
 
-      {/* Collection — compact Clash-style grid */}
-      <div className="panel-scroll flex-1 min-h-0 overflow-y-auto p-2 sm:p-4">
-        <div className="mx-auto grid max-w-6xl grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-          {CARD_ORDER.map((id) => {
+      {/* Collection — compact Clash-style grid with sortable sticky toolbar */}
+      <div className="panel-scroll flex-1 min-h-0 overflow-y-auto">
+        <div className="sticky top-0 z-20 border-b border-slate-800/70 bg-[#081124]/95 px-2 py-1.5 backdrop-blur-md sm:px-4">
+          <div className="mx-auto flex max-w-6xl items-center gap-1.5">
+          <button
+            type="button"
+            onClick={cycleCollectionSort}
+            data-sort-key={collectionSort}
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1.5 text-left transition-colors hover:border-cyan-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 cursor-pointer sm:max-w-[300px]"
+            title="Нажмите, чтобы сменить критерий: По эликсиру → По уровню → По редкости → По арене"
+            aria-label={`Сортировка: ${COLLECTION_SORT_META[collectionSort].label}. Нажмите, чтобы сменить критерий.`}
+          >
+            <span className="shrink-0 text-[8.5px] font-black uppercase tracking-[0.16em] text-slate-500">
+              Сортировка
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[10px] font-black text-cyan-200">
+              {COLLECTION_SORT_META[collectionSort].label}
+            </span>
+            <span className="shrink-0 text-[11px] leading-none text-slate-500" aria-hidden="true">
+              ⇅
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleCollectionDir}
+            data-sort-dir={collectionDir}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950/75 text-sm font-black text-cyan-200 transition-colors hover:border-cyan-400/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 cursor-pointer"
+            title={
+              collectionDir === 'asc'
+                ? 'Сейчас по возрастанию · инвертировать'
+                : 'Сейчас по убыванию · инвертировать'
+            }
+            aria-label={
+              collectionDir === 'asc'
+                ? 'Инвертировать сортировку: сейчас по возрастанию'
+                : 'Инвертировать сортировку: сейчас по убыванию'
+            }
+          >
+            <span aria-hidden="true">{collectionDir === 'asc' ? '↑' : '↓'}</span>
+          </button>
+          </div>
+        </div>
+        <div className="mx-auto grid max-w-6xl grid-cols-3 gap-2 p-2 sm:grid-cols-4 sm:gap-2.5 sm:p-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+          {collectionCards.map((id) => {
             const c = CARDS[id];
             const inDeck = draft.includes(id);
             const prog = profile.cards[id];
@@ -516,6 +614,9 @@ export const DeckModal: React.FC<DeckModalProps> = ({
             const req = isBlue ? getRequiredCopies(id, prog.level) : null;
             const isMax = isBlue && prog.level >= MAX_CARD_LEVEL;
             const upgradeReady = isBlue && canUpgradeCard(profile, id);
+            // Progress bar is about cards only: green when enough copies are collected (or maxed),
+            // blue while copies are still being gathered — regardless of coin balance.
+            const cardsReady = isBlue && (isMax || (req !== null && prog.copies >= req));
             const fillPct = isMax ? 100 : req ? Math.min(100, (prog.copies / req) * 100) : 0;
             const flashNonce = justUpgraded[id];
 
@@ -524,6 +625,10 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 key={flashNonce ? `${id}-u-${flashNonce}` : id}
                 role="button"
                 tabIndex={0}
+                data-card-id={id}
+                data-cost={c.cost}
+                data-rarity={c.rarity}
+                data-level={displayLevel}
                 draggable
                 onDragStart={(e) => {
                   setDragId(id);
@@ -577,18 +682,37 @@ export const DeckModal: React.FC<DeckModalProps> = ({
                 )}
 
                 <div className="mt-auto relative px-1 pb-1.5">
-                  <div className="text-[9px] font-extrabold text-slate-100 text-center truncate">{c.name}</div>
-                  <div className="text-[8px] font-black text-amber-200 text-center tabular-nums">
-                    {isMax ? 'МАКС' : `Ур.${displayLevel}`}
+                  <div className="truncate pr-5 text-center text-[9px] font-extrabold text-slate-100">{c.name}</div>
+                  <div className="mt-0.5 flex items-center justify-center gap-1 pr-5">
+                    <span className="inline-flex items-center rounded border border-amber-300/35 bg-slate-950/85 px-1 py-[1px] text-[7.5px] font-black leading-none text-amber-200 tabular-nums">
+                      {isMax ? 'МАКС' : `Ур. ${displayLevel}`}
+                    </span>
+                    {isBlue && !isMax && req !== null && (
+                      <span className="text-[7px] font-bold tabular-nums text-slate-400">
+                        {Math.min(prog.copies, req)}/{req}
+                      </span>
+                    )}
                   </div>
-                  <div className="mt-0.5 h-1 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
+                  <div
+                    className="mr-5 mt-1 h-1.5 overflow-hidden rounded-full border border-slate-700 bg-slate-950"
+                    role="progressbar"
+                    aria-label={
+                      isMax
+                        ? 'Максимальный уровень'
+                        : `Прогресс до улучшения: ${Math.min(prog.copies, req ?? 0)} из ${req ?? 0}`
+                    }
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(fillPct)}
+                  >
                     <div
-                      className={`h-full ${upgradeReady ? 'bg-emerald-400' : 'bg-cyan-400'}`}
+                      className={`h-full rounded-full transition-[width] duration-300 ${
+                        cardsReady
+                          ? 'bg-gradient-to-r from-emerald-400 to-green-400 shadow-[0_0_8px_rgba(52,211,153,0.55)]'
+                          : 'bg-gradient-to-r from-sky-500 to-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.45)]'
+                      }`}
                       style={{ width: `${fillPct}%` }}
                     />
-                  </div>
-                  <div className="text-[7.5px] text-center text-slate-400 tabular-nums">
-                    {isMax ? '' : `${prog.copies}/${req}`}
                   </div>
                 </div>
 

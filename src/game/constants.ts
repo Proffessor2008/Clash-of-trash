@@ -46,8 +46,8 @@ export const BASE_ENERGY_RATE = 0.39;
 
 export const HASTE_SPEED_MULT = 1.42;
 export const HASTE_ATTACK_MULT = 1.42;
-export const SLOW_SPEED_MULT = 0.64;
-export const SLOW_ATTACK_MULT = 0.64;
+export const SLOW_SPEED_MULT = 0.65;
+export const SLOW_ATTACK_MULT = 0.65;
 
 export const AIR_ALTITUDE = 26;
 export const DREADNOUGHT_ALTITUDE = 36;
@@ -87,7 +87,7 @@ export const RARITY_STYLE: Record<
   { label: string; badge: string; ring: string }
 > = {
   core: {
-    label: 'Базовая',
+    label: 'Обычная',
     badge: 'bg-slate-700/80 text-slate-200 border-slate-500/40',
     ring: 'rgba(148, 163, 184, 0.35)',
   },
@@ -173,6 +173,16 @@ export const TRIO_OFFSETS: ReadonlyArray<{ dx: number; dy: number }> = [
   { dx: 0, dy: -12 },
 ];
 
+
+/** Loose pentagon used by the five independent Stormtroopers. */
+export const PENTAGON_OFFSETS: ReadonlyArray<{ dx: number; dy: number }> = [
+  { dx: 0, dy: -26 },
+  { dx: 25, dy: -8 },
+  { dx: 15, dy: 21 },
+  { dx: -15, dy: 21 },
+  { dx: -25, dy: -8 },
+];
+
 export const CARD_ORDER: CardId[] = [
   'fighter',
   'archer',
@@ -209,8 +219,24 @@ export const CARD_ORDER: CardId[] = [
   'inferno',
   'rocket',
   'desant',
+  'fang',
+  'crater',
+  'icebreaker',
+  'stormtroopers',
+  'ram',
   'glitch',
 ];
+
+/** Cards open three at a time as arenas progress: 13 arenas × 3 = 39 cards. */
+export const CARD_ARENA_GROUP_SIZE = 3;
+
+const CARD_ORDER_INDEX = new Map<CardId, number>(CARD_ORDER.map((id, index) => [id, index]));
+
+/** Arena-order bucket for a card (used by the collection "по арене" sort). */
+export function getCardArenaIndex(cardId: CardId): number {
+  const index = CARD_ORDER_INDEX.get(cardId);
+  return index === undefined ? 0 : Math.floor(index / CARD_ARENA_GROUP_SIZE);
+}
 
 const CARD_ID_SET = new Set<string>(CARD_ORDER);
 
@@ -601,13 +627,13 @@ export const CARDS: Record<CardId, CardDef> = {
     role: 'spell',
     rarity: 'epic',
     isNew: true,
-    deployTime: 0.8,
+    deployTime: 1.6,
     spawnCardId: 'swarm',
     spawnCount: 3,
     spawnScatter: 26,
     accent: '#38bdf8',
     description:
-      'Десантная капсула с тремя дронами «Роя»: через 0.8с после сброса высаживает 3 наземных дронов прямо в выбранной точке (не в реке). Дроны появляются с деплоем 0.45с. Прямого урона нет — только внезапный десант у башни или поддержки.',
+      'Десантная капсула с тремя дронами «Роя»: через 1.6с после сброса высаживает 3 наземных дронов прямо в выбранной точке (не в реке). Дроны появляются с деплоем 0.45с. Прямого урона нет — только внезапный десант у башни или поддержки.',
   },
   rocket: {
     id: 'rocket',
@@ -821,7 +847,7 @@ export const CARDS: Record<CardId, CardDef> = {
     isNew: true,
     count: 3,
     hp: 85,
-    damage: 40,
+    damage: 42,
     attackInterval: 0.9,
     range: 20,
     sightRange: 140,
@@ -985,6 +1011,140 @@ export const CARDS: Record<CardId, CardDef> = {
     accent: '#2dd4bf',
     description:
       'Летающий кибер-дракончик: фиолетовая чешуя, бирюзовые перепонки и оранжевая плазменная пасть. Плюёт плазменным шаром со сплэшем 36 по земле и воздуху. Слабее Перехватчика в дуэли и Пироманта по DPS, но летает и накрывает паки.',
+  },
+  crater: {
+    id: 'crater',
+    name: 'Кратер',
+    subtitle: 'Наземная бомбардировка · Сплэш 60',
+    cost: 4,
+    role: 'building',
+    rarity: 'epic',
+    isNew: true,
+    hp: 900,
+    damage: 130,
+    attackInterval: 1.4,
+    range: 135,
+    sightRange: 135,
+    speed: 0,
+    radius: 20,
+    moveLayer: 'ground',
+    targets: 'ground',
+    attackType: 'splash',
+    riverCrossing: 'bridge',
+    towerDamageMultiplier: 1,
+    splashRadius: 60,
+    duration: 32,
+    deployTime: 1.2,
+    accent: '#f97316',
+    description:
+      'Бункер-силос с револьверной мортирой: кассетная бомба 130 урона каждые 1.4с, сплэш 60 и кратер на земле. Бьёт только по земле — воздух для него неуязвим. 900 HP, 32с жизни.',
+  },
+  fang: {
+    id: 'fang',
+    name: 'Клык',
+    subtitle: 'Наземная пушка',
+    cost: 3,
+    role: 'building',
+    rarity: 'rare',
+    isNew: true,
+    hp: 650,
+    damage: 58,
+    attackInterval: 0.6,
+    range: 150,
+    sightRange: 150,
+    speed: 0,
+    radius: 17,
+    moveLayer: 'ground',
+    targets: 'ground',
+    attackType: 'ranged',
+    riverCrossing: 'bridge',
+    towerDamageMultiplier: 1,
+    duration: 30,
+    deployTime: 1.1,
+    accent: '#f59e0b',
+    description:
+      'Дешёвая наземная рельсовая турель: 58 урона каждые 0.6с, дальность 150, только земля, без сплэша. Одиночный вольфрамовый лом летит белой трассой без взрыва. Не видит воздух — это его цена за 3 эликсира.',
+  },
+  icebreaker: {
+    id: 'icebreaker',
+    name: 'Ледокол',
+    subtitle: 'Танк-приманка · Лёд',
+    cost: 2,
+    role: 'troop',
+    rarity: 'rare',
+    isNew: true,
+    count: 1,
+    hp: 680,
+    damage: 60,
+    attackInterval: 1.5,
+    range: 28,
+    sightRange: 170,
+    speed: 40,
+    radius: 18,
+    moveLayer: 'ground',
+    targets: 'buildings',
+    attackType: 'melee',
+    riverCrossing: 'bridge',
+    deathBlast: 40,
+    deathBlastRadius: 110,
+    deathSlowDuration: 2,
+    deathSlowPower: 0.35,
+    deployTime: 0.8,
+    accent: '#7dd3fc',
+    description:
+      'Малый ледокольный танк: 680 HP, идёт только по зданиям и не отвлекается на бойцов. При уничтожении взрывается на 40 урона в радиусе 110 и замедляет врагов на 65% (до 35% скорости и атаки) на 2с, включая воздух, постройки и башни.',
+  },
+  stormtroopers: {
+    id: 'stormtroopers',
+    name: 'Штурмовики',
+    subtitle: 'Наземный штурм · 5 бойцов',
+    cost: 5,
+    role: 'troop',
+    rarity: 'rare',
+    isNew: true,
+    count: 5,
+    hp: 250,
+    damage: 65,
+    attackInterval: 1.0,
+    range: 24,
+    sightRange: 140,
+    speed: 65,
+    radius: 11,
+    moveLayer: 'ground',
+    targets: 'ground',
+    attackType: 'melee',
+    riverCrossing: 'bridge',
+    deployTime: 0.8,
+    accent: '#e84b1a',
+    description:
+      'Пять независимых штурмовиков в тёмной броне с красными визорами и гидравлическими топорами: у каждого свои HP (250), своя цель, свой кулдаун (65 урона / 1.0с) и своя смерть. Только земля. Боятся сплэша, но без него перемалывают наземные цели.',
+  },
+  ram: {
+    id: 'ram',
+    name: 'Молот',
+    subtitle: 'Осадный таран · 300 + 2 штурмовика',
+    cost: 4,
+    role: 'troop',
+    rarity: 'epic',
+    isNew: true,
+    count: 1,
+    hp: 850,
+    damage: 300,
+    attackInterval: 2,
+    range: 26,
+    sightRange: 170,
+    speed: 70,
+    radius: 21,
+    moveLayer: 'ground',
+    targets: 'buildings',
+    attackType: 'melee',
+    riverCrossing: 'bridge',
+    deployTime: 0.8,
+    spawnCardId: 'stormtroopers',
+    spawnCount: 2,
+    accent: '#f97316',
+    description:
+      'Бронированный клин с пневматическим тараном: идёт только к зданиям, при ударе наносит 300 урона и выпускает двух штурмовиков. Если Молот уничтожен до контакта, из обломков всё равно выходят два штурмовика — но без 300 урона по зданию.',
   },
   inferno: {
     id: 'inferno',
