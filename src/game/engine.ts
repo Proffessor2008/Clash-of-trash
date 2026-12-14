@@ -905,6 +905,7 @@ export class GameEngine {
   public isInsideTerritory(team: Team, cardId: CardId, x: number, y: number): boolean {
     const def = CARDS[cardId];
     const pad = def.role === 'spell' ? 12 : Math.max(12, (def.radius ?? 14) * 0.72);
+    const riverPad = def.role === 'building' ? Math.max(DEPLOY_MARGIN_RIVER, (def.radius ?? 14) + 4) : DEPLOY_MARGIN_RIVER;
     if (x < PLAY_LEFT + pad || x > PLAY_RIGHT - pad || y < PLAY_TOP + pad || y > PLAY_BOTTOM - pad) {
       return false;
     }
@@ -922,16 +923,16 @@ export class GameEngine {
     const mergedPocket = leftUnlocked && rightUnlocked;
 
     if (team === 'blue') {
-      if (y >= RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) return true;
-      if (y >= POCKET_BLUE_MIN_Y && y <= RIVER_TOP - DEPLOY_MARGIN_RIVER) {
+      if (y >= RIVER_BOTTOM + riverPad) return true;
+      if (y >= POCKET_BLUE_MIN_Y && y <= RIVER_TOP - riverPad) {
         if (mergedPocket) return true;
         if (leftUnlocked && x <= ARENA_W / 2 - 6) return true;
         if (rightUnlocked && x >= ARENA_W / 2 + 6) return true;
       }
       return false;
     } else {
-      if (y <= RIVER_TOP - DEPLOY_MARGIN_RIVER) return true;
-      if (y <= POCKET_RED_MAX_Y && y >= RIVER_BOTTOM + DEPLOY_MARGIN_RIVER) {
+      if (y <= RIVER_TOP - riverPad) return true;
+      if (y <= POCKET_RED_MAX_Y && y >= RIVER_BOTTOM + riverPad) {
         if (mergedPocket) return true;
         if (leftUnlocked && x <= ARENA_W / 2 - 6) return true;
         if (rightUnlocked && x >= ARENA_W / 2 + 6) return true;
@@ -997,6 +998,7 @@ export class GameEngine {
 
   public clampDropPoint(team: Team, cardId: CardId, rawX: number, rawY: number): { x: number; y: number } {
     const def = CARDS[cardId];
+    const riverPad = def.role === 'building' ? Math.max(DEPLOY_MARGIN_RIVER, (def.radius ?? 14) + 4) : DEPLOY_MARGIN_RIVER;
     const pad = def.role === 'spell' ? 14 : Math.max(14, (def.radius ?? 14) + 2);
     let x = Math.max(PLAY_LEFT + pad, Math.min(PLAY_RIGHT - pad, rawX));
     let y = Math.max(PLAY_TOP + pad, Math.min(PLAY_BOTTOM - pad, rawY));
@@ -1013,18 +1015,18 @@ export class GameEngine {
         const inRightPocket = rightUnlocked && x >= ARENA_W / 2 + 6 && rawY < RIVER_Y;
         const inMergedPocket = mergedPocket && rawY < RIVER_Y;
         if (inMergedPocket || inLeftPocket || inRightPocket) {
-          y = Math.max(POCKET_BLUE_MIN_Y, Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y));
+          y = Math.max(POCKET_BLUE_MIN_Y, Math.min(RIVER_TOP - riverPad, y));
         } else {
-          y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, y);
+          y = Math.max(RIVER_BOTTOM + riverPad, y);
         }
       } else {
         const inLeftPocket = leftUnlocked && x <= ARENA_W / 2 - 6 && rawY > RIVER_Y;
         const inRightPocket = rightUnlocked && x >= ARENA_W / 2 + 6 && rawY > RIVER_Y;
         const inMergedPocket = mergedPocket && rawY > RIVER_Y;
         if (inMergedPocket || inLeftPocket || inRightPocket) {
-          y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, Math.min(POCKET_RED_MAX_Y, y));
+          y = Math.max(RIVER_BOTTOM + riverPad, Math.min(POCKET_RED_MAX_Y, y));
         } else {
-          y = Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y);
+          y = Math.min(RIVER_TOP - riverPad, y);
         }
       }
 
@@ -1033,9 +1035,9 @@ export class GameEngine {
       y = pushed.y;
       if (!this.isInsideTerritory(team, cardId, x, y)) {
         if (team === 'blue') {
-          y = Math.max(RIVER_BOTTOM + DEPLOY_MARGIN_RIVER, y);
+          y = Math.max(RIVER_BOTTOM + riverPad, y);
         } else {
-          y = Math.min(RIVER_TOP - DEPLOY_MARGIN_RIVER, y);
+          y = Math.min(RIVER_TOP - riverPad, y);
         }
       }
     }
@@ -3317,7 +3319,25 @@ export class GameEngine {
                 else
                     this.audio?.playAirShot();
             }
+            return;
         }
+        // Generic close-combat strike for units without a dedicated branch (Stormtroopers, etc.)
+        this.applyDamage(u.team, target, u.damage);
+        const hx = u.x + Math.cos(u.angle) * (u.radius + 10);
+        const hy = u.y + Math.sin(u.angle) * (u.radius + 6);
+        this.slashes.push({
+            x: hx,
+            y: hy,
+            angle: u.angle,
+            radius: 22,
+            color: '#ff6b3d',
+            life: 0,
+            maxLife: 0.2,
+            heavy: false,
+        });
+        this.spawnBurst(target.x, target.y, 4, [pal.core, '#ff5722', '#ffb38a'], 38, 105, 2, 3.8, 0.14, 0.26, 'spark', true);
+        if (this.isAudioLive())
+            this.audio?.playMelee();
     }
 
   private resolveCollisions(): void {

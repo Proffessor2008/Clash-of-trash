@@ -227,7 +227,7 @@ export const CARD_ORDER: CardId[] = [
   'glitch',
 ];
 
-/** Cards open three at a time as arenas progress: 13 arenas × 3 = 39 cards. */
+/** Cards open three at a time as arenas progress: 14 arenas × 3 = 42 slots (41 cards). */
 export const CARD_ARENA_GROUP_SIZE = 3;
 
 const CARD_ORDER_INDEX = new Map<CardId, number>(CARD_ORDER.map((id, index) => [id, index]));

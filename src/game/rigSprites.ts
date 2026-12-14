@@ -55,9 +55,9 @@ export const SPRITE_SCALE: Partial<Record<CardId, number>> = {
   desant: 1.0,
   fang: 2.0,
   crater: 2.2,
-  stormtroopers: 1.25,
+  stormtroopers: 1.55,
   ram: 1.8,
-  icebreaker: 2.2,
+  icebreaker: 1.47,
 };
 
 let host: HTMLDivElement | null = null;
