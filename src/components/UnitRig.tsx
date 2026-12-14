@@ -284,7 +284,8 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
             cardId !== 'dreadnought' &&
             cardId !== 'interceptor' &&
             cardId !== 'necromancer' &&
-            cardId !== 'drake' && (
+            cardId !== 'drake' &&
+            cardId !== 'rocket' && (
             isWave ? (
               <g transform="scale(0.62)">
                 <WaveAttackFx cardId={cardId} nonce={nonce ?? 1} />
@@ -2560,9 +2561,6 @@ const RigBody: React.FC<{
               <feComposite in="SourceGraphic" in2="blur" operator="over" />
             </filter>
           </defs>
-          {!single && (
-            <ellipse className="us-drake-ring" cx="104" cy="172" rx="48" ry="13" fill="#0ea5e9" fillOpacity="0.08" stroke="#38bdf8" strokeWidth="3" />
-          )}
           <g className="us-drake-root">
             <g className="us-drake-tail">
               <polygon points="48,93 78,89 78,111 48,107" fill={`url(#${uid}-drakescale)`} stroke="#090d14" strokeWidth="4" strokeLinejoin="round" />
@@ -2613,6 +2611,131 @@ const RigBody: React.FC<{
             <circle cx="230" cy="114" r="2.5" fill="#fde047" />
             <circle cx="214" cy="112" r="2" fill="#f97316" />
             <circle cx="210" cy="96" r="2.5" fill="#c084fc" />
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'inferno') {
+    return (
+      <g transform="scale(0.33)">
+        <svg x="-140" y="-180" width="480" height="360" viewBox="0 0 480 360" overflow="visible">
+          <defs>
+            <filter id={`${uid}-hneon`} x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id={`${uid}-hbeam`} x="-30%" y="-100%" width="160%" height="300%">
+              <feGaussianBlur stdDeviation="6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {!single && (
+            <g transform="translate(140, 180)">
+              <g className="us-helios-beam">
+                <line className="us-helios-beam-outer" x1="18" y1="0" x2="270" y2="0" stroke="#f97316" strokeWidth="6" strokeLinecap="round" filter={`url(#${uid}-hbeam)`} />
+                <line className="us-helios-beam-inner" x1="14" y1="0" x2="270" y2="0" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+                <ellipse className="us-helios-ring1" cx="35" cy="0" rx="4" ry="16" fill="none" stroke="#fef08a" strokeWidth="2.5" filter={`url(#${uid}-hneon)`} />
+                <ellipse className="us-helios-ring2" cx="35" cy="0" rx="4" ry="16" fill="none" stroke="#fb923c" strokeWidth="2.5" filter={`url(#${uid}-hneon)`} />
+                <circle cx="270" cy="0" r="11" fill="#f97316" opacity="0.75" filter={`url(#${uid}-hbeam)`} />
+                <circle cx="270" cy="0" r="5" fill="#ffffff" />
+              </g>
+            </g>
+          )}
+          <g className="us-helios-root" transform="translate(140, 180)">
+            <g stroke="#090b10" strokeWidth="3.5" strokeLinejoin="round">
+              {[-135, -45, 45, 135].map((deg) => (
+                <g key={deg} transform={`rotate(${deg})`}>
+                  <rect x="-10" y="34" width="20" height="24" rx="4" fill="#2c3545" />
+                  <circle cx="0" cy="52" r="4.5" fill="#f59e0b" />
+                </g>
+              ))}
+            </g>
+            <polygon points="-22,-46 22,-46 46,-22 46,22 22,46 -22,46 -46,22 -46,-22" fill="#1e2530" stroke="#090b10" strokeWidth="4" strokeLinejoin="round" />
+            <polygon points="-17,-37 17,-37 37,-17 37,17 17,37 -17,37 -37,17 -37,-17" fill="#283241" stroke="#11161f" strokeWidth="2" />
+            <g className="us-helios-turret">
+              <circle cx="0" cy="0" r="28" fill="#334155" stroke="#090b10" strokeWidth="3" />
+              <g className="us-helios-rotor">
+                <circle cx="0" cy="0" r="22" fill="none" stroke="#475569" strokeWidth="2" strokeDasharray="6 4" />
+                <circle cx="0" cy="0" r="18" fill="none" stroke="#64748b" strokeWidth="1.5" strokeDasharray="4 6" />
+              </g>
+              {[0, 120, 240].map((deg, i) => (
+                <g key={deg} className={`us-helios-petal us-helios-petal-${i + 1}`}>
+                  <polygon points="0,-16 8,-8 0,0 -8,-8" fill="#f59e0b" stroke="#090b10" strokeWidth="2" filter={`url(#${uid}-hneon)`} />
+                  <polygon points="0,-14 5,-7 0,0 -5,-7" fill="#fbbf24" opacity="0.7" />
+                </g>
+              ))}
+              <circle cx="0" cy="0" r="12" fill="#f97316" filter={`url(#${uid}-hneon)`} opacity="0.8" />
+              <circle className="us-helios-core" cx="0" cy="0" r="8" fill="#fbbf24" />
+              <circle cx="0" cy="0" r="4" fill="#ffffff" opacity="0.9" />
+            </g>
+            <circle cx="-32" cy="-32" r="3" fill="#475569" stroke="#090b10" strokeWidth="1.5" />
+            <circle cx="32" cy="-32" r="3" fill="#475569" stroke="#090b10" strokeWidth="1.5" />
+            <circle cx="-32" cy="32" r="3" fill="#475569" stroke="#090b10" strokeWidth="1.5" />
+            <circle cx="32" cy="32" r="3" fill="#475569" stroke="#090b10" strokeWidth="1.5" />
+            <rect x="-8" y="-42" width="16" height="4" rx="2" fill="#22c55e" opacity="0.8" />
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'rocket') {
+    return (
+      <g transform="scale(0.76)">
+        <svg x="-130" y="-130" width="260" height="260" viewBox="-130 -130 260 260" overflow="visible">
+          <g className="us-rocket-reticle">
+            <circle r="92" fill="rgba(249, 115, 22, 0.06)" stroke="#f97316" strokeWidth="3" strokeDasharray="18 8 4 8" />
+            <circle r="70" fill="none" stroke="#fbbf24" strokeWidth="2.5" opacity="0.7" />
+            <path
+              d="M -34 -18 L -34 -34 L -18 -34 M 18 -34 L 34 -34 L 34 -18 M 34 18 L 34 34 L 18 34 M -18 34 L -34 34 L -34 18"
+              fill="none"
+              stroke="#fb923c"
+              strokeWidth="3.5"
+            />
+            <circle r="5" fill="#ffffff" />
+          </g>
+          <g className="us-rocket-body">
+            <g className="us-rocket-jet">
+              <polygon points="-26,-4.5 -78,0 -26,4.5" fill="#f97316" />
+              <polygon points="-26,-2.5 -54,0 -26,2.5" fill="#fef08a" />
+              <polygon points="-26,-1.2 -38,0 -26,1.2" fill="#ffffff" />
+            </g>
+            <g stroke="#080a0f" strokeWidth="2.6" strokeLinejoin="round">
+              <polygon points="-16,-5 -32,-17 -22,-17 -8,-5" fill="#1e2634" />
+              <polygon points="-16,5 -32,17 -22,17 -8,5" fill="#1e2634" />
+              <line x1="-30" y1="-16" x2="-21" y2="-16" stroke="#f97316" strokeWidth="2" />
+              <line x1="-30" y1="16" x2="-21" y2="16" stroke="#f97316" strokeWidth="2" />
+            </g>
+            <g stroke="#080a0f" strokeWidth="2.6" strokeLinejoin="round">
+              <polygon points="8,-4 -6,-21 2,-21 15,-4" fill="#293345" />
+              <polygon points="8,4 -6,21 2,21 15,4" fill="#293345" />
+              <line x1="-4" y1="-20" x2="11" y2="-5" stroke="#fb923c" strokeWidth="1.8" />
+              <line x1="-4" y1="20" x2="11" y2="5" stroke="#fb923c" strokeWidth="1.8" />
+            </g>
+            <g stroke="#080a0f" strokeWidth="2.2">
+              <polygon points="-24,-8 -14,-9 -14,-5 -24,-5" fill="#18202c" />
+              <polygon points="-24,8 -14,9 -14,5 -24,5" fill="#18202c" />
+            </g>
+            <polygon points="-26,-5 -14,-7 12,-5 34,0 12,5 -14,7 -26,5" fill="#222b3a" stroke="#080a0f" strokeWidth="2.8" strokeLinejoin="round" />
+            <polygon points="-18,-3.5 8,-3.5 22,0 8,3.5 -18,3.5" fill="#2f3b4f" stroke="#10151e" strokeWidth="1.2" />
+            <line x1="-12" y1="0" x2="10" y2="0" stroke="#38bdf8" strokeWidth="2.6" strokeLinecap="round" />
+            <line x1="-10" y1="0" x2="8" y2="0" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
+            <polygon points="16,-3.2 34,0 16,3.2 19,0" fill="#f59e0b" />
+            <path d="M 16 -16 L 38 0 L 16 16" fill="none" stroke="#38bdf8" strokeWidth="1.5" opacity="0.65" />
+          </g>
+          <g className="us-rocket-blast" opacity="0">
+            <circle r="58" fill="none" stroke="#fbbf24" strokeWidth="7" />
+            <circle r="34" fill="none" stroke="#38bdf8" strokeWidth="4" />
+            <circle r="30" fill="#f97316" opacity="0.75" />
+            <circle r="14" fill="#ffffff" />
           </g>
         </svg>
       </g>

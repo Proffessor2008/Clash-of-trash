@@ -3054,15 +3054,10 @@ body,
   transform-origin: 76px 100px;
   animation: us-drake-tail 2.1s ease-in-out infinite;
 }
-.us-drake-ring {
-  transform-origin: 104px 172px;
-  animation: us-drake-ring 2.1s ease-in-out infinite;
-}
 .us-state-move .us-drake-root { animation: us-drake-fly 0.44s ease-in-out infinite; }
 .us-state-move .us-drake-wing-top { animation: us-drake-flap-top 0.24s ease-in-out infinite alternate; }
 .us-state-move .us-drake-wing-bot { animation: us-drake-flap-bot 0.24s ease-in-out infinite alternate; }
 .us-state-move .us-drake-tail { animation: us-drake-tail 0.44s ease-in-out infinite; }
-.us-state-move .us-drake-ring { animation: us-drake-ring-fly 0.44s ease-in-out infinite; }
 .us-state-attack .us-drake-root { animation: us-drake-recoil 0.56s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
 .us-state-attack .us-drake-maw {
   transform-origin: 148px 100px;
@@ -3089,18 +3084,10 @@ body,
   0%, 100% { transform: rotate(-5deg); }
   50% { transform: rotate(5deg); }
 }
-@keyframes us-drake-ring {
-  0%, 100% { transform: scale(1); opacity: 0.85; }
-  50% { transform: scale(0.94); opacity: 0.6; }
-}
 @keyframes us-drake-fly {
   0%, 100% { transform: translateX(0px) rotate(0deg); }
   25% { transform: translateX(3px) rotate(-2.5deg); }
   75% { transform: translateX(3px) rotate(2.5deg); }
-}
-@keyframes us-drake-ring-fly {
-  0%, 100% { transform: scaleX(1.08) scaleY(0.92); }
-  50% { transform: scaleX(0.98) scaleY(1.02); }
 }
 @keyframes us-drake-recoil {
   0% { transform: translateX(0px); }
@@ -3124,3 +3111,96 @@ body,
   82% { opacity: 1; transform: scale(1.06) rotate(20deg); }
   100% { opacity: 0; transform: scale(1.38) rotate(40deg); }
 }
+
+/* Helios: static beam tower, ramps its lens and beam while holding a target. */
+.us-helios-rotor { animation: us-helios-spin-slow 10s linear infinite; }
+.us-helios-core { transform-origin: 0px 0px; animation: us-helios-core-pulse 2.4s ease-in-out infinite; }
+.us-helios-petal-1 { transform: rotate(0deg) translate(0px, 0px); }
+.us-helios-petal-2 { transform: rotate(120deg) translate(0px, 0px); }
+.us-helios-petal-3 { transform: rotate(240deg) translate(0px, 0px); }
+.us-helios-petal { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.us-helios-beam { opacity: 0; pointer-events: none; }
+.us-helios-ring1,
+.us-helios-ring2 { opacity: 0; }
+
+.us-state-attack .us-helios-root { animation: us-helios-shake 0.1s infinite; }
+.us-state-attack .us-helios-rotor { animation: us-helios-spin-fast 0.65s linear infinite; }
+.us-state-attack .us-helios-petal-1 { transform: rotate(0deg) translate(0px, 13px); }
+.us-state-attack .us-helios-petal-2 { transform: rotate(120deg) translate(0px, 13px); }
+.us-state-attack .us-helios-petal-3 { transform: rotate(240deg) translate(0px, 13px); }
+.us-state-attack .us-helios-core {
+  transform: scale(1.4);
+  fill: #ffffff;
+  animation: none;
+}
+.us-state-attack .us-helios-beam {
+  opacity: 1;
+  animation: us-helios-beam-flicker 0.08s infinite;
+}
+.us-state-attack .us-helios-beam-outer { stroke-width: 24; stroke: #f97316; }
+.us-state-attack .us-helios-beam-inner { stroke-width: 10; stroke: #ffffff; }
+.us-state-attack .us-helios-ring1 { animation: us-helios-ring-travel 0.45s linear infinite; }
+.us-state-attack .us-helios-ring2 { animation: us-helios-ring-travel 0.45s linear 0.22s infinite; }
+@keyframes us-helios-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes us-helios-spin-fast {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes us-helios-core-pulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes us-helios-shake {
+  0%, 100% { transform: translate(140px, 180px); }
+  25% { transform: translate(138.5px, 181px); }
+  50% { transform: translate(141.5px, 179px); }
+  75% { transform: translate(139px, 178.5px); }
+}
+@keyframes us-helios-beam-flicker {
+  0%, 100% { opacity: 0.92; transform: scaleY(1); }
+  50% { opacity: 1; transform: scaleY(1.16); }
+}
+@keyframes us-helios-ring-travel {
+  0% { transform: translateX(0px) scale(0.6); opacity: 1; }
+  100% { transform: translateX(220px) scale(1.3); opacity: 0; }
+}
+
+
+/* Hyperion-V: tactical strike spell with a diving hull and reticle. */
+.us-rocket-body { transform: scale(2.1) rotate(-14deg); transform-origin: 0px 0px; }
+.us-rocket-jet {
+  transform-origin: -26px 0px;
+  animation: us-rocket-jet 0.06s infinite;
+}
+.us-rocket-reticle { animation: us-rocket-reticle 2.4s ease-in-out infinite; transform-origin: 0px 0px; }
+.us-state-attack .us-rocket-body { animation: us-rocket-dive 0.56s cubic-bezier(0.3, 0.05, 0.5, 1) both; }
+.us-state-attack .us-rocket-reticle { animation: us-rocket-reticle-count 0.56s linear both; }
+.us-state-attack .us-rocket-blast { animation: us-rocket-blast 0.56s ease-out both; }
+@keyframes us-rocket-jet {
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.95; }
+  50% { transform: scaleX(1.18) scaleY(0.85); opacity: 1; }
+}
+@keyframes us-rocket-reticle {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.06); opacity: 0.65; }
+}
+@keyframes us-rocket-dive {
+  0% { transform: scale(2.1) rotate(-14deg) translate(0px, 0px); opacity: 0; }
+  22% { opacity: 1; }
+  70% { transform: scale(1.7) rotate(28deg) translate(44px, 58px); opacity: 1; }
+  100% { transform: scale(0.7) rotate(30deg) translate(74px, 84px); opacity: 0; }
+}
+@keyframes us-rocket-reticle-count {
+  0% { transform: scale(1.18); opacity: 1; }
+  82% { transform: scale(0.3); opacity: 1; }
+  100% { transform: scale(0.1); opacity: 0; }
+}
+@keyframes us-rocket-blast {
+  0%, 68% { opacity: 0; transform: scale(0.3); }
+  82% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+

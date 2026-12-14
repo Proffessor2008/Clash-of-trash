@@ -454,6 +454,20 @@ export interface CounterRule {
  * Это не «мнение»: balance-audit падает, если ответов меньше двух или они дороже.
  */
 export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> = {
+  rocket: [
+    { card: 'golem', reason: '780 урона не убивает Голема — он переживает удар.' },
+    { card: 'leviathan', reason: 'Левиафан 1400 HP переживает ракету и продолжает пуш.' },
+    { card: 'colossus', reason: 'Колосс 1600 HP не боится 780 урона.' },
+    { card: 'imp', reason: 'Дешёвая приманка: ракета тратится впустую.' },
+  ],
+  inferno: [
+    { card: 'dreadnought', reason: 'Дредноут убивает Гелиос за ~3.2с и не даёт разогнаться.' },
+    { card: 'swarm', reason: 'Рой разбирает постройку, а луч бьёт только одну цель.' },
+    { card: 'wasps', reason: 'Осы рассыпаются на три цели и сбрасывают разгон.' },
+    { card: 'glitch', reason: 'Сбой сбрасывает разгон луча.' },
+    { card: 'frost', reason: 'Крио-Нова замораживает и обнуляет заряд.' },
+    { card: 'orb', reason: 'Энергошар добивает Гелиос после первого разгона.' },
+  ],
   drake: [
     { card: 'interceptor', reason: 'В воздушной дуэли 440 HP / 112 DPS убивают Дракончика.' },
     { card: 'pyromancer', reason: 'Сплэш 55 и 100 DPS снимают 350 HP за ~3.5с.' },

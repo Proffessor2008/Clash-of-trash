@@ -39,7 +39,9 @@ export type CardId =
   | 'colossus'
   | 'glitch'
   | 'necromancer'
-  | 'drake';
+  | 'drake'
+  | 'inferno'
+  | 'rocket';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -205,6 +207,10 @@ export interface Unit {
   stealthRevealed: boolean;
   /** Support characters: cooldown until the next healing pulse. */
   healCooldown: number;
+  /** Helios beam ramp: seconds held on the current target and fractional damage accumulator. */
+  beamRamp: number;
+  beamAccum: number;
+  beamTargetKey: string | null;
 }
 
 export type ProjectileKind =
@@ -223,6 +229,7 @@ export type ProjectileKind =
   | 'fire'
   | 'necro'
   | 'plasma'
+  | 'rocket'
   | 'rail';
 
 export interface Projectile {

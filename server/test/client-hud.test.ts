@@ -482,3 +482,17 @@ test('онлайн-синхронизация: клиент получает л�
   assert.equal(red.projectiles[0].targetX, ARENA_W - 220);
   assert.equal(red.projectiles[0].team, 'red');
 });
+
+test('онлайн: локальный выбор карты для клика не сбрасывается снапшотом', () => {
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.mode = 'online';
+  engine.phase = 'playing';
+  engine.players.blue.selectedSlot = 2;
+  syncEngineFromState(
+    engine,
+    { ...wireState('playing', 0, 0), blue: { ...wirePlayer(0), selectedSlot: null } },
+    'blue'
+  );
+  assert.equal(engine.players.blue.selectedSlot, 2, 'выбор карты переживает серверный снапшот');
+  assert.equal(engine.players.blue.hand.length, 4);
+});

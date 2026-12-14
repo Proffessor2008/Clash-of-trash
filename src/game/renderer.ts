@@ -1517,6 +1517,43 @@ export class ArenaRenderer {
                 ? (def.splashRadius ?? 55)
                 : 0;
 
+    if (pv.cardId === 'rocket') {
+      const rr = def.spellRadius ?? 110;
+      const color = affordable ? '#f97316' : '#f87171';
+      ctx.save();
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.06)';
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([14, 6, 3, 6]);
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr * (0.72 + Math.sin(t * 3) * 0.06), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      const m = 16;
+      ctx.beginPath();
+      ctx.moveTo(gx - m, gy - m + 10); ctx.lineTo(gx - m, gy - m); ctx.lineTo(gx - m + 10, gy - m);
+      ctx.moveTo(gx + m - 10, gy - m); ctx.lineTo(gx + m, gy - m); ctx.lineTo(gx + m, gy - m + 10);
+      ctx.moveTo(gx + m, gy + m - 10); ctx.lineTo(gx + m, gy + m); ctx.lineTo(gx + m - 10, gy + m);
+      ctx.moveTo(gx - m + 10, gy + m); ctx.lineTo(gx - m, gy + m); ctx.lineTo(gx - m, gy + m - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(gx, gy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
     if (pv.cardId === 'log') {
       const dir = pv.team === 'blue' ? -1 : 1;
       const bridgeStart = pv.team === 'blue' ? RIVER_BOTTOM : RIVER_TOP;
@@ -4786,6 +4823,130 @@ export class ArenaRenderer {
   private drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, t: number): void {
     // Orb and flak fly as live rigs on the SVG layer, with their real cast animations.
     if (this.liveUnitRigs && (p.kind === 'orb' || p.kind === 'flak' || p.kind === 'log')) return;
+    if (p.kind === 'rocket') {
+      const rr = p.splashRadius || 110;
+      const remain = Math.max(0, 1 - p.progress);
+      ctx.save();
+      ctx.translate(p.targetX, p.targetY);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.06)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([14, 6, 3, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(3, rr * remain), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.scale(2, 2);
+      const flick = 0.9 + Math.sin(t * 40 + p.id) * 0.15;
+      // exhaust plume
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-26, -4.5);
+      ctx.lineTo(-78 * flick, 0);
+      ctx.lineTo(-26, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(-26, -2.5);
+      ctx.lineTo(-54 * flick, 0);
+      ctx.lineTo(-26, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      // rear fins
+      ctx.lineWidth = 2.6 / 2;
+      ctx.fillStyle = '#1e2634';
+      ctx.strokeStyle = '#080a0f';
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-16, 5 * dir);
+        ctx.lineTo(-32, 17 * dir);
+        ctx.lineTo(-22, 17 * dir);
+        ctx.lineTo(-8, 5 * dir);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      // front wings
+      ctx.fillStyle = '#293345';
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(8, 4 * dir);
+        ctx.lineTo(-6, 21 * dir);
+        ctx.lineTo(2, 21 * dir);
+        ctx.lineTo(15, 4 * dir);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(-4, 20 * dir);
+        ctx.lineTo(11, 5 * dir);
+        ctx.stroke();
+        ctx.strokeStyle = '#080a0f';
+      }
+      // hull
+      ctx.fillStyle = '#222b3a';
+      ctx.beginPath();
+      ctx.moveTo(-26, -5);
+      ctx.lineTo(-14, -7);
+      ctx.lineTo(12, -5);
+      ctx.lineTo(34, 0);
+      ctx.lineTo(12, 5);
+      ctx.lineTo(-14, 7);
+      ctx.lineTo(-26, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#2f3b4f';
+      ctx.beginPath();
+      ctx.moveTo(-18, -3.5);
+      ctx.lineTo(8, -3.5);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(8, 3.5);
+      ctx.lineTo(-18, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(16, -3.2);
+      ctx.lineTo(34, 0);
+      ctx.lineTo(16, 3.2);
+      ctx.lineTo(19, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(10, 0);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(8, 0);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (p.kind === 'log') {
       ctx.save();
       ctx.translate(p.x, p.y + 6);

@@ -127,7 +127,7 @@ export const FieldRigs: React.FC<FieldRigsProps> = ({ engineRef, rendererRef, wi
           const el = bodyRefs.current.get(u.id);
           if (el) {
             const size = renderer.spriteSizeFor(u) * (FIELD_SIZE_BOOST[u.cardId] ?? 1);
-            const target = u.isBuilding && u.cardId !== 'crossbow' ? 0 : u.angle;
+            const target = u.isBuilding && u.cardId !== 'crossbow' && u.cardId !== 'inferno' ? 0 : u.angle;
             let cur = angles.current.get(u.id) ?? target;
             let diff = target - cur;
             while (diff > Math.PI) diff -= Math.PI * 2;

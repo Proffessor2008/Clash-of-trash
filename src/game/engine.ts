@@ -1188,6 +1188,9 @@ export class GameEngine {
       stealthCooldown: 0,
       stealthRevealed: false,
       healCooldown: 0.6,
+      beamRamp: 0,
+      beamAccum: 0,
+      beamTargetKey: null,
     });
 
     const isHeavy =
@@ -1224,6 +1227,38 @@ export class GameEngine {
     const def = CARDS[cardId];
     const level = this.teamCardLevels[team][cardId] ?? 1;
     const scaled = getScaledCardStats(cardId, level);
+
+    if (cardId === 'rocket') {
+      const citadel = TOWER_POSITIONS[team].citadel;
+      const dist = Math.hypot(x - citadel.x, y - citadel.y);
+      const duration = 1.8;
+      this.projectiles.push({
+        id: this.nextId++,
+        team,
+        kind: 'rocket',
+        x: citadel.x,
+        y: citadel.y - 26,
+        startX: citadel.x,
+        startY: citadel.y - 26,
+        targetX: x,
+        targetY: y,
+        targetKey: null,
+        speed: dist / duration,
+        progress: 0,
+        duration,
+        arcHeight: Math.min(190, 150 + dist * 0.06),
+        damage: scaled.damage ?? def.damage ?? 780,
+        towerDamageMultiplier: def.towerDamageMultiplier ?? 0.3,
+        splashRadius: def.spellRadius ?? 110,
+        slowDuration: 0,
+        knockback: 0,
+        angle: Math.atan2(y - citadel.y, x - citadel.x),
+        trail: [],
+      });
+      this.spawnRing(citadel.x, citadel.y - 26, 12, 46, '#fb923c', 0.3, true);
+      if (this.isAudioLive()) this.audio?.playOrbLaunch();
+      return;
+    }
 
     if (cardId === 'orb') {
       const citadel = TOWER_POSITIONS[team].citadel;
@@ -2414,6 +2449,10 @@ export class GameEngine {
                 }
                 continue;
             }
+            if (u.cardId === 'inferno') {
+                this.updateInferno(u, dt, atkRate);
+                continue;
+            }
             u.attackCooldown = Math.max(0, u.attackCooldown - dt * atkRate);
             const target = this.acquireUnitTarget(u);
             if (!target) {
@@ -2524,6 +2563,71 @@ export class GameEngine {
             }
         }
     }
+
+  /** Helios beam: holds one target and ramps 30 -> 420 DPS over 3.5 s. */
+  private updateInferno(u: Unit, dt: number, atkRate: number): void {
+    u.vx = 0;
+    u.vy = 0;
+    if (u.stunTimer > 0 || u.freezeTimer > 0) {
+      this.resetInfernoRamp(u);
+      return;
+    }
+    const target = this.acquireUnitTarget(u);
+    if (!target) {
+      this.resetInfernoRamp(u);
+      return;
+    }
+    const dx = target.x - u.x;
+    const dy = target.y - u.y;
+    const edgeDist = Math.hypot(dx, dy) - u.radius - target.radius;
+    if (edgeDist > u.range) {
+      this.resetInfernoRamp(u);
+      return;
+    }
+    // Switching target drops the whole charge, like Inferno Tower.
+    if (u.beamTargetKey !== target.key) {
+      u.beamTargetKey = target.key;
+      u.beamRamp = 0;
+      u.beamAccum = 0;
+    }
+    u.angle = Math.atan2(dy, dx);
+    u.beamRamp = Math.min(4, u.beamRamp + dt * atkRate);
+    const ramp = u.beamRamp;
+    const dps = ramp <= 0.5 ? 30 : 30 + 390 * Math.min(1, (ramp - 0.5) / 3);
+    u.beamAccum += dps * dt * atkRate;
+    const whole = Math.floor(u.beamAccum);
+    if (whole >= 1) {
+      u.beamAccum -= whole;
+      this.applyDamage(u.team, target, whole, false, true);
+    }
+    u.attackAnim = Math.max(u.attackAnim, 0.2);
+    u.attackCooldown = Math.max(u.attackCooldown, 0.1);
+    // Stage look: thin cyan -> amber -> white-hot.
+    const stage = ramp < 0.5 ? 1 : ramp < 1.5 ? 2 : 3;
+    const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
+    const color = stage === 1 ? '#38bdf8' : stage === 2 ? '#fb923c' : '#f97316';
+    const coreColor = stage === 1 ? '#e0f2fe' : stage === 2 ? '#fde047' : '#ffffff';
+    const width = stage === 1 ? 4 : stage === 2 ? 9 : 16;
+    this.beams.push({
+      x1: u.x,
+      y1: u.y - 2,
+      x2: target.x,
+      y2: ty,
+      color,
+      coreColor,
+      width,
+      life: 0,
+      maxLife: 0.09,
+      jagged: false,
+      kind: 'rail',
+    });
+  }
+
+  private resetInfernoRamp(u: Unit): void {
+    u.beamRamp = 0;
+    u.beamAccum = 0;
+    u.beamTargetKey = null;
+  }
 
   private updateMedic(u: Unit, dt: number, atkRate: number, moveRate: number): void {
         const def = CARDS.medic;
@@ -3389,12 +3493,12 @@ export class GameEngine {
                 continue;
             }
             p.trail.push({ x: p.x, y: p.y });
-            const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' ? 10 : p.kind === 'frost' ? 9 : 7;
+            const maxTrail = p.kind === 'orb' ? 16 : p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' ? 10 : p.kind === 'rocket' ? 18 : p.kind === 'frost' ? 9 : 7;
             if (p.trail.length > maxTrail)
                 p.trail.shift();
-            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak') {
+            if (p.kind === 'orb' || p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' || p.kind === 'rocket') {
                 p.progress = Math.min(1, p.progress + dt / p.duration);
-                const ease = p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' ? p.progress * p.progress : p.progress;
+                const ease = p.kind === 'bomb' || p.kind === 'shell' || p.kind === 'flak' || p.kind === 'rocket' ? p.progress * p.progress : p.progress;
                 const linX = p.startX + (p.targetX - p.startX) * p.progress;
                 const linY = p.startY + (p.targetY - p.startY) * ease;
                 const lift = Math.sin(p.progress * Math.PI) * p.arcHeight;
@@ -3583,7 +3687,7 @@ export class GameEngine {
         const r = p.splashRadius;
         const isOrb = p.kind === 'orb';
         // Flak and the meteor are the only two area spells that reach the air layer
-        const hitsAir = isOrb || p.kind === 'flak';
+        const hitsAir = isOrb || p.kind === 'flak' || p.kind === 'rocket';
         for (const u of this.units) {
             if (u.team !== enemy || u.hp <= 0)
                 continue;
@@ -3612,6 +3716,28 @@ export class GameEngine {
         }
         if (this.liveSpellVisuals && (isOrb || p.kind === 'flak')) {
             this.addShake(6);
+            return;
+        }
+        if (p.kind === 'rocket') {
+            // Hyperion-V: hypervelocity strike with a fireball, shock rings and a burnt crater.
+            this.decals.push({
+                x: p.targetX,
+                y: p.targetY,
+                radius: r * 0.95,
+                kind: 'scorch',
+                color: '#f97316',
+                life: 0,
+                maxLife: 5.2,
+                seed: Math.random() * 100,
+            });
+            this.spawnRing(p.targetX, p.targetY, 8, r * 1.28, '#fef08a', 0.36, true);
+            this.spawnRing(p.targetX, p.targetY, 14, r * 0.98, '#f97316', 0.5, true);
+            this.spawnRing(p.targetX, p.targetY, 6, r * 0.56, '#38bdf8', 0.3, true);
+            this.spawnBurst(p.targetX, p.targetY, 36, ['#ffffff', '#fef08a', '#f97316', '#38bdf8'], 85, 315, 3, 8, 0.3, 0.62, 'shard', true);
+            this.spawnBurst(p.targetX, p.targetY, 16, ['#ffffff', '#fde047'], 20, 95, 7, 16, 0.16, 0.34, 'circle', true);
+            this.spawnBurst(p.targetX, p.targetY, 12, ['#1e293b', '#334155', '#f97316'], 14, 62, 8, 20, 0.5, 0.95, 'smoke', false);
+            this.addShake(13);
+            if (this.isAudioLive()) this.audio?.playBombExplode();
             return;
         }
         if (p.kind === 'flak') {
@@ -3716,7 +3842,7 @@ export class GameEngine {
             this.audio?.playBombExplode();
     }
 
-  private applyDamage(attackerTeam: Team, target: TargetRef, amount: number, isSpell = false): void {
+  private applyDamage(attackerTeam: Team, target: TargetRef, amount: number, isSpell = false, silent = false): void {
         let dmg = Math.max(1, Math.round(amount));
         if (target.kind === 'unit') {
             const u = target.unit;
@@ -3737,7 +3863,8 @@ export class GameEngine {
             u.hp = Math.max(0, u.hp - dmg);
             u.hitFlash = 1;
             const fy = u.y - getUnitAltitude(u.cardId) - u.radius - 10;
-            this.spawnFloatingText(u.x, fy, `-${dmg}`, isSpell ? '#fde047' : dmg >= 250 ? '#f0abfc' : attackerTeam === 'blue' ? '#bae6fd' : '#fecdd3', isSpell || dmg >= 150, isSpell ? 1.18 : dmg >= 250 ? 1.26 : dmg >= 150 ? 1.1 : 0.92);
+            if (!silent)
+                this.spawnFloatingText(u.x, fy, `-${dmg}`, isSpell ? '#fde047' : dmg >= 250 ? '#f0abfc' : attackerTeam === 'blue' ? '#bae6fd' : '#fecdd3', isSpell || dmg >= 150, isSpell ? 1.18 : dmg >= 250 ? 1.26 : dmg >= 150 ? 1.1 : 0.92);
             if (u.hp <= 0) {
                 this.players[attackerTeam].stats.unitsDestroyed += 1;
             }
@@ -3750,7 +3877,8 @@ export class GameEngine {
         t.hp = Math.max(0, t.hp - dmg);
         t.hitFlash = 1;
         this.players[attackerTeam].stats.towerDamage += dealt;
-        this.spawnFloatingText(t.x, t.y - t.radius - 22, `-${dmg}`, isSpell ? '#fde047' : dmg >= 250 ? '#f0abfc' : '#ffffff', true, isSpell || dmg >= 250 ? 1.24 : 1.08);
+        if (!silent)
+            this.spawnFloatingText(t.x, t.y - t.radius - 22, `-${dmg}`, isSpell ? '#fde047' : dmg >= 250 ? '#f0abfc' : '#ffffff', true, isSpell || dmg >= 250 ? 1.24 : 1.08);
         if (t.slot === 'citadel' && !t.active && t.hp > 0) {
             this.awakenCitadel(t.team);
         }

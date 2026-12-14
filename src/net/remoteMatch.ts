@@ -96,6 +96,9 @@ function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
     stealthCooldown: 0,
     stealthRevealed: false,
     healCooldown: 0,
+    beamRamp: 0,
+    beamAccum: 0,
+    beamTargetKey: null,
   };
 }
 
@@ -180,7 +183,8 @@ function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerSta
     enginePlayer.hand[i] = state.hand[i] ?? state.hand[0];
   }
   for (let i = 0; i < enginePlayer.queue.length; i++) enginePlayer.queue[i] = state.next;
-  enginePlayer.selectedSlot = state.selectedSlot;
+  // selectedSlot is a local UI choice (click-to-place never goes through the server),
+  // so a snapshot must not overwrite it; deploy reads it on the next click.
   enginePlayer.lastEnergyInt = Math.floor(state.energy);
 }
 
