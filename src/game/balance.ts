@@ -336,6 +336,14 @@ export function getBreakpoints(): Breakpoint[] {
     equals('glitch_kills_shard', 'Сбой (70) убивает Осколка (70) ровно в ноль', glitchDamage, shardsHp),
     below('glitch_spares_wasp', 'Сбой не убивает Осу (85)', glitchDamage, waspsHp),
     below('glitch_tower_half', 'Сбой бьёт башню вдвое слабее (35)', Math.round(glitchDamage * 0.5), 70),
+
+    // Дракончик: воздушный сплэш 3 эл.
+    atLeast('drake_survives_orb', 'Дракончик переживает Энергошар (5 HP)', CARDS.drake.hp ?? 0, orbDamage),
+    atLeast('orb_frost_kills_drake', 'Энергошар + Крио-Нова убивают Дракончика', orbDamage + frostDamage, CARDS.drake.hp ?? 0),
+    atLeast('drake_splash_kills_shards', 'Сплэш Дракончика убивает Осколка', CARDS.drake.damage ?? 0, shardsHp),
+    atLeast('drake_two_shots_wasp', 'Два удара Дракончика убивают Осу', (CARDS.drake.damage ?? 0) * 2, waspsHp),
+    atLeast('drake_two_shots_drone', 'Два удара Дракончика убивают дрона роя', (CARDS.drake.damage ?? 0) * 2, droneHp),
+    equals('drake_tower_damage', 'Дракончик бьёт башню на 100% (75)', Math.round((CARDS.drake.damage ?? 0) * (CARDS.drake.towerDamageMultiplier ?? 1)), 75),
   ];
 
   return out;
@@ -448,9 +456,9 @@ export interface CounterRule {
 export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> = {
   drake: [
     { card: 'interceptor', reason: 'В воздушной дуэли 440 HP / 112 DPS убивают Дракончика.' },
-    { card: 'pyromancer', reason: 'Сплэш 55 и 100 DPS снимают 420 HP за ~4.2с.' },
-    { card: 'pylon', reason: 'Дальность 152 перестреливает его 120.' },
-    { card: 'archer', reason: 'Стрелок бьёт воздух с 154 и успевает настрелять до подлёта.' },
+    { card: 'pyromancer', reason: 'Сплэш 55 и 100 DPS снимают 350 HP за ~3.5с.' },
+    { card: 'pylon', reason: 'Дальность 152 перестреливает его 110.' },
+    { card: 'archer', reason: 'Стрелок бьёт воздух с 154 и убивает 350 HP за 5 выстрелов.' },
   ],
   necromancer: [
     { card: 'valkyrie', reason: 'Круговой сплэш стирает Осколков и бьёт саму некромантку.' },

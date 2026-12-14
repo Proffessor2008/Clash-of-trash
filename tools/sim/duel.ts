@@ -95,6 +95,12 @@ const cases: Case[] = [
   { a: 'shards', b: 'archer', expect: 'b', note: 'archer one-shots each shard' },
   { a: 'pyromancer', b: 'duelist', expect: 'b', note: 'two 300-damage swings end the caster' },
   { a: 'pyromancer', b: 'interceptor', expect: 'b', note: 'air bruiser survives the splash and closes' },
+  { a: 'drake', b: 'shards', expect: 'a', note: 'flying splash kills the ground trio' },
+  { a: 'drake', b: 'fighter', expect: 'a', note: 'ground melee cannot answer the flyer' },
+  { a: 'drake', b: 'wasps', expect: 'a', note: 'range 110 lets the drake land two splashes before the swarm closes' },
+  { a: 'drake', b: 'interceptor', expect: 'b', note: 'air bruiser out-DPSes the drake' },
+  { a: 'drake', b: 'pyromancer', expect: 'b', note: 'heavier splash and HP win the air trade' },
+  { a: 'drake', b: 'pylon', expect: 'b', note: 'turret outranges and shoots air' },
 ];
 
 let pass = 0;

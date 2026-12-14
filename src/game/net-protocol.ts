@@ -1,4 +1,4 @@
-import type { CardId, PlayerStats, Team } from './types';
+import type { BannerEvent, CardId, PlayerStats, Team } from './types';
 import type { FriendlyMode } from './friendlyModes';
 
 /**
@@ -26,6 +26,16 @@ export interface UnitState {
   aa: number;
   b: 0 | 1;
   lv: number;
+  /** Extra visual state (online mirror): hit flash, statuses, timers. */
+  hf?: number;
+  ht?: number;
+  sw?: number;
+  cr?: number;
+  sp?: number;
+  lt?: number;
+  ml?: number;
+  stm?: number;
+  spi?: number;
 }
 
 export interface TowerState {
@@ -39,6 +49,13 @@ export interface TowerState {
   lv: number;
   a: number;
   st?: number;
+  /** Extra visual state (online mirror): statuses, recoil, flash. */
+  f?: number;
+  sw?: number;
+  ht?: number;
+  rc?: number;
+  hf?: number;
+  aw?: number;
 }
 
 export interface ProjectileState {
@@ -48,6 +65,20 @@ export interface ProjectileState {
   x: number;
   y: number;
   a: number;
+  /** Target point, used for spell impact visuals. */
+  tx?: number;
+  ty?: number;
+}
+
+export interface HasteZoneState {
+  id: number;
+  tm: Team;
+  x: number;
+  y: number;
+  r: number;
+  timer: number;
+  dur: number;
+  phase: number;
 }
 
 export interface PlayerStateWire {
@@ -91,6 +122,12 @@ export interface MatchState {
   towers: TowerState[];
   projectiles: ProjectileState[];
   bombs?: TimedBombState[];
+  hasteZones?: HasteZoneState[];
+  /** In-arena event banner (tower destroyed, overtime, x2/x3 energy...). */
+  banner?: BannerEvent | null;
+  /** Screen shake strength and the surge flash after a mode switch. */
+  shake?: number;
+  surgeFlash?: number;
   events?: import('./types').EffectEvent[];
 }
 

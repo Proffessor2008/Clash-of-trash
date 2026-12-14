@@ -376,3 +376,109 @@ test('фазы: тай-брейк сносит слабейшую башню и 
   assert.equal(engine.phase, 'gameover');
   assert.equal(engine.result?.winner, 'blue');
 });
+
+test('онлайн-синхронизация: сервер записывает лучи, слэши, декали и частицы эффектов', () => {
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.mode = 'online';
+  engine.phase = 'playing';
+  engine.units = [];
+  engine.recordEffectEvents = true;
+  engine.effectEvents = [];
+  (engine as any).beams.push({ x1: 100, y1: 100, x2: 200, y2: 100, color: '#fff', coreColor: '#fff', width: 4, life: 0, maxLife: 0.2, jagged: false, kind: 'rail' });
+  (engine as any).slashes.push({ x: 150, y: 150, angle: 0, radius: 30, color: '#fff', life: 0, maxLife: 0.2, heavy: false });
+  (engine as any).decals.push({ x: 120, y: 120, radius: 40, kind: 'frost', color: '#fff', life: 0, maxLife: 2, seed: 1 });
+  (engine as any).spawnParticle({ x: 50, y: 50, vx: 1, vy: 1, size: 2, endSize: 1, color: '#fff', alpha: 1, life: 0, maxLife: 1, shape: 'spark', rotation: 0, vRot: 0, drag: 0.9 });
+  engine.step(1 / 60);
+  const kinds = engine.effectEvents.map((event) => event.k);
+  assert.ok(kinds.includes('beam'));
+  assert.ok(kinds.includes('slash'));
+  assert.ok(kinds.includes('decal'));
+  assert.ok(kinds.includes('p'));
+  engine.step(1 / 60);
+  assert.equal(engine.effectEvents.filter((event) => event.k === 'beam').length, 1, 'луч записывается один раз');
+  assert.equal(engine.effectEvents.filter((event) => event.k === 'slash').length, 1);
+  assert.equal(engine.effectEvents.filter((event) => event.k === 'decal').length, 1);
+});
+
+test('онлайн-синхронизация: клиент получает лучи, слэши, декали, зоны haste, таймеры и снаряды', () => {
+  const state: MatchState = {
+    ...wireState('playing', 0, 0),
+    units: [
+      {
+        id: 1, c: 'fighter', tm: 'red', x: 100, y: 100, hp: 100, mx: 200, a: 0, d: 0, w: 0, f: 0.5, st: 0,
+        s: 0, aa: 0, b: 0, lv: 1, hf: 0.5, ht: 2, sw: 1.5, cr: 0.4, sp: 0.2, lt: 0, ml: 0, stm: 0, spi: 0,
+      },
+    ],
+    towers: [
+      { id: 'blue_left', tm: 'blue', sl: 'left', hp: 100, mx: 200, ac: 1, ds: 0, lv: 1, a: 0, st: 0, f: 1.2, sw: 0.8, ht: 0.3, rc: 0.4, hf: 0.6, aw: 0.7 },
+    ],
+    projectiles: [{ id: 5, k: 'orb', tm: 'blue', x: 100, y: 100, a: 0, tx: 220, ty: 240 }],
+    hasteZones: [{ id: 7, tm: 'blue', x: 150, y: 150, r: 80, timer: 3, dur: 4, phase: 0.5 }],
+    banner: { text: 'БАШНЯ УНИЧТОЖЕНА', subtext: 'Синяя башня', color: '#fff', life: 1.5, maxLife: 2 },
+    shake: 0.5,
+    surgeFlash: 0.3,
+    events: [
+      { k: 'beam', x1: 100, y1: 100, x2: 200, y2: 100, color: '#fff', coreColor: '#fff', width: 4, maxLife: 0.2, jagged: false, kind: 'rail' },
+      { k: 'slash', x: 150, y: 150, angle: 0, radius: 30, color: '#fff', maxLife: 0.2, heavy: false },
+      { k: 'decal', x: 120, y: 120, radius: 40, kind: 'frost', color: '#fff', maxLife: 2, seed: 1 },
+      { k: 'p', p: { x: 50, y: 50, vx: 1, vy: 1, size: 2, endSize: 1, color: '#fff', alpha: 1, life: 0, maxLife: 1, shape: 'spark', rotation: 0, vRot: 0, drag: 0.9 } },
+    ],
+  };
+  const blue = new GameEngine(() => {}, undefined, { audio: null });
+  blue.mode = 'online';
+  blue.phase = 'playing';
+  blue.clearBattlefield();
+  syncEngineFromState(blue, state, 'blue');
+
+  assert.equal(blue.units[0].hasteTimer, 2);
+  assert.equal(blue.units[0].slowTimer, 1.5);
+  assert.equal(blue.units[0].hitFlash, 0.5);
+  assert.equal(blue.units[0].chargeRatio, 0.4);
+  assert.equal(blue.units[0].spawnPulse, 0.2);
+  assert.equal(blue.towers[0].freezeTimer, 1.2);
+  assert.equal(blue.towers[0].slowTimer, 0.8);
+  assert.equal(blue.towers[0].hasteTimer, 0.3);
+  assert.equal(blue.towers[0].recoil, 0.4);
+  assert.equal(blue.towers[0].hitFlash, 0.6);
+  assert.equal(blue.towers[0].awakenProgress, 0.7);
+  assert.equal(blue.projectiles[0].targetX, 220);
+  assert.equal(blue.projectiles[0].targetY, 240);
+  assert.equal(blue.hasteZones.length, 1);
+  assert.equal(blue.hasteZones[0].radius, 80);
+  assert.equal(blue.beams.length, 1);
+  assert.equal(blue.slashes.length, 1);
+  assert.equal(blue.decals.length, 1);
+  assert.equal(blue.particles.length, 1);
+  assert.equal(blue.banner?.text, 'БАШНЯ УНИЧТОЖЕНА');
+  assert.equal(blue.shakeMag, 0.5);
+  assert.equal(blue.surgeFlash, 0.3);
+
+  // The next snapshot builds the projectile trail from the last known point.
+  syncEngineFromState(
+    blue,
+    { ...state, projectiles: [{ ...state.projectiles[0], x: 160, y: 170 }], events: [] },
+    'blue'
+  );
+  assert.equal(blue.projectiles[0].trail.length, 1);
+  assert.equal(blue.projectiles[0].trail[0].x, 100);
+  assert.equal(blue.projectiles[0].trail[0].y, 100);
+
+  // Red perspective: the whole world is rotated 180 degrees.
+  const red = new GameEngine(() => {}, undefined, { audio: null });
+  red.mode = 'online';
+  red.phase = 'playing';
+  red.clearBattlefield();
+  syncEngineFromState(red, state, 'red');
+
+  assert.equal(red.beams[0].x1, ARENA_W - 100);
+  assert.equal(red.beams[0].x2, ARENA_W - 200);
+  assert.equal(red.slashes[0].angle, Math.PI);
+  assert.equal(red.decals[0].x, ARENA_W - 120);
+  assert.equal(red.units[0].team, 'blue');
+  assert.equal(red.units[0].hasteTimer, 2);
+  assert.equal(red.towers[0].team, 'red');
+  assert.equal(red.hasteZones[0].team, 'red');
+  assert.equal(red.hasteZones[0].x, ARENA_W - 150);
+  assert.equal(red.projectiles[0].targetX, ARENA_W - 220);
+  assert.equal(red.projectiles[0].team, 'red');
+});

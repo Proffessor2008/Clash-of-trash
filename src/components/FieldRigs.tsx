@@ -142,7 +142,11 @@ export const FieldRigs: React.FC<FieldRigsProps> = ({ engineRef, rendererRef, wi
             el.style.height = `${h}px`;
             el.style.transform = `translate(${px - w / 2}px, ${py - h * 0.55}px) rotate(${cur}rad)`;
             el.style.opacity = u.stealthed ? '0.34' : '1';
-            el.style.filter = u.stealthed ? 'saturate(0.45) brightness(1.06)' : 'none';
+            el.style.filter = u.stealthed
+              ? 'saturate(0.45) brightness(1.06)'
+              : u.hitFlash > 0.12
+                ? `brightness(${1 + Math.min(0.55, u.hitFlash * 0.6)})`
+                : 'none';
           }
           const bar = barRefs.current.get(u.id);
           if (bar) {

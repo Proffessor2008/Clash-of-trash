@@ -58,20 +58,20 @@ function toUnit(state: MatchState['units'][number], mirror: boolean): Unit {
     angle: mirror ? state.a + Math.PI : state.a,
     deployTimer: state.d,
     deployDuration: def.deployTime ?? 0.55,
-    lifeTimer: 0,
-    maxLife: def.duration ?? 0,
-    hitFlash: 0,
+    lifeTimer: state.lt ?? 0,
+    maxLife: state.ml ?? def.duration ?? 0,
+    hitFlash: state.hf ?? 0,
     attackAnim: state.aa,
     walkPhase: state.w,
     stepTimer: 0,
-    hasteTimer: 0,
-    slowTimer: 0,
+    hasteTimer: state.ht ?? 0,
+    slowTimer: state.sw ?? 0,
     freezeTimer: state.f,
     stunTimer: state.st ?? 0,
-    spawnTimer: 0,
-    spawnInterval: def.spawnInterval ?? 0,
-    spawnPulse: 0,
-    chargeRatio: 0,
+    spawnTimer: state.stm ?? 0,
+    spawnInterval: state.spi ?? def.spawnInterval ?? 0,
+    spawnPulse: state.sp ?? 0,
+    chargeRatio: state.cr ?? 0,
     aimX: mirror ? ARENA_W - state.x : state.x,
     aimY: mirror ? ARENA_H - state.y : state.y,
     hasAimLock: false,
@@ -115,14 +115,14 @@ function toTower(state: MatchState['towers'][number], mirror: boolean): Tower {
     attackCooldown: 0,
     active: state.ac === 1,
     stunTimer: state.st ?? 0,
-    awakenProgress: state.ac === 1 ? 1 : 0,
+    awakenProgress: state.aw ?? (state.ac === 1 ? 1 : 0),
     destroyed: state.ds === 1,
     aimAngle: mirror ? state.a + Math.PI : state.a,
-    recoil: 0,
-    hitFlash: 0,
-    hasteTimer: 0,
-    slowTimer: 0,
-    freezeTimer: 0,
+    recoil: state.rc ?? 0,
+    hitFlash: state.hf ?? 0,
+    hasteTimer: state.ht ?? 0,
+    slowTimer: state.sw ?? 0,
+    freezeTimer: state.f ?? 0,
     spinPhase: 0,
     lockedTargetKey: null,
   };
@@ -131,6 +131,8 @@ function toTower(state: MatchState['towers'][number], mirror: boolean): Tower {
 function toProjectile(state: MatchState['projectiles'][number], mirror: boolean): Projectile {
   const x = mirror ? ARENA_W - state.x : state.x;
   const y = mirror ? ARENA_H - state.y : state.y;
+  const tx = mirror ? ARENA_W - (state.tx ?? state.x) : (state.tx ?? state.x);
+  const ty = mirror ? ARENA_H - (state.ty ?? state.y) : (state.ty ?? state.y);
   return {
     id: state.id,
     team: mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm,
@@ -139,8 +141,8 @@ function toProjectile(state: MatchState['projectiles'][number], mirror: boolean)
     y,
     startX: x,
     startY: y,
-    targetX: x,
-    targetY: y,
+    targetX: tx,
+    targetY: ty,
     targetKey: null,
     speed: 0,
     progress: 0,
@@ -158,8 +160,10 @@ function toProjectile(state: MatchState['projectiles'][number], mirror: boolean)
 
 function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerStateWire): void {
   enginePlayer.energy = state.energy;
+  enginePlayer.maxEnergy = state.maxEnergy ?? enginePlayer.maxEnergy;
   enginePlayer.hand = [...state.hand] as [CardId, CardId, CardId, CardId];
   enginePlayer.queue = [state.next, state.next, state.next, state.next];
+  enginePlayer.selectedSlot = state.selectedSlot;
   enginePlayer.lastEnergyInt = Math.floor(state.energy);
 }
 
@@ -199,7 +203,26 @@ export function syncEngineFromState(
     return next;
   });
   engine.towers = state.towers.map((tower) => toTower(tower, mirror));
-  engine.projectiles = state.projectiles.map((projectile) => toProjectile(projectile, mirror));
+  const previousProjectiles = new Map(engine.projectiles.map((projectile) => [projectile.id, projectile]));
+  engine.projectiles = state.projectiles.map((projectile) => {
+    const next = toProjectile(projectile, mirror);
+    const prev = previousProjectiles.get(projectile.id);
+    if (prev) {
+      // Rebuild the comet trail from the last few authoritative positions.
+      next.trail = [...prev.trail, { x: prev.x, y: prev.y }].slice(-16);
+    }
+    return next;
+  });
+  engine.hasteZones = (state.hasteZones ?? []).map((zone) => ({
+    id: zone.id,
+    team: mirror ? (zone.tm === 'blue' ? 'red' : 'blue') : zone.tm,
+    x: mirror ? ARENA_W - zone.x : zone.x,
+    y: mirror ? ARENA_H - zone.y : zone.y,
+    radius: zone.r,
+    timer: zone.timer,
+    duration: zone.dur,
+    phase: zone.phase,
+  }));
   for (const event of state.events ?? []) {
     engine.applyEffectEvent(mirror ? mirrorEffect(event) : event);
   }
@@ -224,6 +247,10 @@ export function syncEngineFromState(
   engine.overtime = state.overtime;
   engine.tiebreak = Boolean(state.tiebreak);
   engine.timeLeft = state.timeLeft;
+  // In-arena banners, screen shake and the double/triple energy flash.
+  engine.banner = state.banner ? { ...state.banner } : null;
+  engine.shakeMag = state.shake ?? 0;
+  engine.surgeFlash = state.surgeFlash ?? 0;
   // The local player always sits in the blue seat so the existing HUD/tray stay usable;
   // the canvas is rotated for the red side instead.
   writePlayer(engine.players.blue, own);
@@ -333,6 +360,30 @@ function mirrorEffect(event: import('../game/types').EffectEvent): import('../ga
   switch (event.k) {
     case 'm':
       return { ...event, x: flipX(event.x), y: flipY(event.y), angle: event.angle + Math.PI };
+    case 'beam':
+      return {
+        ...event,
+        x1: flipX(event.x1),
+        y1: flipY(event.y1),
+        x2: flipX(event.x2),
+        y2: flipY(event.y2),
+      };
+    case 'slash':
+      return { ...event, x: flipX(event.x), y: flipY(event.y), angle: event.angle + Math.PI };
+    case 'decal':
+      return { ...event, x: flipX(event.x), y: flipY(event.y) };
+    case 'p':
+      return {
+        ...event,
+        p: {
+          ...event.p,
+          x: flipX(event.p.x),
+          y: flipY(event.p.y),
+          vx: -event.p.vx,
+          vy: -event.p.vy,
+          rotation: event.p.rotation + Math.PI,
+        },
+      };
     case 's':
       // Sound cues are not positional and must be forwarded unchanged.
       return event;

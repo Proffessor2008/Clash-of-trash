@@ -364,7 +364,42 @@ export type EffectEvent =
     }
   | { k: 'm'; x: number; y: number; angle: number; size: number; color: string }
   | { k: 't'; x: number; y: number; text: string; color: string; bold: boolean; scale: number }
-  | { k: 's'; cue: SoundCue };
+  | { k: 's'; cue: SoundCue }
+  | {
+      k: 'beam';
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      color: string;
+      coreColor: string;
+      width: number;
+      maxLife: number;
+      jagged: boolean;
+      kind: BeamEffect['kind'];
+    }
+  | {
+      k: 'slash';
+      x: number;
+      y: number;
+      angle: number;
+      radius: number;
+      color: string;
+      maxLife: number;
+      heavy: boolean;
+      fullCircle?: boolean;
+    }
+  | {
+      k: 'decal';
+      x: number;
+      y: number;
+      radius: number;
+      kind: Decal['kind'];
+      color: string;
+      maxLife: number;
+      seed: number;
+    }
+  | { k: 'p'; p: Particle };
 
 export interface TimedBomb {
   id: number;

@@ -258,6 +258,8 @@ export class GameEngine {
   /** When true (server battles), transient effects are queued for clients. */
   public recordEffectEvents = false;
   public effectEvents: EffectEvent[] = [];
+  /** Visual effects already queued for online clients (beams/slashes/decals). */
+  private recordedVisuals = new WeakSet<object>();
   public particles: Particle[] = [];
   public beams: BeamEffect[] = [];
   public muzzleFlashes: MuzzleFlash[] = [];
@@ -430,6 +432,7 @@ export class GameEngine {
     this.hitstopTimer = 0;
     this.pendingResult = null;
     this.result = null;
+    this.recordedVisuals = new WeakSet<object>();
     this.reticles = {
       blue: { active: false, x: BRIDGE_LEFT_X, y: RIVER_BOTTOM + 74 },
       red: { active: false, x: BRIDGE_RIGHT_X, y: RIVER_TOP - 74 },
@@ -665,6 +668,49 @@ export class GameEngine {
         // Authoritative world sound recorded by the server simulation.
         this.audio?.playCue(event.cue);
         break;
+      case 'beam':
+        this.beams.push({
+          x1: event.x1,
+          y1: event.y1,
+          x2: event.x2,
+          y2: event.y2,
+          color: event.color,
+          coreColor: event.coreColor,
+          width: event.width,
+          life: 0,
+          maxLife: event.maxLife,
+          jagged: event.jagged,
+          kind: event.kind,
+        });
+        break;
+      case 'slash':
+        this.slashes.push({
+          x: event.x,
+          y: event.y,
+          angle: event.angle,
+          radius: event.radius,
+          color: event.color,
+          life: 0,
+          maxLife: event.maxLife,
+          heavy: event.heavy,
+          fullCircle: event.fullCircle,
+        });
+        break;
+      case 'decal':
+        this.decals.push({
+          x: event.x,
+          y: event.y,
+          radius: event.radius,
+          kind: event.kind,
+          color: event.color,
+          life: 0,
+          maxLife: event.maxLife,
+          seed: event.seed,
+        });
+        break;
+      case 'p':
+        this.particles.push({ ...event.p });
+        break;
     }
   }
 
@@ -676,12 +722,81 @@ export class GameEngine {
     this.updateSlashes(dt);
     this.updateDecals(dt);
     this.updateTexts(dt);
+    this.updateShake(dt);
+    this.surgeFlash = Math.max(0, this.surgeFlash - dt * 1.4);
+    if (this.banner) {
+      this.banner.life -= dt;
+      if (this.banner.life <= 0) this.banner = null;
+    }
+    // Haste zones are re-sent in snapshots; keep their ring spinning smoothly.
+    for (const zone of this.hasteZones) zone.phase += dt * 2.4;
   }
 
   private recordEffect(event: EffectEvent): void {
     if (!this.recordEffectEvents) return;
-    if (this.effectEvents.length >= 120) return;
+    if (this.effectEvents.length >= 240) return;
     this.effectEvents.push(event);
+  }
+
+  /**
+   * Sends beams, melee slashes and ground decals the simulation just spawned to
+   * online clients. They are tracked by identity so each effect is recorded once
+   * and then aged locally by the client, exactly like in an offline match.
+   */
+  private recordNewVisuals(): void {
+    if (!this.recordEffectEvents) return;
+    for (const beam of this.beams) {
+      if (this.recordedVisuals.has(beam)) continue;
+      this.recordedVisuals.add(beam);
+      this.recordEffect({
+        k: 'beam',
+        x1: beam.x1,
+        y1: beam.y1,
+        x2: beam.x2,
+        y2: beam.y2,
+        color: beam.color,
+        coreColor: beam.coreColor,
+        width: beam.width,
+        maxLife: beam.maxLife,
+        jagged: beam.jagged,
+        kind: beam.kind,
+      });
+    }
+    for (const slash of this.slashes) {
+      if (this.recordedVisuals.has(slash)) continue;
+      this.recordedVisuals.add(slash);
+      this.recordEffect({
+        k: 'slash',
+        x: slash.x,
+        y: slash.y,
+        angle: slash.angle,
+        radius: slash.radius,
+        color: slash.color,
+        maxLife: slash.maxLife,
+        heavy: slash.heavy,
+        fullCircle: slash.fullCircle,
+      });
+    }
+    for (const decal of this.decals) {
+      if (this.recordedVisuals.has(decal)) continue;
+      this.recordedVisuals.add(decal);
+      this.recordEffect({
+        k: 'decal',
+        x: decal.x,
+        y: decal.y,
+        radius: decal.radius,
+        kind: decal.kind,
+        color: decal.color,
+        maxLife: decal.maxLife,
+        seed: decal.seed,
+      });
+    }
+  }
+
+  /** Pushes a world-effect particle and records it for online clients. */
+  private spawnParticle(p: Particle): void {
+    this.particles.push(p);
+    if (this.recordEffectEvents) this.recordEffect({ k: 'p', p: { ...p } });
   }
 
   public clearBattlefield(): void {
@@ -1080,7 +1195,7 @@ export class GameEngine {
     for (let i = 0; i < (isHeavy ? 18 : 8); i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 25 + Math.random() * (isHeavy ? 95 : 68);
-      this.particles.push({
+      this.spawnParticle({
         x: sx + Math.cos(a) * (r * 0.4),
         y: sy + Math.sin(a) * (r * 0.4),
         vx: Math.cos(a) * spd,
@@ -1194,7 +1309,7 @@ export class GameEngine {
       for (let i = 0; i < 16; i++) {
         const a = Math.random() * Math.PI * 2;
         const rad = 14 + Math.random() * (r - 16);
-        this.particles.push({
+        this.spawnParticle({
           x: x + Math.cos(a) * rad,
           y: y + Math.sin(a) * rad,
           vx: (Math.random() - 0.5) * 18,
@@ -1234,7 +1349,7 @@ export class GameEngine {
       for (let i = 0; i < 18; i++) {
         const ang = (Math.PI * 2 * i) / 18;
         const r = 18 + Math.random() * ((def.spellRadius ?? 94) - 24);
-        this.particles.push({
+        this.spawnParticle({
           x: x + Math.cos(ang) * r,
           y: y + Math.sin(ang) * r,
           vx: Math.cos(ang) * 18,
@@ -1403,7 +1518,7 @@ export class GameEngine {
       for (let i = 0; i < 14; i++) {
         const a = Math.random() * Math.PI * 2;
         const rad = Math.random() * r * 0.9;
-        this.particles.push({
+        this.spawnParticle({
           x: x + Math.cos(a) * rad,
           y: y + Math.sin(a) * rad,
           vx: (Math.random() - 0.5) * 26,
@@ -1835,6 +1950,7 @@ export class GameEngine {
     this.updateDecals(dt);
     this.updateTexts(dt);
     this.updateShake(dt);
+    this.recordNewVisuals();
 
     // Ambient arena-themed rift motes (snowflakes, molten embers, bio-spores, gold dust, void gems)
     if (Math.random() < (this.doubleEnergy ? 0.68 : 0.38)) {
@@ -2953,8 +3069,8 @@ export class GameEngine {
                 duration: 0,
                 arcHeight: 0,
                 damage: u.damage,
-                towerDamageMultiplier: u.cardId === 'drake' ? (CARDS.drake.towerDamageMultiplier ?? 0.8) : 1,
-                splashRadius: u.cardId === 'cryomage' ? (CARDS.cryomage.splashRadius ?? 46) : u.cardId === 'drake' ? (CARDS.drake.splashRadius ?? 42) : 0,
+                towerDamageMultiplier: u.cardId === 'drake' ? (CARDS.drake.towerDamageMultiplier ?? 1) : 1,
+                splashRadius: u.cardId === 'cryomage' ? (CARDS.cryomage.splashRadius ?? 46) : u.cardId === 'drake' ? (CARDS.drake.splashRadius ?? 36) : 0,
                 slowDuration: u.cardId === 'cryomage' ? (CARDS.cryomage.slowDuration ?? 2.6) : 0,
                 knockback: 0,
                 angle: ang,
@@ -3435,7 +3551,7 @@ export class GameEngine {
         this.spawnRing(p.targetX, p.targetY, 4, r * 0.8, '#fde68a', 0.22, true);
         this.spawnBurst(p.targetX, p.targetY, 12, ['#fef08a', '#fb923c', '#f97316', '#e879f9'], 45, 155, 2.4, 5.4, 0.22, 0.44, 'spark', true);
         for (let i = 0; i < 5; i++) {
-            this.particles.push({
+            this.spawnParticle({
                 x: p.targetX + (Math.random() - 0.5) * r,
                 y: p.targetY + (Math.random() - 0.5) * r * 0.6,
                 vx: (Math.random() - 0.5) * 22,
@@ -3503,7 +3619,7 @@ export class GameEngine {
             this.spawnBurst(p.targetX, p.targetY, 12, ['#fdba74', '#f59e0b', '#fef08a'], 26, 120, 2.6, 6, 0.3, 0.62, 'chevron', true);
             for (let k = 0; k < 9; k++) {
                 const a = Math.random() * Math.PI * 2;
-                this.particles.push({
+                this.spawnParticle({
                     x: p.targetX + Math.cos(a) * (8 + Math.random() * 22),
                     y: by + Math.sin(a) * (6 + Math.random() * 14),
                     vx: Math.cos(a) * (40 + Math.random() * 70),

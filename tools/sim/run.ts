@@ -48,6 +48,8 @@ const NEW_CARDS: CardId[] = [
   'duelist',
   'pyromancer',
   'colossus',
+  'necromancer',
+  'drake',
   'glitch',
 ];
 

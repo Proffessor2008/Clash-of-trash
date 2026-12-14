@@ -72,7 +72,7 @@ function unitWeight(cardId: CardId): number {
     case 'necromancer':
       return 4.6;
     case 'drake':
-      return 3.8;
+      return 3.2;
     case 'valkyrie':
       return 4.1;
     case 'cryomage':
@@ -654,6 +654,19 @@ export function decideAiMove(
       if (necroPick) return necroPick;
     }
 
+    // Cheap flying splash answers ground swarms without committing a tank
+    if (
+      player.energy >= 3.8 &&
+      !units.some((u) => u.team === team && u.cardId === 'drake' && u.hp > 0)
+    ) {
+      const drakePick = tryPlace(
+        'drake',
+        threat.x + towardCenter * 18 + jitter(12),
+        clampDefenseY(team, threat.y - dir * 104)
+      );
+      if (drakePick) return drakePick;
+    }
+
     // General ground push counter
     if (difficulty === 'tactician' || closeDanger) {
       if (player.energy < 3) return null;
@@ -730,6 +743,7 @@ export function decideAiMove(
         const sup =
           tryPlace('cryomage', supX, supY) ??
           tryPlace('necromancer', supX, supY) ??
+          tryPlace('drake', supX, supY) ??
           tryPlace('archer', supX, supY) ??
           tryPlace('sniper', supX, clampDefenseY(team, supY - dir * 56)) ??
           tryPlace('interceptor', supX + jitter(16), supY) ??
