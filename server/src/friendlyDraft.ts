@@ -180,6 +180,7 @@ export class FriendlyDraft {
   private turnSide: Team;
   private offer: [CardId, CardId] | null = null;
   private turnEndsAt: number;
+  private normalDeadline: number;
 
   constructor(options: FriendlyDraftOptions) {
     this.options = options;
@@ -197,6 +198,7 @@ export class FriendlyDraft {
           );
     this.turnSide = this.order[0];
     this.turnEndsAt = this.now() + this.turnMs;
+    this.normalDeadline = this.now() + this.turnMs;
 
     if (options.mode === 'megadraft') {
       this.pool.push(...buildMegaDraftPool(this.rng));
@@ -215,38 +217,52 @@ export class FriendlyDraft {
   }
 
   public tick(): void {
-    if (this.complete || this.now() < this.turnEndsAt) return;
-    this.autoPick();
+    if (this.complete) return;
+    if (this.mode === 'draft') {
+      if (this.now() >= this.normalDeadline) this.autoPickNormal();
+      return;
+    }
+    if (this.now() >= this.turnEndsAt) this.autoPickMega();
   }
 
   public pick(userId: number, cardId: CardId): boolean {
     if (this.complete) return false;
     const participant = this.participants.find((entry) => entry.userId === userId);
-    if (!participant || participant.side !== this.turnSide) return false;
+    if (!participant) return false;
 
     if (this.mode === 'megadraft') {
+      if (participant.side !== this.turnSide) return false;
       const entry = this.pool.find((card) => card.id === cardId && card.owner === null);
       if (!entry) return false;
       entry.owner = participant.side;
       this.picks[participant.side].push(cardId);
-    } else {
-      if (!this.offer || !this.offer.includes(cardId)) return false;
-      const other = this.offer[0] === cardId ? this.offer[1] : this.offer[0];
-      const opponent = this.participants.find((entry) => entry.side !== participant.side)!;
-      this.picks[participant.side].push(cardId);
-      this.received[opponent.side].push(other);
-      this.offer = null;
+
+      this.turnIndex += 1;
+      if (this.turnIndex >= this.order.length) {
+        this.finish();
+        return true;
+      }
+      this.turnSide = this.order[this.turnIndex];
+      this.turnEndsAt = this.now() + this.turnMs;
+      this.broadcast();
+      return true;
     }
+
+    if (participant.side !== this.turnSide) return false;
+    if (!this.offer || !this.offer.includes(cardId)) return false;
+    const other = this.offer[0] === cardId ? this.offer[1] : this.offer[0];
+    const opponent = this.participants.find((entry) => entry.side !== participant.side)!;
+    this.picks[participant.side].push(cardId);
+    this.received[opponent.side].push(other);
+    this.offer = null;
 
     this.turnIndex += 1;
     if (this.turnIndex >= this.order.length) {
       this.finish();
       return true;
     }
-
     this.turnSide = this.order[this.turnIndex];
-    if (this.mode === 'draft') this.offer = this.pairs[this.turnIndex] ?? null;
-    this.turnEndsAt = this.now() + this.turnMs;
+    this.offer = this.pairs[this.turnIndex] ?? null;
     this.broadcast();
     return true;
   }
@@ -257,17 +273,20 @@ export class FriendlyDraft {
     this.options.onCancel(reason);
   }
 
-  private autoPick(): void {
-    const side = this.turnSide;
-    if (this.mode === 'megadraft') {
-      const available = this.pool.filter((card) => card.owner === null);
-      if (available.length === 0) return;
-      this.pick(this.participants.find((entry) => entry.side === side)!.userId, available[0].id);
-      return;
-    }
-    if (this.offer) {
-      const cardId = this.offer[Math.floor(this.rng() * 2)] ?? this.offer[0];
-      this.pick(this.participants.find((entry) => entry.side === side)!.userId, cardId);
+  private autoPickMega(): void {
+    const available = this.pool.filter((card) => card.owner === null);
+    if (available.length === 0) return;
+    const userId = this.participants.find((entry) => entry.side === this.turnSide)!.userId;
+    this.pick(userId, available[0].id);
+  }
+
+  private autoPickNormal(): void {
+    while (!this.complete && this.turnIndex < this.order.length) {
+      const pair = this.offer;
+      if (!pair) break;
+      const cardId = pair[Math.floor(this.rng() * 2)] ?? pair[0];
+      const userId = this.participants.find((entry) => entry.side === this.turnSide)!.userId;
+      if (!this.pick(userId, cardId)) break;
     }
   }
 
@@ -289,6 +308,7 @@ export class FriendlyDraft {
 
   private stateFor(side: Team): DraftStateWire {
     const other = side === 'blue' ? 'red' : 'blue';
+    const normal = this.mode === 'draft';
     return {
       t: 'draft.state',
       draftId: this.draftId,
@@ -299,10 +319,7 @@ export class FriendlyDraft {
         this.mode === 'megadraft'
           ? this.pool.map((card) => ({ ...card }))
           : undefined,
-      offer:
-        this.mode === 'draft' && !this.complete && side === this.turnSide
-          ? this.offer
-          : null,
+      offer: normal && !this.complete && side === this.turnSide ? this.offer : null,
       yourPicks: [...this.picks[side]],
       opponentPicks: this.mode === 'megadraft' ? [...this.picks[other]] : undefined,
       hiddenReceived: this.received[side].length,
@@ -310,7 +327,7 @@ export class FriendlyDraft {
       yourTurn: !this.complete && side === this.turnSide,
       round: Math.min(this.order.length, this.turnIndex + 1),
       totalRounds: this.order.length,
-      turnEndsAt: this.turnEndsAt,
+      turnEndsAt: normal ? this.normalDeadline : this.turnEndsAt,
     };
   }
 

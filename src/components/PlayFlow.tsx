@@ -208,8 +208,12 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       try {
         const restored = await api.me();
         if (!cancelled) await startRef.current(restored);
-      } catch {
-        clearStoredSession();
+      } catch (error) {
+        // A rejected token means the session is really gone; a transient
+        // network failure must keep the stored login for the next attempt.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          clearStoredSession();
+        }
         if (!cancelled) setStage('auth');
       }
     };

@@ -50,14 +50,17 @@ export const FieldRigs: React.FC<FieldRigsProps> = ({ engineRef, rendererRef, wi
   const beamRefs = useRef(new Map<number, HTMLDivElement>());
   const spellRefs = useRef(new Map<string, HTMLDivElement>());
   const angles = useRef(new Map<number, number>());
+  // Persist the last rendered signature across effect re-runs (canvas resize /
+  // match start). A local variable would reset to '' and skip the empty update,
+  // leaving the menu showcase rigs on the battlefield until the first card.
+  const bodySignatureRef = useRef('');
+  const spellSignatureRef = useRef('');
   const impacts = useRef(new Map<number, { cardId: CardId; x: number; y: number; angle: number; until: number }>());
   const seenProjectiles = useRef(new Map<number, { cardId: CardId; x: number; y: number; angle: number; tx: number; ty: number }>());
 
   useEffect(() => {
     let rafId = 0;
     let lastSnapshot = 0;
-    let signature = '';
-    let spellsSig = '';
 
     const frame = (now: number) => {
       const engine = engineRef.current;
@@ -89,8 +92,8 @@ export const FieldRigs: React.FC<FieldRigsProps> = ({ engineRef, rendererRef, wi
           const sig = next
             .map((b) => `${b.id}:${b.cardId}:${b.team}:${b.state}:${b.size.toFixed(1)}:${b.stealthed ? 1 : 0}`)
             .join('|');
-          if (sig !== signature) {
-            signature = sig;
+          if (sig !== bodySignatureRef.current) {
+            bodySignatureRef.current = sig;
             setBodies(next);
           }
 
@@ -114,8 +117,8 @@ export const FieldRigs: React.FC<FieldRigsProps> = ({ engineRef, rendererRef, wi
             else spellList.push({ key: `fx-${k}`, cardId: v.cardId, state: 'attack', size: SPELL_SIZE[v.cardId] ?? 0 });
           });
           const spellSig = spellList.map((s) => s.key).join('|');
-          if (spellSig !== spellsSig) {
-            spellsSig = spellSig;
+          if (spellSig !== spellSignatureRef.current) {
+            spellSignatureRef.current = spellSig;
             setSpells(spellList);
           }
         }

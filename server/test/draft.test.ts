@@ -62,19 +62,19 @@ test('Мегавыбор: пул 24 карты, змейка и по 8 карт 
   assert.equal(new Set(decks()!.red).size, 8);
 });
 
-test('Обычный драфт: 8 пар, по 4 выбора и по 8 карт в колодах', () => {
+test('Обычный драфт: очередь после соперника, пара карт и по 8 карт в колодах', () => {
   const { draft, states, decks } = makeDraft('draft');
   const initial = states.get(10)!;
   assert.equal(initial.totalRounds, 8);
   assert.ok(initial.offer);
-  assert.equal(states.get(20)!.offer, null);
+  assert.equal(states.get(20)!.offer, null, 'второй игрок ждёт своей очереди');
 
   for (let turn = 0; turn < 8; turn += 1) {
     const blueState = states.get(10)!;
     const side = blueState.turn;
     const actor = side === 'blue' ? 10 : 20;
     const state = states.get(actor)!;
-    assert.ok(state.offer);
+    assert.ok(state.offer, 'в свой ход игрок видит пару');
     assert.equal(draft.pick(actor, state.offer![0]), true);
   }
 

@@ -208,8 +208,12 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
         const session = await api.me();
         if (cancelled) return;
         await finishAuth(session);
-      } catch {
-        clearStoredSession();
+      } catch (error) {
+        // Keep the stored session on transient network errors; drop it only
+        // when the server explicitly rejects the token.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          clearStoredSession();
+        }
         if (!cancelled) setStage('auth');
       }
     };

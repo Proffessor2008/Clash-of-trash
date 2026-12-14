@@ -7,7 +7,7 @@ import { UnitShowcase } from './components/UnitShowcase';
 import { Avatar } from './components/Avatar';
 import { PlayFlow } from './components/PlayFlow';
 import { ArenaSocket } from './net/socket';
-import { loadStoredSession } from './net/session';
+import { clearStoredSession, loadStoredSession, storeSession } from './net/session';
 import { loadQuality, saveQuality, type GraphicsQuality } from './game/quality';
 import {
   getBattleMode,
@@ -37,8 +37,7 @@ import { ArenaRenderer } from './game/renderer';
 import type { ChestDropWire, MatchEndWire, MatchState } from './game/net-protocol';
 import { CARD_ORDER } from './game/constants';
 import type { Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Team } from './game/types';
-import type { ArenaApi, DeckWire, SessionWire } from './net/api';
-import { clearStoredSession } from './net/session';
+import { ApiError, ArenaApi, type DeckWire, type SessionWire } from './net/api';
 import { ONLINE_API_BASE, onlineSocketUrl } from './net/config';
 import { extrapolateOnline, hudFromState, resultFromEnd, resultFromOver, syncEngineFromState } from './net/remoteMatch';
 
@@ -662,6 +661,10 @@ export function App() {
   const accountRef = useRef<{ api: ArenaApi } | null>(null);
 
   const applyServerProfile = useCallback((session: SessionWire, api: ArenaApi) => {
+    // /api/me issues a fresh token: keep the stored session sliding so a reload
+    // or a closed tab does not lose the login.
+    api.setToken(session.token);
+    storeSession(session);
     const engine = engineRef.current;
     if (!engine) return;
     accountRef.current = { api };
@@ -717,6 +720,37 @@ export function App() {
       if (lobbySocketRef.current === socket) lobbySocketRef.current = null;
     };
   }, [account]);
+
+  // Restore the account saved in localStorage on every page load. The token is
+  // refreshed by /api/me, so the login survives reloads and closed tabs.
+  useEffect(() => {
+    const stored = loadStoredSession();
+    if (!stored) return;
+    let cancelled = false;
+    const api = new ArenaApi(ONLINE_API_BASE);
+    api.setToken(stored.token);
+    // Show the account immediately, then hydrate profile/decks from the server.
+    accountRef.current = { api };
+    setAccount({ id: stored.userId, nick: stored.nick, tag: stored.tag });
+    void api
+      .me()
+      .then((session) => {
+        if (!cancelled) applyServerProfile(session, api);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        // Only an explicitly rejected token means the login is gone. A network
+        // hiccup must not log the player out on the next reload.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          clearStoredSession();
+          accountRef.current = null;
+          setAccount(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyServerProfile]);
 
   useEffect(() => {
     setFullscreenSupported(typeof document.documentElement.requestFullscreen === 'function');

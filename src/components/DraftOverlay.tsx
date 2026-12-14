@@ -100,8 +100,16 @@ export function DraftOverlay({ state, onPick, onCancel }: DraftOverlayProps) {
           <div className={`rounded-xl border px-3 py-1.5 text-center tabular-nums ${
             state.yourTurn ? 'border-amber-300/60 bg-amber-400/15 text-amber-100' : 'border-slate-700 bg-slate-900 text-slate-400'
           }`}>
-            <div className="text-[8px] font-black uppercase tracking-wider">{state.yourTurn ? 'Ваш ход' : 'Ход соперника'}</div>
-            <div className="text-lg font-black leading-none">{state.yourTurn ? `${secondsLeft}с` : '…'}</div>
+            <div className="text-[8px] font-black uppercase tracking-wider">
+              {state.yourTurn
+                ? 'Ваш ход'
+                : state.mode === 'draft' && state.yourPicks.length >= 4
+                  ? 'Вы готовы'
+                  : 'Ход соперника'}
+            </div>
+            <div className="text-lg font-black leading-none">
+              {state.yourTurn ? `${secondsLeft}с` : state.mode === 'draft' && state.yourPicks.length >= 4 ? '✓' : '…'}
+            </div>
           </div>
           <button
             type="button"
@@ -194,11 +202,17 @@ export function DraftOverlay({ state, onPick, onCancel }: DraftOverlayProps) {
                 </>
               ) : (
                 <div className="rounded-2xl border border-slate-700/70 bg-slate-950/60 p-8 text-center">
-                  <div className="text-3xl">⏳</div>
+                  <div className="text-3xl">{state.mode === 'draft' && state.yourPicks.length >= 4 ? '✅' : '⏳'}</div>
                   <div className="mt-2 text-sm font-black uppercase tracking-wide text-slate-200">
-                    Соперник выбирает карту
+                    {state.mode === 'draft' && state.yourPicks.length >= 4
+                      ? 'Вы выбрали все 4 карты'
+                      : 'Соперник выбирает карту'}
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">Следующая пара появится здесь автоматически.</p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {state.mode === 'draft' && state.yourPicks.length >= 4
+                      ? 'Ждём, пока соперник закончит свои выборы. Бой начнётся автоматически.'
+                      : 'Следующая пара появится здесь автоматически.'}
+                  </p>
                 </div>
               )}
 
