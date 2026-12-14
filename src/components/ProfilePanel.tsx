@@ -101,7 +101,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
           <div className="min-w-0">
             <div className="text-sm font-black text-slate-100">{CARDS[favorite.id].name}</div>
             <div className="text-[10.5px] text-slate-400">
-              Ур. {favorite.level} · {favorite.copies} копий · {CARDS[favorite.id].subtitle}
+              Ур. {favorite.level} · {favorite.copies} копий
             </div>
           </div>
         </div>

@@ -273,9 +273,6 @@ export const ShopPanel: React.FC<ShopPanelProps> = ({ api, onRequireAuth, onSess
                   <UnitRig mode="thumb" cardId={cardId} team="blue" className="w-14 h-14" />
                 </div>
                 <div className="mt-1 text-xs font-black text-slate-100 leading-tight">{card.name}</div>
-                <div className="text-[9.5px] font-bold text-amber-300/90 uppercase tracking-wide">
-                  {card.subtitle}
-                </div>
                 <div className="mt-1 text-[10px] font-black text-emerald-300">+2 карты</div>
               </div>
             );

@@ -64,7 +64,6 @@ export type TargetPriority = 'nearest' | 'fragile';
 export interface CardDef {
   id: CardId;
   name: string;
-  subtitle: string;
   cost: number;
   role: CardRole;
   rarity: CardRarity;

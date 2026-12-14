@@ -197,10 +197,7 @@ export function ChestModal({ data, onClose, autoOpen = false }: ChestModalProps)
                         <div className="truncate text-sm font-black text-slate-100">
                           {CARDS[current.card.cardId].name}
                         </div>
-                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                          {CARDS[current.card.cardId].subtitle}
-                        </div>
-                        <div className="mt-0.5 text-sm font-black text-emerald-300">+{current.card.amount} копий</div>
+                        <div className="mt-1 text-sm font-black text-emerald-300">+{current.card.amount} копий</div>
                         {current.card.canUpgradeNow && (
                           <div className="mt-0.5 inline-flex rounded border border-amber-300/50 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">
                             Можно улучшить

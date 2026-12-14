@@ -1,4 +1,4 @@
-import { BRIDGE_LEFT_X, BRIDGE_RIGHT_X, CARDS, RIVER_TOP, TOWER_CONFIG, TOWER_POSITIONS } from './constants';
+import { BRIDGE_LEFT_X, BRIDGE_RIGHT_X, CARDS, MELEE_SIGHT_RANGE, RIVER_TOP, TOWER_CONFIG, TOWER_POSITIONS } from './constants';
 import { getScaledCardStats, getStatMultiplier } from './progression';
 import type { CardDef, CardId } from './types';
 
@@ -365,6 +365,7 @@ export function getBreakpoints(): Breakpoint[] {
     equals('icebreaker_radius', 'Взрыв Ледокола: радиус 110', CARDS.icebreaker.deathBlastRadius ?? 0, 110),
     equals('icebreaker_slow_speed', 'Ледокол замедляет скорость до 35%', Math.round((CARDS.icebreaker.deathSlowPower ?? 0) * 100), 35),
     equals('icebreaker_slow_attack', 'Ледокол замедляет атаку до 35%', Math.round((CARDS.icebreaker.deathSlowPower ?? 0) * 100), 35),
+    equals('melee_sight_range', 'Все юниты ближнего боя видят на 220', MELEE_SIGHT_RANGE, 220),
   ];
 
   return out;

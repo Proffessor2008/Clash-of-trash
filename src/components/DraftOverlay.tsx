@@ -167,7 +167,7 @@ export function DraftOverlay({ state, onPick, onCancel }: DraftOverlayProps) {
                         </div>
                         <div className="mt-1 text-sm font-black text-slate-100">{CARDS[cardId].name}</div>
                         <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                          {CARDS[cardId].subtitle} · {CARDS[cardId].cost} энергии
+                          {CARDS[cardId].cost} энергии
                         </div>
                         <div className="mt-1 rounded border border-emerald-300/40 bg-emerald-400/10 px-1.5 py-0.5 text-[8px] font-black uppercase text-emerald-200">
                           Взять себе

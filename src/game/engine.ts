@@ -22,6 +22,7 @@ import {
   HASTE_SPEED_MULT,
   MATCH_DURATION,
   MAX_ENERGY,
+  MELEE_SIGHT_RANGE,
   PLAY_BOTTOM,
   PLAY_LEFT,
   PLAY_RIGHT,
@@ -2186,14 +2187,16 @@ export class GameEngine {
     const enemy = getEnemyTeam(u.team);
     const isAir = u.moveLayer === 'air';
 
-    const sightLimit = Math.max(190, u.range + 20);
+    const isMelee = !u.isBuilding && (CARDS[u.cardId].range ?? 0) <= 30;
+    const sightRange = isMelee ? Math.max(u.sightRange, MELEE_SIGHT_RANGE) : u.sightRange;
+    const sightLimit = Math.max(MELEE_SIGHT_RANGE, u.range + 20);
     const locked = this.resolveTargetByKey(u.lockedTargetKey, enemy, u);
     if (locked) {
       const edgeDist = Math.hypot(locked.x - u.x, locked.y - u.y) - u.radius - locked.radius;
       // Troops stay on their target while it is inside sight range (even out of attack
       // range, so they keep walking to it). Buildings cannot chase, so they drop it
       // as soon as it leaves their firing range.
-      const keepDistance = u.isBuilding ? u.range + 16 : Math.min(u.sightRange, sightLimit);
+      const keepDistance = u.isBuilding ? u.range + 16 : Math.min(sightRange, sightLimit);
       if (edgeDist <= keepDistance) {
         if (u.isBuilding || u.lockedEngagedKey === locked.key) return locked;
         // The unit has not landed a hit yet: a genuinely closer enemy in sight wins the lock
@@ -2203,7 +2206,7 @@ export class GameEngine {
         for (const c of this.units) {
           if (!this.canUnitTarget(u, c)) continue;
           const dist = Math.hypot(c.x - u.x, c.y - u.y) - u.radius - c.radius;
-          if (dist >= closerDist || dist > u.sightRange || dist < minRange) continue;
+          if (dist >= closerDist || dist > sightRange || dist < minRange) continue;
           closerDist = dist;
           closer = { key: `u:${c.id}`, kind: 'unit', unit: c, x: c.x, y: c.y, radius: c.radius };
         }
@@ -2227,7 +2230,7 @@ export class GameEngine {
     for (const c of this.units) {
       if (!this.canUnitTarget(u, c)) continue;
       const dist = Math.hypot(c.x - u.x, c.y - u.y) - u.radius - c.radius;
-      if (dist > Math.min(u.sightRange, sightLimit) || dist < minRange) continue;
+      if (dist > Math.min(sightRange, sightLimit) || dist < minRange) continue;
       const score =
         attackerDef.targetPriority === 'fragile'
           ? dist * 0.25 + (c.hp / c.maxHp) * 220

@@ -241,9 +241,6 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({ onClose }) => {
               <UnitRig cardId={unit} mode="thumb" team="blue" className="rig-thumb w-11 h-11" />
               <div className="min-w-0">
                 <div className="text-[13px] font-black text-white leading-tight">{def.name}</div>
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-cyan-300/90">
-                  {def.subtitle}
-                </div>
               </div>
             </div>
             <p className="mt-2 text-[10.5px] leading-snug text-slate-300">{def.description}</p>
@@ -272,17 +269,6 @@ export const UnitShowcase: React.FC<UnitShowcaseProps> = ({ onClose }) => {
               {def.towerDamageMultiplier !== undefined && (
                 <StatRow label="Урон башням" value={`×${def.towerDamageMultiplier}`} />
               )}
-            </div>
-
-            <div className="mt-2.5 grid gap-1 text-[10px] leading-snug">
-              <div className="text-emerald-300/90">
-                <span className="font-black uppercase tracking-wide">Силён:</span>{' '}
-                <span className="text-slate-300">{matchup.strong.map((id) => CARDS[id].name).join(', ') || '—'}</span>
-              </div>
-              <div className="text-rose-300/90">
-                <span className="font-black uppercase tracking-wide">Боится:</span>{' '}
-                <span className="text-slate-300">{matchup.weak.map((id) => CARDS[id].name).join(', ') || '—'}</span>
-              </div>
             </div>
           </div>
         </div>

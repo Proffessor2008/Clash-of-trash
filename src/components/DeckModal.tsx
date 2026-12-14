@@ -793,9 +793,6 @@ export const DeckModal: React.FC<DeckModalProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="text-lg font-black text-white leading-tight">{detailCard.name}</h3>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">
-                  {detailCard.subtitle}
-                </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-300">
                   <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-300/40 text-amber-200">
                     {detailCard.cost}⚡
