@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
+import type { FriendlyMode } from '../../src/game/friendlyModes';
 import { generateTag } from './auth';
 import type {
   ChestDailyRecord,
@@ -98,9 +99,11 @@ const STATEMENTS = [
     to_id INTEGER NOT NULL,
     status TEXT NOT NULL,
     match_id INTEGER,
+    friendly_mode TEXT NOT NULL DEFAULT 'standard',
     expires_at BIGINT NOT NULL,
     created_at BIGINT NOT NULL
   )`,
+  "ALTER TABLE invites ADD COLUMN IF NOT EXISTS friendly_mode TEXT NOT NULL DEFAULT 'standard'",
   `CREATE TABLE IF NOT EXISTS shop_lot_purchases (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     day TEXT NOT NULL,
@@ -1090,11 +1093,17 @@ export class PostgresStore implements DataStore {
 
   // -------------------------------------------------------------- invites
 
-  public async createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord> {
+  public async createInvite(
+    fromId: number,
+    toId: number,
+    ttlMs: number,
+    now: number,
+    friendlyMode: FriendlyMode = 'standard'
+  ): Promise<InviteRecord> {
     const expiresAt = now + ttlMs;
     const result = await this.pool.query(
-      "INSERT INTO invites (from_id, to_id, status, expires_at, created_at) VALUES ($1, $2, 'pending', $3, $4) RETURNING id",
-      [fromId, toId, expiresAt, now]
+      "INSERT INTO invites (from_id, to_id, status, friendly_mode, expires_at, created_at) VALUES ($1, $2, 'pending', $3, $4, $5) RETURNING id",
+      [fromId, toId, friendlyMode, expiresAt, now]
     );
     return {
       id: Number((result.rows[0] as Row).id),
@@ -1103,6 +1112,7 @@ export class PostgresStore implements DataStore {
       status: 'pending',
       matchId: null,
       expiresAt,
+      friendlyMode,
     };
   }
 
@@ -1117,6 +1127,7 @@ export class PostgresStore implements DataStore {
       status: String(row.status) as InviteRecord['status'],
       matchId: row.match_id === null ? null : Number(row.match_id),
       expiresAt: Number(row.expires_at),
+      friendlyMode: String(row.friendly_mode ?? 'standard') as FriendlyMode,
     };
   }
 
@@ -1150,6 +1161,7 @@ export class PostgresStore implements DataStore {
       status: 'pending' as const,
       matchId: row.match_id === null ? null : Number(row.match_id),
       expiresAt: Number(row.expires_at),
+      friendlyMode: String(row.friendly_mode ?? 'standard') as FriendlyMode,
     }));
   }
 }

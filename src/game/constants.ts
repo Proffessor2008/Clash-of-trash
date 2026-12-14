@@ -205,6 +205,7 @@ export const CARD_ORDER: CardId[] = [
   'pyromancer',
   'colossus',
   'necromancer',
+  'drake',
   'glitch',
 ];
 
@@ -915,6 +916,34 @@ export const CARDS: Record<CardId, CardDef> = {
     accent: '#34d399',
     description:
       'Кибер-некромантка в рваной робе: над плечом парит дрон-череп, в руках посох с кристаллом. Пока жива, поднимает из разломов 2 Осколка каждые 6.5с (первый через 1с) и продолжает идти и стрелять. Осколки блокируют путь танкам, но гибнут от любого сплэша.',
+  },
+  drake: {
+    id: 'drake',
+    name: 'Дракончик',
+    subtitle: 'Воздух · Сплэш 42',
+    cost: 4,
+    role: 'troop',
+    rarity: 'epic',
+    isNew: true,
+    count: 1,
+    hp: 420,
+    damage: 80,
+    attackInterval: 1.15,
+    range: 120,
+    sightRange: 145,
+    speed: 65,
+    radius: 15,
+    moveLayer: 'air',
+    targets: 'both',
+    attackType: 'splash',
+    riverCrossing: 'air',
+    splashRadius: 42,
+    projectileSpeed: 380,
+    towerDamageMultiplier: 0.8,
+    deployTime: 0.6,
+    accent: '#2dd4bf',
+    description:
+      'Летающий кибер-дракончик: фиолетовая чешуя, бирюзовые перепонки и оранжевая плазменная пасть. Плюёт плазменным шаром со сплэшем 42 по земле и воздуху. Слабее Перехватчика в дуэли и Пироманта по DPS, но летает и накрывает паки.',
   },
   colossus: {
     id: 'colossus',

@@ -38,7 +38,8 @@ export type CardId =
   | 'pyromancer'
   | 'colossus'
   | 'glitch'
-  | 'necromancer';
+  | 'necromancer'
+  | 'drake';
 
 export type CardRole = 'troop' | 'spell' | 'building';
 export type CardRarity = 'core' | 'rare' | 'epic';
@@ -221,6 +222,7 @@ export type ProjectileKind =
   | 'flak'
   | 'fire'
   | 'necro'
+  | 'plasma'
   | 'rail';
 
 export interface Projectile {

@@ -22,6 +22,7 @@ import { ShopPanel } from './components/ShopPanel';
 import { ChestSlots } from './components/ChestSlots';
 import { ChestArt } from './components/ChestArt';
 import { CHEST_TIERS } from './game/chests';
+import { getFriendlyMode, type FriendlyMode } from './game/friendlyModes';
 import { ProfilePanel } from './components/ProfilePanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { BattleModeModal } from './components/BattleModeModal';
@@ -187,11 +188,13 @@ export function App() {
   const [showArenas, setShowArenas] = useState<boolean>(false);
   const [playFlow, setPlayFlow] = useState<'battle' | 'login' | 'duo' | null>(null);
   const [inviteTarget, setInviteTarget] = useState<number | null>(null);
+  const [inviteMode, setInviteMode] = useState<FriendlyMode>('standard');
   const [acceptInviteId, setAcceptInviteId] = useState<number | null>(null);
   const [incomingInvite, setIncomingInvite] = useState<{
     inviteId: number;
     from: { nick: string; tag: string } | null;
     expiresAt: number;
+    friendlyMode: FriendlyMode;
   } | null>(null);
   const lobbySocketRef = useRef<ArenaSocket | null>(null);
   const lastOnlineStateAtRef = useRef(0);
@@ -698,7 +701,12 @@ export function App() {
     const off = socket.onMessage((msg) => {
       if (msg.t === 'battle.invite') {
         if (onlineRef.current || botMatchRef.current) return;
-        setIncomingInvite({ inviteId: msg.inviteId, from: msg.from ?? null, expiresAt: msg.expiresAt });
+        setIncomingInvite({
+          inviteId: msg.inviteId,
+          from: msg.from ?? null,
+          expiresAt: msg.expiresAt,
+          friendlyMode: msg.friendlyMode ?? 'standard',
+        });
       }
     });
     socket.onStatus(() => undefined);
@@ -1741,8 +1749,9 @@ export function App() {
                   api={accountRef.current?.api ?? null}
                   onRequireAuth={() => setPlayFlow('login')}
                   onSessionRefresh={() => void refreshSession()}
-                  onInvite={(userId) => {
+                  onInvite={(userId, mode) => {
                     sound.unlock();
+                    setInviteMode(mode);
                     setInviteTarget(userId);
                     setPlayFlow('battle');
                   }}
@@ -2223,6 +2232,9 @@ export function App() {
             <div className="text-sm font-black text-white truncate">
               {incomingInvite.from ? `${incomingInvite.from.nick} #${incomingInvite.from.tag}` : 'Друг'}
             </div>
+            <div className="text-[10px] font-black uppercase tracking-wide" style={{ color: getFriendlyMode(incomingInvite.friendlyMode).accent }}>
+              {getFriendlyMode(incomingInvite.friendlyMode).name}
+            </div>
           </div>
           <button
             type="button"
@@ -2256,10 +2268,12 @@ export function App() {
           socketUrl={onlineSocketUrl()}
           mode={playFlow}
           inviteTo={inviteTarget ?? undefined}
+          inviteMode={inviteMode}
           acceptInviteId={acceptInviteId ?? undefined}
           onClose={() => {
             setPlayFlow(null);
             setInviteTarget(null);
+            setInviteMode('standard');
             setAcceptInviteId(null);
           }}
           onBattleStart={handleOnlineBattleStart}

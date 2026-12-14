@@ -18,7 +18,11 @@ import {
 } from '../../src/game/progression';
 import { loadProfileState, persistProfileState } from './rewards';
 import { maybeDropChest, publicChest } from './chests';
+import { FriendlyDraft } from './friendlyDraft';
+import type { FriendlyMode } from '../../src/game/friendlyModes';
+import { isFriendlyMode } from '../../src/game/friendlyModes';
 import type { CardId, ProfileState } from '../../src/game/types';
+import type { InviteRecord } from './db';
 
 interface Client {
   userId: number;
@@ -34,7 +38,10 @@ export class Hub implements RealtimeNotifier {
   private readonly sockets = new Map<WebSocket, Client>();
   private readonly battles = new Map<number, Battle>();
   private readonly battleByUser = new Map<number, number>();
+  private readonly drafts = new Map<number, FriendlyDraft>();
+  private readonly draftByUser = new Map<number, number>();
   private readonly inBattle = new Set<number>();
+  private draftSeq = 0;
   private readonly disconnectTimers = new Map<number, NodeJS.Timeout>();
   private readonly matchmaker: Matchmaker;
   private readonly duoMatchmaker: DuoMatchmaker;
@@ -87,6 +94,9 @@ export class Hub implements RealtimeNotifier {
     this.disconnectTimers.clear();
     this.battles.clear();
     this.battleByUser.clear();
+    for (const draft of this.drafts.values()) draft.cancel('Сервер закрывается');
+    this.drafts.clear();
+    this.draftByUser.clear();
     this.inBattle.clear();
     for (const socket of this.sockets.keys()) {
       socket.removeAllListeners();
@@ -104,7 +114,7 @@ export class Hub implements RealtimeNotifier {
   }
 
   public statusOf(userId: number): PresenceStatus {
-    if (this.inBattle.has(userId)) return 'in_battle';
+    if (this.inBattle.has(userId) || this.draftByUser.has(userId)) return 'in_battle';
     return this.isOnline(userId) ? 'online' : 'offline';
   }
 
@@ -178,6 +188,7 @@ export class Hub implements RealtimeNotifier {
     if (!stillOnline) {
       this.matchmaker.leave(client.userId);
       this.duoMatchmaker.leave(client.userId);
+      this.leaveDraft(client.userId, 'Соперник покинул драфт');
     }
 
     if (!stillOnline && this.battleByUser.has(client.userId)) {
@@ -242,7 +253,11 @@ export class Hub implements RealtimeNotifier {
           void this.pollDuoQueue(client);
           break;
         case 'battle.invite':
-          void this.invite(client, Number(msg.toUserId));
+          void this.invite(
+            client,
+            Number(msg.toUserId),
+            isFriendlyMode(msg.friendlyMode) ? msg.friendlyMode : 'standard'
+          );
           break;
         case 'battle.accept':
           void this.answerInvite(client, Number(msg.inviteId), true);
@@ -252,6 +267,12 @@ export class Hub implements RealtimeNotifier {
           break;
         case 'match.input':
           this.handleBattleInput(client, msg);
+          break;
+        case 'draft.pick':
+          this.handleDraftPick(client, Number(msg.draftId), String(msg.cardId ?? '') as CardId);
+          break;
+        case 'draft.cancel':
+          this.leaveDraft(client.userId, 'Драфт отменён');
           break;
         case 'match.finished':
           this.releaseBotMatch(client);
@@ -266,6 +287,10 @@ export class Hub implements RealtimeNotifier {
   }
 
   private async joinQueue(client: Client): Promise<void> {
+    if (this.draftByUser.has(client.userId)) {
+      this.send(client, { t: 'error', code: 'in_draft', message: 'Сначала закончите драфт' });
+      return;
+    }
     if (this.inBattle.has(client.userId)) {
       const activeId = this.battleByUser.get(client.userId);
       if (activeId !== undefined && this.battles.has(activeId)) {
@@ -285,6 +310,10 @@ export class Hub implements RealtimeNotifier {
   }
 
   private async joinDuoQueue(client: Client): Promise<void> {
+    if (this.draftByUser.has(client.userId)) {
+      this.send(client, { t: 'error', code: 'in_draft', message: 'Сначала закончите драфт' });
+      return;
+    }
     if (this.inBattle.has(client.userId)) {
       const activeId = this.battleByUser.get(client.userId);
       if (activeId !== undefined && this.battles.has(activeId)) {
@@ -450,6 +479,7 @@ export class Hub implements RealtimeNotifier {
   private tickQueue(): void {
     void this.matchmaker.tick().catch((error) => console.error('[arena] matchmaker tick failed', error));
     void this.duoMatchmaker.tick().catch((error) => console.error('[arena] duo matchmaker tick failed', error));
+    for (const draft of this.drafts.values()) draft.tick();
     const now = this.config.now();
     for (const entry of [...this.duoMatchmaker.waiting(), ...this.duoMatchmaker.lobbyEntries()]) {
       if (!this.isOnline(entry.userId)) {
@@ -484,7 +514,7 @@ export class Hub implements RealtimeNotifier {
     }
   }
 
-  private async invite(client: Client, toUserId: number): Promise<void> {
+  private async invite(client: Client, toUserId: number, friendlyMode: FriendlyMode = 'standard'): Promise<void> {
     if (!Number.isInteger(toUserId) || toUserId === client.userId) {
       this.send(client, { t: 'error', code: 'invalid_user', message: 'Некорректный игрок' });
       return;
@@ -502,15 +532,22 @@ export class Hub implements RealtimeNotifier {
       return;
     }
 
-    const invite = await this.repo.createInvite(client.userId, toUserId, this.config.inviteTtlMs, this.config.now());
+    const invite = await this.repo.createInvite(
+      client.userId,
+      toUserId,
+      this.config.inviteTtlMs,
+      this.config.now(),
+      friendlyMode
+    );
     const from = await this.publicUser(client.userId);
     this.notifyUser(toUserId, {
       t: 'battle.invite',
       inviteId: invite.id,
       from,
       expiresAt: invite.expiresAt,
+      friendlyMode,
     });
-    this.send(client, { t: 'battle.invite.sent', inviteId: invite.id, toUserId });
+    this.send(client, { t: 'battle.invite.sent', inviteId: invite.id, toUserId, friendlyMode });
   }
 
   private async answerInvite(client: Client, inviteId: number, accept: boolean): Promise<void> {
@@ -537,6 +574,11 @@ export class Hub implements RealtimeNotifier {
     this.duoMatchmaker.leave(invite.fromId);
     this.duoMatchmaker.leave(invite.toId);
 
+    if (invite.friendlyMode !== 'standard') {
+      await this.startDraft(invite);
+      return;
+    }
+
     const matchId = await this.repo.createMatch({
       mode: 'friendly',
       ranked: false,
@@ -544,10 +586,116 @@ export class Hub implements RealtimeNotifier {
       redId: invite.toId,
       now: this.config.now(),
     });
-    await this.beginBattle(matchId, 'friendly', false, [
-      { userId: invite.fromId, side: 'blue' },
-      { userId: invite.toId, side: 'red' },
-    ]);
+    await this.beginBattle(
+      matchId,
+      'friendly',
+      false,
+      [
+        { userId: invite.fromId, side: 'blue' },
+        { userId: invite.toId, side: 'red' },
+      ],
+      undefined,
+      'standard'
+    );
+  }
+
+  private async startDraft(invite: InviteRecord): Promise<void> {
+    const draftId = ++this.draftSeq;
+    const participants = [
+      { userId: invite.fromId, side: 'blue' as const },
+      { userId: invite.toId, side: 'red' as const },
+    ];
+    const draft = new FriendlyDraft({
+      draftId,
+      mode: invite.friendlyMode as 'draft' | 'megadraft',
+      participants,
+      now: this.config.now,
+      rng: this.config.rng,
+      onState: (userId, state) => this.notifyUser(userId, state),
+      onComplete: (decks) => this.beginDraftedBattle(invite, decks),
+      onCancel: (reason) => {
+        for (const participant of participants) {
+          this.notifyUser(participant.userId, { t: 'draft.canceled', reason });
+        }
+        this.drafts.delete(draftId);
+        for (const participant of participants) {
+          this.draftByUser.delete(participant.userId);
+          void this.broadcastPresence(participant.userId);
+        }
+      },
+    });
+    this.drafts.set(draftId, draft);
+    for (const participant of participants) {
+      this.draftByUser.set(participant.userId, draftId);
+      void this.broadcastPresence(participant.userId);
+    }
+    draft.start();
+  }
+
+  private async beginDraftedBattle(
+    invite: InviteRecord,
+    decks: Record<Side, CardId[]>
+  ): Promise<void> {
+    const draftId = this.draftByUser.get(invite.fromId);
+    if (draftId !== undefined) this.drafts.delete(draftId);
+    this.draftByUser.delete(invite.fromId);
+    this.draftByUser.delete(invite.toId);
+
+    if (!this.isOnline(invite.fromId) || !this.isOnline(invite.toId)) {
+      const online = this.isOnline(invite.fromId) ? invite.fromId : invite.toId;
+      this.notifyUser(online, { t: 'draft.canceled', reason: 'Соперник отключился' });
+      void this.broadcastPresence(invite.fromId);
+      void this.broadcastPresence(invite.toId);
+      return;
+    }
+
+    const matchId = await this.repo.createMatch({
+      mode: 'friendly',
+      ranked: false,
+      blueId: invite.fromId,
+      redId: invite.toId,
+      now: this.config.now(),
+    });
+    await this.beginBattle(
+      matchId,
+      'friendly',
+      false,
+      [
+        { userId: invite.fromId, side: 'blue' },
+        { userId: invite.toId, side: 'red' },
+      ],
+      decks,
+      invite.friendlyMode
+    );
+    void this.broadcastPresence(invite.fromId);
+    void this.broadcastPresence(invite.toId);
+  }
+
+  private handleDraftPick(client: Client, draftId: number, cardId: CardId): void {
+    const activeId = this.draftByUser.get(client.userId);
+    if (activeId === undefined || activeId !== draftId) {
+      this.send(client, { t: 'error', code: 'draft_not_found', message: 'Драфт не найден' });
+      return;
+    }
+    const draft = this.drafts.get(draftId);
+    if (!draft) {
+      this.send(client, { t: 'error', code: 'draft_not_found', message: 'Драфт не найден' });
+      return;
+    }
+    if (!draft.pick(client.userId, cardId)) {
+      this.send(client, { t: 'error', code: 'draft_invalid_pick', message: 'Нельзя выбрать эту карту' });
+    }
+  }
+
+  private leaveDraft(userId: number, reason: string): void {
+    const draftId = this.draftByUser.get(userId);
+    if (draftId === undefined) return;
+    const draft = this.drafts.get(draftId);
+    if (!draft) {
+      this.draftByUser.delete(userId);
+      return;
+    }
+    draft.cancel(reason);
   }
 
   private async onMatchStart(match: MatchStart): Promise<void> {
@@ -645,12 +793,14 @@ export class Hub implements RealtimeNotifier {
     matchId: number,
     mode: 'ranked' | 'friendly',
     ranked: boolean,
-    entries: Array<{ userId: number; side: Side }>
+    entries: Array<{ userId: number; side: Side }>,
+    decks?: Partial<Record<Side, CardId[]>>,
+    friendlyMode: FriendlyMode = 'standard'
   ): Promise<void> {
     const friendly = mode === 'friendly';
     const players = await Promise.all(
       entries.map(async (entry) => {
-        const deck = (await this.repo.getMainDeck(entry.userId))?.cards ?? DEFAULT_BLUE_DECK;
+        const deck = decks?.[entry.side] ?? (await this.repo.getMainDeck(entry.userId))?.cards ?? DEFAULT_BLUE_DECK;
         const profile = await this.profileState(entry.userId);
         return {
           userId: entry.userId,
@@ -689,6 +839,7 @@ export class Hub implements RealtimeNotifier {
         mode,
         ranked,
         side: entry.side,
+        friendlyMode: friendly ? friendlyMode : undefined,
         opponent: opponent ? await this.publicUser(opponent.userId) : null,
       });
       void this.broadcastPresence(entry.userId);

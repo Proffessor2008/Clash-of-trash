@@ -333,7 +333,7 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
 
   const inviteFriend = (friend: FriendWire) => {
     setError(null);
-    socketRef.current?.send({ t: 'battle.invite', toUserId: friend.userId });
+    socketRef.current?.send({ t: 'battle.invite', toUserId: friend.userId, friendlyMode: 'standard' });
     setInvitedFriend(friend);
     setNotice('Приглашение отправлено');
   };

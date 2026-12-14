@@ -14,6 +14,7 @@ import type {
 } from './db';
 import type { CardId } from '../../src/game/types';
 import type { ChestTier } from '../../src/game/chests';
+import type { FriendlyMode } from '../../src/game/friendlyModes';
 import type { ServerConfig } from './config';
 import type {
   CardTelemetryReport,
@@ -108,7 +109,13 @@ export interface DataStore {
   }): Promise<CardTelemetryReport>;
   listHistory(userId: number, limit?: number): Promise<Array<Record<string, unknown>>>;
 
-  createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord>;
+  createInvite(
+    fromId: number,
+    toId: number,
+    ttlMs: number,
+    now: number,
+    friendlyMode?: FriendlyMode
+  ): Promise<InviteRecord>;
   getInvite(id: number): Promise<InviteRecord | null>;
   respondInvite(id: number, userId: number, accept: boolean, now: number): Promise<InviteRecord | null>;
   expireInvites(now: number): Promise<number>;
@@ -331,8 +338,14 @@ export class SqliteStore implements DataStore {
   public async listHistory(userId: number, limit?: number): Promise<Array<Record<string, unknown>>> {
     return this.repo.listHistory(userId, limit);
   }
-  public async createInvite(fromId: number, toId: number, ttlMs: number, now: number): Promise<InviteRecord> {
-    return this.repo.createInvite(fromId, toId, ttlMs, now);
+  public async createInvite(
+    fromId: number,
+    toId: number,
+    ttlMs: number,
+    now: number,
+    friendlyMode?: FriendlyMode
+  ): Promise<InviteRecord> {
+    return this.repo.createInvite(fromId, toId, ttlMs, now, friendlyMode);
   }
   public async getInvite(id: number): Promise<InviteRecord | null> {
     return this.repo.getInvite(id);

@@ -283,7 +283,8 @@ export const UnitRig: React.FC<UnitRigProps> = ({ cardId, state = 'idle', mode =
             cardId !== 'colossus' &&
             cardId !== 'dreadnought' &&
             cardId !== 'interceptor' &&
-            cardId !== 'necromancer' && (
+            cardId !== 'necromancer' &&
+            cardId !== 'drake' && (
             isWave ? (
               <g transform="scale(0.62)">
                 <WaveAttackFx cardId={cardId} nonce={nonce ?? 1} />
@@ -2521,6 +2522,97 @@ const RigBody: React.FC<{
               <circle cx="238" cy="104" r="14" fill="#38bdf8" fillOpacity="0.35" stroke="#7dd3fc" strokeWidth="3" filter={`url(#${uid}-glowR)`} />
               <circle cx="238" cy="104" r="22" fill="none" stroke="#bae6fd" strokeWidth="2" strokeDasharray="5 4" filter={`url(#${uid}-glowR)`} />
             </g>
+          </g>
+        </svg>
+      </g>
+    );
+  }
+
+  if (cardId === 'drake') {
+    return (
+      <g transform="scale(0.54)">
+        <svg x="-125" y="-102.5" width="250" height="205" viewBox="0 0 250 205" overflow="visible">
+          <defs>
+            <linearGradient id={`${uid}-drakescale`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1e1b4b" />
+              <stop offset="50%" stopColor="#3b0764" />
+              <stop offset="100%" stopColor="#581c87" />
+            </linearGradient>
+            <linearGradient id={`${uid}-wingmembrane`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#5eead4" stopOpacity="0.92" />
+              <stop offset="55%" stopColor="#14b8a6" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#0f766e" stopOpacity="0.95" />
+            </linearGradient>
+            <radialGradient id={`${uid}-orangemaw`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="35%" stopColor="#fde047" />
+              <stop offset="70%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </radialGradient>
+            <linearGradient id={`${uid}-orbtrail`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#9333ea" stopOpacity="0" />
+              <stop offset="45%" stopColor="#c084fc" stopOpacity="0.85" />
+              <stop offset="80%" stopColor="#f97316" stopOpacity="1" />
+              <stop offset="100%" stopColor="#fde047" />
+            </linearGradient>
+            <filter id={`${uid}-glowS`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
+          {!single && (
+            <ellipse className="us-drake-ring" cx="104" cy="172" rx="48" ry="13" fill="#0ea5e9" fillOpacity="0.08" stroke="#38bdf8" strokeWidth="3" />
+          )}
+          <g className="us-drake-root">
+            <g className="us-drake-tail">
+              <polygon points="48,93 78,89 78,111 48,107" fill={`url(#${uid}-drakescale)`} stroke="#090d14" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="24,96 52,93 52,107 24,104" fill="#311042" stroke="#090d14" strokeWidth="3.8" strokeLinejoin="round" />
+              <polygon points="10,88 30,96 30,104 10,112 18,100" fill="#2dd4bf" stroke="#090d14" strokeWidth="3.2" strokeLinejoin="round" filter={`url(#${uid}-glowS)`} />
+            </g>
+            <g className="us-drake-wing-top">
+              <polygon points="82,84 74,26 108,16 132,34 118,86" fill={`url(#${uid}-wingmembrane)`} stroke="#090d14" strokeWidth="3.5" strokeLinejoin="round" />
+              <line x1="108" y1="22" x2="96" y2="82" stroke="#0f766e" strokeWidth="2.5" />
+              <line x1="126" y1="36" x2="108" y2="84" stroke="#0f766e" strokeWidth="2.5" />
+              <polyline points="116,86 132,34 108,16 74,26" fill="none" stroke="#090d14" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="116,86 132,34 108,16 74,26" fill="none" stroke="#6b21a8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="131" cy="34" r="4" fill="#f97316" stroke="#090d14" strokeWidth="2" />
+            </g>
+            <g className="us-drake-wing-bot">
+              <polygon points="82,116 74,174 108,184 132,166 118,114" fill={`url(#${uid}-wingmembrane)`} stroke="#090d14" strokeWidth="3.5" strokeLinejoin="round" />
+              <line x1="108" y1="178" x2="96" y2="118" stroke="#0f766e" strokeWidth="2.5" />
+              <line x1="126" y1="164" x2="108" y2="116" stroke="#0f766e" strokeWidth="2.5" />
+              <polyline points="116,114 132,166 108,184 74,174" fill="none" stroke="#090d14" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="116,114 132,166 108,184 74,174" fill="none" stroke="#6b21a8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="131" cy="166" r="4" fill="#f97316" stroke="#090d14" strokeWidth="2" />
+            </g>
+            <polygon points="72,82 118,80 132,100 118,120 72,118 66,100" fill={`url(#${uid}-drakescale)`} stroke="#090d14" strokeWidth="4.5" strokeLinejoin="round" />
+            <polygon points="80,88 106,87 112,100 106,113 80,112" fill="#2e1065" stroke="#090d14" strokeWidth="2.5" />
+            <line x1="86" y1="100" x2="108" y2="100" stroke="#2dd4bf" strokeWidth="3" strokeLinecap="round" filter={`url(#${uid}-glowS)`} />
+            <g>
+              <polygon className="us-drake-maw" points="136,92 158,100 136,108" fill={`url(#${uid}-orangemaw)`} filter={`url(#${uid}-glowS)`} />
+              <polygon points="114,85 138,89 150,100 138,111 114,115 110,100" fill={`url(#${uid}-drakescale)`} stroke="#090d14" strokeWidth="4" strokeLinejoin="round" />
+              <polygon points="139,93 151,100 139,107 136,100" fill={`url(#${uid}-orangemaw)`} filter={`url(#${uid}-glowS)`} />
+              <polygon points="128,89 136,92 130,94" fill="#fde047" filter={`url(#${uid}-glowS)`} />
+              <polygon points="128,111 136,108 130,106" fill="#fde047" filter={`url(#${uid}-glowS)`} />
+              <polygon points="118,86 100,76 112,90" fill="#a855f7" stroke="#090d14" strokeWidth="2.5" strokeLinejoin="round" />
+              <polygon points="118,114 100,124 112,110" fill="#a855f7" stroke="#090d14" strokeWidth="2.5" strokeLinejoin="round" />
+            </g>
+          </g>
+          <g className="us-drake-orb" opacity="0">
+            <ellipse cx="180" cy="100" rx="28" ry="10" fill={`url(#${uid}-orbtrail)`} opacity="0.7" />
+            <circle cx="200" cy="100" r="12" fill={`url(#${uid}-orangemaw)`} filter={`url(#${uid}-glowS)`} />
+            <circle cx="200" cy="100" r="6" fill="#ffffff" opacity="0.9" />
+            <circle cx="200" cy="100" r="16" fill="none" stroke="#f97316" strokeWidth="2" opacity="0.5" />
+          </g>
+          <g className="us-drake-splash" opacity="0">
+            <circle cx="222" cy="100" r="18" fill="none" stroke="#f97316" strokeWidth="3" opacity="0.8" />
+            <circle cx="222" cy="100" r="12" fill="none" stroke="#c084fc" strokeWidth="2.5" opacity="0.6" />
+            <circle cx="222" cy="100" r="6" fill="#fde047" opacity="0.9" />
+            <circle cx="236" cy="92" r="2.5" fill="#f97316" />
+            <circle cx="238" cy="108" r="2" fill="#c084fc" />
+            <circle cx="230" cy="114" r="2.5" fill="#fde047" />
+            <circle cx="214" cy="112" r="2" fill="#f97316" />
+            <circle cx="210" cy="96" r="2.5" fill="#c084fc" />
           </g>
         </svg>
       </g>

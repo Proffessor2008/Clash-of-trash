@@ -2928,7 +2928,7 @@ export class GameEngine {
                 this.audio?.playArrow();
             return;
         }
-        if (u.cardId === 'archer' || u.cardId === 'interceptor' || u.cardId === 'cryomage' || u.cardId === 'necromancer') {
+        if (u.cardId === 'archer' || u.cardId === 'interceptor' || u.cardId === 'cryomage' || u.cardId === 'necromancer' || u.cardId === 'drake') {
             const startAlt = u.moveLayer === 'air' ? getUnitAltitude(u.cardId) : 6;
             const targetAlt = target.kind === 'unit' ? getUnitAltitude(target.unit.cardId) : 4;
             const speed = CARDS[u.cardId].projectileSpeed ?? 440;
@@ -2936,7 +2936,7 @@ export class GameEngine {
             const sy = u.y - startAlt + Math.sin(u.angle) * (u.radius * 0.55);
             const ty = target.y - targetAlt;
             const ang = Math.atan2(ty - sy, target.x - sx);
-            const kind = u.cardId === 'archer' ? 'arrow' : u.cardId === 'cryomage' ? 'frost' : u.cardId === 'necromancer' ? 'necro' : 'air';
+            const kind = u.cardId === 'archer' ? 'arrow' : u.cardId === 'cryomage' ? 'frost' : u.cardId === 'necromancer' ? 'necro' : u.cardId === 'drake' ? 'plasma' : 'air';
             this.projectiles.push({
                 id: this.nextId++,
                 team: u.team,
@@ -2953,14 +2953,14 @@ export class GameEngine {
                 duration: 0,
                 arcHeight: 0,
                 damage: u.damage,
-                towerDamageMultiplier: 1,
-                splashRadius: u.cardId === 'cryomage' ? (CARDS.cryomage.splashRadius ?? 46) : 0,
+                towerDamageMultiplier: u.cardId === 'drake' ? (CARDS.drake.towerDamageMultiplier ?? 0.8) : 1,
+                splashRadius: u.cardId === 'cryomage' ? (CARDS.cryomage.splashRadius ?? 46) : u.cardId === 'drake' ? (CARDS.drake.splashRadius ?? 42) : 0,
                 slowDuration: u.cardId === 'cryomage' ? (CARDS.cryomage.slowDuration ?? 2.6) : 0,
                 knockback: 0,
                 angle: ang,
                 trail: [],
             });
-            this.spawnMuzzleFlash(sx, sy, ang, u.cardId === 'cryomage' ? 11 : 9, u.cardId === 'cryomage' ? '#bae6fd' : pal.bright);
+            this.spawnMuzzleFlash(sx, sy, ang, u.cardId === 'cryomage' ? 11 : u.cardId === 'drake' ? 12 : 9, u.cardId === 'cryomage' ? '#bae6fd' : u.cardId === 'drake' ? '#fb923c' : pal.bright);
             if (this.isAudioLive()) {
                 if (u.cardId === 'archer')
                     this.audio?.playArrow();
@@ -3331,6 +3331,9 @@ export class GameEngine {
                 else if (p.kind === 'fire') {
                     this.detonateFireball(p);
                 }
+                else if (p.kind === 'plasma') {
+                    this.detonatePlasmaBolt(p);
+                }
                 else {
                     const pal = TEAM_PALETTE[p.team];
                     if (ref)
@@ -3345,6 +3348,33 @@ export class GameEngine {
             }
         }
     }
+
+
+  private detonatePlasmaBolt(p: Projectile): void {
+    const enemy = getEnemyTeam(p.team);
+    const r = p.splashRadius || 42;
+    for (const u of this.units) {
+      if (u.team !== enemy || u.hp <= 0) continue;
+      const uy = u.y - getUnitAltitude(u.cardId);
+      if (Math.hypot(u.x - p.targetX, uy - p.targetY) <= r + u.radius) {
+        this.applyDamage(p.team, { key: `u:${u.id}`, kind: 'unit', unit: u, x: u.x, y: u.y, radius: u.radius }, p.damage);
+      }
+    }
+    for (const tw of this.towers) {
+      if (tw.team !== enemy || tw.destroyed) continue;
+      if (Math.hypot(tw.x - p.targetX, tw.y - p.targetY) <= r + tw.radius) {
+        this.applyDamage(
+          p.team,
+          { key: `t:${tw.id}`, kind: 'tower', tower: tw, x: tw.x, y: tw.y, radius: tw.radius },
+          Math.round(p.damage * (p.towerDamageMultiplier || 0.8))
+        );
+      }
+    }
+    this.spawnRing(p.targetX, p.targetY, 6, r * 1.2, '#fb923c', 0.3, true);
+    this.spawnRing(p.targetX, p.targetY, 4, r * 0.86, '#c084fc', 0.24, true);
+    this.spawnBurst(p.targetX, p.targetY, 14, ['#fde047', '#f97316', '#c084fc', '#ffffff'], 42, 150, 2.4, 5.2, 0.22, 0.46, 'spark', true);
+    if (this.isAudioLive()) this.audio?.playOrbExplode();
+  }
 
   private detonateFrostBolt(p: Projectile): void {
         const enemy = getEnemyTeam(p.team);

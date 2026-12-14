@@ -71,6 +71,8 @@ function unitWeight(cardId: CardId): number {
       return 4.6;
     case 'necromancer':
       return 4.6;
+    case 'drake':
+      return 3.8;
     case 'valkyrie':
       return 4.1;
     case 'cryomage':

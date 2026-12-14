@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { CARDS } from '../game/constants';
 import { UnitRig } from './UnitRig';
 import type { ArenaApi, FriendWire, FriendsWire, PublicProfileWire } from '../net/api';
+import { FRIENDLY_MODES, type FriendlyMode } from '../game/friendlyModes';
 
 interface FriendsPanelProps {
   api: ArenaApi | null;
   onRequireAuth: () => void;
   onSessionRefresh: () => void;
-  onInvite?: (userId: number) => void;
+  onInvite?: (userId: number, mode: FriendlyMode) => void;
 }
 
 export const FriendsPanel: React.FC<FriendsPanelProps> = ({
@@ -27,6 +28,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   const [selectedFriend, setSelectedFriend] = useState<FriendWire | null>(null);
   const [friendProfile, setFriendProfile] = useState<PublicProfileWire | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [modePickerOpen, setModePickerOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!api) return;
@@ -337,23 +339,101 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
             <div className="mt-3 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  if (onInvite) onInvite(selectedFriend.userId);
-                  setSelectedFriend(null);
-                }}
+                onClick={() => setModePickerOpen(true)}
                 className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-400 to-violet-400 text-slate-950 text-xs font-black uppercase cursor-pointer"
               >
                 Пригласить на дружеский бой
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedFriend(null)}
+                onClick={() => {
+                  setSelectedFriend(null);
+                  setModePickerOpen(false);
+                }}
                 className="w-full py-2 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 text-xs font-bold uppercase cursor-pointer"
               >
                 Закрыть
               </button>
             </div>
           </div>
+          </div>,
+          document.body
+        )}
+
+      {modePickerOpen &&
+        selectedFriend &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/88 backdrop-blur-md p-3 sm:p-4"
+            onClick={() => setModePickerOpen(false)}
+          >
+            <div
+              className="panel-scroll max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-fuchsia-400/40 bg-[#081124] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[9px] font-black uppercase tracking-[0.22em] text-fuchsia-300/80">
+                    Дружеский бой
+                  </div>
+                  <h3 className="text-lg font-black uppercase tracking-wide text-white">Выберите режим</h3>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {selectedFriend.nick} #{selectedFriend.tag} · кубки и награды не меняются
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModePickerOpen(false)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-lg leading-none text-slate-300"
+                  aria-label="Закрыть"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="mt-3 flex flex-col gap-2">
+                {FRIENDLY_MODES.map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => {
+                      onInvite?.(selectedFriend.userId, mode.id);
+                      setModePickerOpen(false);
+                      setSelectedFriend(null);
+                    }}
+                    className="group flex items-start gap-2.5 rounded-xl border bg-slate-950/80 p-2.5 text-left transition-all hover:-translate-y-0.5 hover:brightness-110"
+                    style={{ borderColor: `${mode.accent}55` }}
+                  >
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xl"
+                      style={{ borderColor: `${mode.accent}66`, backgroundColor: `${mode.accent}18` }}
+                    >
+                      {mode.icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-sm font-black text-slate-100">{mode.name}</span>
+                        <span className="rounded border px-1 py-0.5 text-[7px] font-black uppercase" style={{ borderColor: `${mode.accent}55`, color: mode.accent }}>
+                          {mode.short}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-slate-400">{mode.description}</span>
+                    </span>
+                    <span className="mt-1 shrink-0 text-[10px] font-black uppercase" style={{ color: mode.accent }}>
+                      →
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setModePickerOpen(false)}
+                className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 py-2 text-xs font-bold uppercase text-slate-300"
+              >
+                Отмена
+              </button>
+            </div>
           </div>,
           document.body
         )}

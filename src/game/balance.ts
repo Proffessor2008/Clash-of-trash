@@ -446,6 +446,12 @@ export interface CounterRule {
  * Это не «мнение»: balance-audit падает, если ответов меньше двух или они дороже.
  */
 export const COUNTER_MATRIX: Record<Exclude<CardId, 'golemite'>, CounterRule[]> = {
+  drake: [
+    { card: 'interceptor', reason: 'В воздушной дуэли 440 HP / 112 DPS убивают Дракончика.' },
+    { card: 'pyromancer', reason: 'Сплэш 55 и 100 DPS снимают 420 HP за ~4.2с.' },
+    { card: 'pylon', reason: 'Дальность 152 перестреливает его 120.' },
+    { card: 'archer', reason: 'Стрелок бьёт воздух с 154 и успевает настрелять до подлёта.' },
+  ],
   necromancer: [
     { card: 'valkyrie', reason: 'Круговой сплэш стирает Осколков и бьёт саму некромантку.' },
     { card: 'pyromancer', reason: 'Сплэш 55 по земле и воздуху не даёт осколкам накопиться.' },

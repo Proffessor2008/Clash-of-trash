@@ -2,20 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArenaApi, ApiError, type SessionWire } from '../net/api';
 import { ArenaSocket, type ServerMessage } from '../net/socket';
 import { clearStoredSession, loadStoredSession, storeSession } from '../net/session';
+import type { DraftStateWire } from '../game/net-protocol';
+import type { FriendlyMode } from '../game/friendlyModes';
 import type { OnlineHandoff } from './OnlineModal';
+import { DraftOverlay } from './DraftOverlay';
 
 interface PlayFlowProps {
   apiBase: string;
   socketUrl: string;
   mode: 'battle' | 'login' | 'duo';
   inviteTo?: number;
+  inviteMode?: FriendlyMode;
   acceptInviteId?: number;
   onClose: () => void;
   onBattleStart: (handoff: OnlineHandoff) => void;
   onSession: (session: SessionWire, api: ArenaApi) => void;
 }
 
-type Stage = 'loading' | 'auth' | 'searching';
+type Stage = 'loading' | 'auth' | 'searching' | 'drafting';
 
 /**
  * Account gate + matchmaking in one compact flow.
@@ -28,6 +32,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   socketUrl,
   mode,
   inviteTo,
+  inviteMode = 'standard',
   acceptInviteId,
   onClose,
   onBattleStart,
@@ -42,6 +47,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<DraftStateWire | null>(null);
   const [queue, setQueue] = useState<{
     searching: boolean;
     secondsLeft: number;
@@ -65,6 +71,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const deadlineRef = useRef<number | null>(null);
   const rejoinRef = useRef(false);
   const joinedRef = useRef(false);
+  const draftRef = useRef<DraftStateWire | null>(null);
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
@@ -115,10 +122,25 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         });
         return;
       }
+      if (msg.t === 'draft.state') {
+        draftRef.current = msg;
+        setDraft(msg);
+        setStage('drafting');
+        return;
+      }
+      if (msg.t === 'draft.canceled') {
+        draftRef.current = null;
+        setDraft(null);
+        setStage('searching');
+        setError(msg.reason);
+        return;
+      }
       if (msg.t === 'match.start') {
         const active = sessionRef.current;
         const socket = socketRef.current;
         if (!active || !socket) return;
+        draftRef.current = null;
+        setDraft(null);
         handoffRef.current = true;
         onBattleStart({ info: msg, socket, api, session: active });
         return;
@@ -144,7 +166,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
       // After an automatic reconnect, re-ask the server: it either re-queues us
       // or resends the bot match that was already created.
       socket.onStatus((connected) => {
-        if (!connected || handoffRef.current || !joinedRef.current) return;
+        if (!connected || handoffRef.current || !joinedRef.current || draftRef.current) return;
         if (!acceptInviteId && !inviteTo) {
           socket.send({ t: mode === 'duo' ? 'duo.queue.poll' : 'queue.poll' });
         }
@@ -157,7 +179,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
           acceptInviteId
             ? { t: 'battle.accept', inviteId: acceptInviteId }
             : inviteTo
-              ? { t: 'battle.invite', toUserId: inviteTo }
+              ? { t: 'battle.invite', toUserId: inviteTo, friendlyMode: inviteMode }
               : mode === 'duo'
                 ? { t: 'duo.queue.join' }
                 : { t: 'queue.join' }
@@ -166,7 +188,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         setError('Не удалось подключиться к серверу матчей');
       }
     },
-    [api, handleMessage, mode, onClose, onSession, socketUrl]
+    [api, handleMessage, inviteMode, mode, onClose, onSession, socketUrl]
   );
 
   const startRef = useRef(start);
@@ -224,6 +246,9 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
 
   useEffect(() => {
     return () => {
+      if (draftRef.current) {
+        socketRef.current?.send({ t: 'draft.cancel', draftId: draftRef.current.draftId });
+      }
       unsubRef.current?.();
       if (!handoffRef.current) {
         socketRef.current?.close();
@@ -233,6 +258,9 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   }, []);
 
   const cancel = () => {
+    if (draftRef.current) {
+      socketRef.current?.send({ t: 'draft.cancel', draftId: draftRef.current.draftId });
+    }
     socketRef.current?.send({ t: mode === 'duo' ? 'duo.queue.leave' : 'queue.leave' });
     socketRef.current?.close();
     socketRef.current = null;
@@ -259,6 +287,7 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   };
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/86 backdrop-blur-md p-4">
       <div className="panel-scroll max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#081124]/97 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
         <div className="flex items-start justify-between gap-2">
@@ -405,5 +434,15 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         )}
       </div>
     </div>
+    {draft && (
+      <DraftOverlay
+        state={draft}
+        onPick={(cardId) => {
+          socketRef.current?.send({ t: 'draft.pick', draftId: draft.draftId, cardId });
+        }}
+        onCancel={cancel}
+      />
+    )}
+    </>
   );
 };

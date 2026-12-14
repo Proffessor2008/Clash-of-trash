@@ -1,4 +1,6 @@
 import type {
+  DraftCanceledWire,
+  DraftStateWire,
   MatchEndWire,
   MatchResumeWire,
   MatchStartWire,
@@ -7,6 +9,7 @@ import type {
   OpponentDisconnectedWire,
   OpponentReconnectedWire,
 } from '../game/net-protocol';
+import type { FriendlyMode } from '../game/friendlyModes';
 
 export interface QueueStatusMessage {
   t: 'queue.status';
@@ -41,12 +44,14 @@ export interface InviteMessage {
   inviteId: number;
   from: { id: number; nick: string; tag: string; avatar: string; trophies: number } | null;
   expiresAt: number;
+  friendlyMode: FriendlyMode;
 }
 
 export interface InviteSentMessage {
   t: 'battle.invite.sent';
   inviteId: number;
   toUserId: number;
+  friendlyMode: FriendlyMode;
 }
 
 export interface InviteDeclinedMessage {
@@ -81,6 +86,8 @@ export type ServerMessage =
   | InviteMessage
   | InviteSentMessage
   | InviteDeclinedMessage
+  | DraftStateWire
+  | DraftCanceledWire
   | FriendsEventMessage
   | ErrorMessage;
 
@@ -91,9 +98,11 @@ export type ClientMessage =
   | { t: 'duo.queue.join' }
   | { t: 'duo.queue.poll' }
   | { t: 'duo.queue.leave' }
-  | { t: 'battle.invite'; toUserId: number }
+  | { t: 'battle.invite'; toUserId: number; friendlyMode: FriendlyMode }
   | { t: 'battle.accept'; inviteId: number }
   | { t: 'battle.decline'; inviteId: number }
+  | { t: 'draft.pick'; draftId: number; cardId: string }
+  | { t: 'draft.cancel'; draftId: number }
   | { t: 'match.input'; action: 'play'; slot: number; x: number; y: number }
   | { t: 'match.input'; action: 'select'; slot: number | null }
   | { t: 'match.input'; action: 'forfeit' }

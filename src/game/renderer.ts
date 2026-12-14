@@ -5062,6 +5062,42 @@ export class ArenaRenderer {
       ctx.lineTo(6, 2.4);
       ctx.closePath();
       ctx.fill();
+    } else if (p.kind === 'plasma') {
+      // Drake plasma spit: violet trail fading into orange and a hot plasma orb.
+      const trail = ctx.createLinearGradient(-46, 0, 2, 0);
+      trail.addColorStop(0, 'rgba(147, 51, 234, 0)');
+      trail.addColorStop(0.4, 'rgba(192, 132, 252, 0.75)');
+      trail.addColorStop(0.78, 'rgba(249, 115, 22, 0.95)');
+      trail.addColorStop(1, '#fde047');
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-48, 0);
+      ctx.lineTo(-2, 0);
+      ctx.stroke();
+      const halo = ctx.createRadialGradient(6, 0, 1, 6, 0, 15);
+      halo.addColorStop(0, '#ffffff');
+      halo.addColorStop(0.35, '#fde047');
+      halo.addColorStop(0.7, '#f97316');
+      halo.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(6, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(6, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(8, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(6, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (p.kind === 'air') {
       // Interceptor missile: twin exhaust plumes, fins and a hot seeker tip.
       const flame = ctx.createLinearGradient(-26, 0, -6, 0);

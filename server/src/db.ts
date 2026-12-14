@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import type { CardId } from '../../src/game/types';
 import type { ChestRewardBundle, ChestSource, ChestTier } from '../../src/game/chests';
+import type { FriendlyMode } from '../../src/game/friendlyModes';
 import { generateTag } from './auth';
 import {
   buildCardTelemetryReport,
@@ -91,6 +92,7 @@ export interface InviteRecord {
   status: 'pending' | 'accepted' | 'declined' | 'expired';
   matchId: number | null;
   expiresAt: number;
+  friendlyMode: FriendlyMode;
 }
 
 export interface ChestRecord {
@@ -187,6 +189,7 @@ CREATE TABLE IF NOT EXISTS invites (
   to_id INTEGER NOT NULL,
   status TEXT NOT NULL,
   match_id INTEGER,
+  friendly_mode TEXT NOT NULL DEFAULT 'standard',
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -279,6 +282,11 @@ export class Repo {
     }
     try {
       this.db.exec("ALTER TABLE profiles ADD COLUMN coins INTEGER NOT NULL DEFAULT 0");
+    } catch {
+      // column already exists
+    }
+    try {
+      this.db.exec("ALTER TABLE invites ADD COLUMN friendly_mode TEXT NOT NULL DEFAULT 'standard'");
     } catch {
       // column already exists
     }
@@ -1042,12 +1050,28 @@ export class Repo {
 
   // -------------------------------------------------------------- invites
 
-  public createInvite(fromId: number, toId: number, ttlMs: number, now: number): InviteRecord {
+  public createInvite(
+    fromId: number,
+    toId: number,
+    ttlMs: number,
+    now: number,
+    friendlyMode: FriendlyMode = 'standard'
+  ): InviteRecord {
     const expiresAt = now + ttlMs;
     const result = this.db
-      .prepare("INSERT INTO invites (from_id, to_id, status, expires_at, created_at) VALUES (?, ?, 'pending', ?, ?)")
-      .run(fromId, toId, expiresAt, now);
-    return { id: Number(result.lastInsertRowid), fromId, toId, status: 'pending', matchId: null, expiresAt };
+      .prepare(
+        "INSERT INTO invites (from_id, to_id, status, friendly_mode, expires_at, created_at) VALUES (?, ?, 'pending', ?, ?, ?)"
+      )
+      .run(fromId, toId, friendlyMode, expiresAt, now);
+    return {
+      id: Number(result.lastInsertRowid),
+      fromId,
+      toId,
+      status: 'pending',
+      matchId: null,
+      expiresAt,
+      friendlyMode,
+    };
   }
 
   public getInvite(id: number): InviteRecord | null {
@@ -1060,6 +1084,7 @@ export class Repo {
       status: String(row.status) as InviteRecord['status'],
       matchId: row.match_id === null ? null : Number(row.match_id),
       expiresAt: Number(row.expires_at),
+      friendlyMode: String(row.friendly_mode ?? 'standard') as FriendlyMode,
     };
   }
 
@@ -1094,6 +1119,7 @@ export class Repo {
       status: 'pending' as const,
       matchId: row.match_id === null ? null : Number(row.match_id),
       expiresAt: Number(row.expires_at),
+      friendlyMode: String(row.friendly_mode ?? 'standard') as FriendlyMode,
     }));
   }
 }

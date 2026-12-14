@@ -14,6 +14,11 @@ export interface CardMatchup {
  * Сверено с docs/BALANCE.md и прогонами tools/sim/duel.ts.
  */
 export const MATCHUPS: Record<CardId, CardMatchup> = {
+  drake: {
+    role: 'Летающий сплэшер: накрывает паки с воздуха',
+    strong: ['shards', 'swarm', 'wasps', 'fighter', 'bulwark'],
+    weak: ['interceptor', 'pyromancer', 'pylon', 'archer'],
+  },
   necromancer: {
     role: 'Движущийся спавнер: давление Осколками',
     strong: ['bulwark', 'golem', 'raider', 'duelist', 'fighter'],

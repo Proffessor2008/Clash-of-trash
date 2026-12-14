@@ -1,4 +1,5 @@
 import type { CardId, PlayerStats, Team } from './types';
+import type { FriendlyMode } from './friendlyModes';
 
 /**
  * Wire protocol shared by the browser client and the match server.
@@ -107,6 +108,8 @@ export interface MatchStartWire {
   mode: 'ranked' | 'friendly' | 'bot' | '2v2';
   ranked: boolean;
   side: Team;
+  /** Friendly sub-mode; absent for ranked/bot/2v2. */
+  friendlyMode?: FriendlyMode;
   /** 2v2 seat: 0 or 1. Absent in 1v1. */
   seat?: 0 | 1;
   teammate?: OpponentWire | null;
@@ -198,13 +201,56 @@ export interface MatchResumeWire {
   mode: 'ranked' | 'friendly' | '2v2';
   ranked: boolean;
   side: Team;
+  friendlyMode?: FriendlyMode;
   seat?: 0 | 1;
   teammate?: OpponentWire | null;
   opponents?: OpponentWire[];
   opponent: OpponentWire | null;
 }
 
+export type DraftMode = 'draft' | 'megadraft';
+export type DraftCardGroup = 'tank' | 'spell' | 'building' | 'air' | 'support';
+
+export interface DraftPoolCardWire {
+  id: CardId;
+  group: DraftCardGroup;
+  /** null while the card is still in the pool. */
+  owner: Team | null;
+}
+
+export interface DraftStateWire {
+  t: 'draft.state';
+  draftId: number;
+  mode: DraftMode;
+  phase: 'drafting' | 'complete';
+  yourSide: Team;
+  /** Mega Draft: all 16 cards with their current owner. */
+  pool?: DraftPoolCardWire[];
+  /** Draft: the current pair for you, only when it is your turn. */
+  offer?: [CardId, CardId] | null;
+  /** Cards you personally picked (max 8). */
+  yourPicks: CardId[];
+  /** Mega Draft only: opponent picks are open information. */
+  opponentPicks?: CardId[];
+  /** How many cards the opponent has already sent to you (Draft only). */
+  hiddenReceived: number;
+  turn: Team;
+  yourTurn: boolean;
+  /** 1-based turn number (16 for Mega Draft, 8 for Draft). */
+  round: number;
+  totalRounds: number;
+  /** Unix ms when the auto-pick fires. */
+  turnEndsAt: number;
+}
+
+export interface DraftCanceledWire {
+  t: 'draft.canceled';
+  reason: string;
+}
+
 export type ClientInput =
   | { t: 'match.input'; action: 'play'; slot: number; x: number; y: number }
   | { t: 'match.input'; action: 'select'; slot: number | null }
-  | { t: 'match.input'; action: 'forfeit' };
+  | { t: 'match.input'; action: 'forfeit' }
+  | { t: 'draft.pick'; draftId: number; cardId: CardId }
+  | { t: 'draft.cancel'; draftId: number };

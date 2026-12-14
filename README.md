@@ -65,6 +65,7 @@ npm run sim:crossbow         # регрессия: Арбалет не пере�
 - [docs/MODES_2V2_TRAINING.md](docs/MODES_2V2_TRAINING.md) — концепция и план реализации
   режимов 2×2 и «Тренировка» без кубков.
 - [docs/CHESTS.md](docs/CHESTS.md) — сундуки: 4 слота, бонус дня, тиры, шансы, API и анти-абьюз.
+- [docs/FRIENDLY_DRAFTS.md](docs/FRIENDLY_DRAFTS.md) — дружеские режимы «Драфт» и «Мегавыбор».
 - [docs/BALANCE.md](docs/BALANCE.md) — математическая модель баланса, эталоны, пороги,
   матрица контр и замеры симулятора.
 - [docs/TELEMETRY.md](docs/TELEMETRY.md) — серверная телеметрия карт: win rate, use rate,
@@ -73,6 +74,8 @@ npm run sim:crossbow         # регрессия: Арбалет не пере�
   по live-телеметрии, 600 случайным матчам и 1v1-матрице.
 - [docs/WITCH_PLAN.md](docs/WITCH_PLAN.md) — план внедрения и баланс Некромантки
   (аналог Ведьмы), плюс геометрический фикс Арбалета: башни отодвинуты, 270 дальности.
+- [docs/DRAKE_PLAN.md](docs/DRAKE_PLAN.md) — концепт и баланс Дракончика: воздушный
+  сплэшер, аналог Baby Dragon, 4 эл., 420 HP, 80/1.15, splash 42.
 
 ## Структура
 
