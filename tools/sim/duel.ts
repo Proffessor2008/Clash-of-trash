@@ -102,7 +102,7 @@ const cases: Case[] = [
   { a: 'drake', b: 'pyromancer', expect: 'b', note: 'heavier splash and HP win the air trade' },
   { a: 'drake', b: 'pylon', expect: 'b', note: 'turret outranges and shoots air' },
   { a: 'stormtroopers', b: 'fighter', expect: 'a', note: 'five independent axes out-trade one swordsman' },
-  { a: 'stormtroopers', b: 'pyromancer', expect: 'b', note: 'splash 100 + range 150 cuts the squad before it closes' },
+  { a: 'stormtroopers', b: 'pyromancer', expect: 'a', note: 'five axes out-trade the lone pyromancer; splash needs a screen or tower' },
 ];
 
 let pass = 0;

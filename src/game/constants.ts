@@ -1047,7 +1047,7 @@ export const CARDS: Record<CardId, CardDef> = {
     role: 'building',
     rarity: 'rare',
     isNew: true,
-    hp: 650,
+    hp: 700,
     damage: 58,
     attackInterval: 0.6,
     range: 150,
@@ -1063,7 +1063,7 @@ export const CARDS: Record<CardId, CardDef> = {
     deployTime: 1.1,
     accent: '#f59e0b',
     description:
-      'Дешёвая наземная рельсовая турель: 58 урона каждые 0.6с, дальность 150, только земля, без сплэша. Одиночный вольфрамовый лом летит белой трассой без взрыва. Не видит воздух — это его цена за 3 эликсира.',
+      'Дешёвая наземная рельсовая турель: 700 HP, 58 урона каждые 0.6с, дальность 150, только земля, без сплэша. Одиночный вольфрамовый лом летит белой трассой без взрыва. Не видит воздух — это его цена за 3 эликсира.',
   },
   icebreaker: {
     id: 'icebreaker',
@@ -1103,8 +1103,8 @@ export const CARDS: Record<CardId, CardDef> = {
     rarity: 'rare',
     isNew: true,
     count: 5,
-    hp: 250,
-    damage: 65,
+    hp: 320,
+    damage: 80,
     attackInterval: 1.0,
     range: 24,
     sightRange: 140,
