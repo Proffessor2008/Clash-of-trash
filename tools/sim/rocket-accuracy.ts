@@ -4,7 +4,7 @@ import { GameEngine } from '../../src/game/engine';
  * Rocket regression:
  * - flies for exactly 1.8s, not earlier/later;
  * - detonates at the cast point;
- * - radius 110 hits inside and spares just outside;
+ * - radius 65 hits inside and spares just outside;
  * - tower damage is 30% (234).
  *
  *   node .sim-build/tools/sim/rocket-accuracy.js
@@ -35,8 +35,8 @@ function step(engine: GameEngine, seconds: number): void {
 }
 
 const target = { x: 270, y: 300 };
-const inside = { x: 270, y: 200 }; // 100 from centre: 110 radius + reactor radius 21
-const outside = { x: 270, y: 167 }; // 133 from centre: outside 110 + 21
+const inside = { x: 270, y: 250 }; // 50 from centre: inside 65 radius + reactor radius 21
+const outside = { x: 270, y: 210 }; // 90 from centre: outside 65 + 21
 
 // 1. Timing: rocket is in flight at 1.7s, gone at 1.9s.
 const timing = newEngine();
@@ -70,8 +70,8 @@ const outsideUnit = reactors.find((u) => u.hp > 700)!;
 const radiusOk = targetUnit.hp < 200 && insideUnit.hp < 200 && outsideUnit.hp > 700;
 const outsideDist = Math.round(Math.hypot(outsideUnit.x - target.x, outsideUnit.y - target.y));
 console.log(
-  (radiusOk ? 'PASS' : 'FAIL') + ' radius 110: centre ' + Math.round(targetUnit.hp) +
-  ', inside100 ' + Math.round(insideUnit.hp) + ', outside' + outsideDist + ' ' + Math.round(outsideUnit.hp)
+  (radiusOk ? 'PASS' : 'FAIL') + ' radius 65: centre ' + Math.round(targetUnit.hp) +
+  ', inside50 ' + Math.round(insideUnit.hp) + ', outside' + outsideDist + ' ' + Math.round(outsideUnit.hp)
 );
 
 // 3. Cast point: the projectile's target is exactly the cast point.

@@ -34,6 +34,9 @@ npm run server:start         # http://127.0.0.1:8787
 PWA и сборка Android APK/AAB: [docs/ANDROID_APK.md](docs/ANDROID_APK.md)
 (manifest, service worker и иконки уже в репозитории).
 
+Нативная WebView-обёртка Capacitor с полноэкранным загрузочным экраном:
+[docs/ANDROID_CAPACITOR.md](docs/ANDROID_CAPACITOR.md).
+
 Собрать всё и запустить одним процессом:
 
 ```powershell
@@ -77,9 +80,9 @@ npm run sim:crossbow         # регрессия: Арбалет не пере�
 - [docs/DRAKE_PLAN.md](docs/DRAKE_PLAN.md) — Дракончик: воздушный сплэшер,
   аналог Baby Dragon, 3 эл., 350 HP, 75/1.2, splash 36; реализован в коде.
 - [docs/HEAVY_PLAN.md](docs/HEAVY_PLAN.md) — Гелиос (inferno, лучевая башня с разгоном)
-  и Гиперион-V (rocket, 6 эл., 780 урона, R110, падение 1.8с); реализованы в коде.
+  и Гиперион-V (rocket, 6 эл., 780 урона, R65, падение 1.8с); реализованы в коде.
 - [docs/DESANT_PLAN.md](docs/DESANT_PLAN.md) — Десант (аналог Goblin Barrel):
-  3 эл., 3 дрона через 0.8с, деплой в любую точку; концепт.
+  3 эл., 3 дрона через 0.8с, деплой в любую точку; реализован в коде.
 
 ## Структура
 

@@ -10,7 +10,9 @@ server/dist/
 server/data/
 .tmp/
 .shots/
-
+android/local.properties
+android/keystore.properties
+android/trashmanal.keystore
 
 .env
 .env.*
@@ -25,18 +27,16 @@ app-release-*.apk
 *.idsig
 .gradle/
 build/
-app/build/
 manifest-checksum.txt
 
-# Bubblewrap/TWA generated wrapper (rebuild with bubblewrap init)
-app/
-gradle/
-gradlew
-gradlew.bat
-build.gradle
-settings.gradle
-gradle.properties
-twa-manifest.json
-store_icon.png
+# Root Bubblewrap/TWA generated wrapper (rebuild with bubblewrap init)
+/app/
+/gradle/
+/gradlew
+/gradlew.bat
+/build.gradle
+/settings.gradle
+/gradle.properties
+/twa-manifest.json
+/store_icon.png
 /assetlinks.json
-

@@ -349,8 +349,14 @@ export function getBreakpoints(): Breakpoint[] {
     atLeast('rocket_kills_duelist', 'Гиперион-V убивает Дуэлянта (780 > 760)', CARDS.rocket.damage ?? 0, CARDS.duelist.hp ?? 0),
     below('rocket_spares_pylon', 'Гиперион-V не убивает Пилон (780 < 810)', CARDS.rocket.damage ?? 0, CARDS.pylon.hp ?? 0),
     equals('rocket_tower_damage', 'Гиперион-V бьёт башню на 30% (234)', Math.round((CARDS.rocket.damage ?? 0) * (CARDS.rocket.towerDamageMultiplier ?? 0.3)), 234),
+    equals('rocket_radius', 'Гиперион-V: радиус 65', CARDS.rocket.spellRadius ?? 0, 65),
     equals('inferno_tower_multiplier', 'Гелиос бьёт башню на 100%', Math.round((CARDS.inferno.towerDamageMultiplier ?? 0) * 100), 100),
     equals('inferno_range', 'Гелиос бьёт на 145', CARDS.inferno.range ?? 0, 145),
+
+    // Десант: три дрона «Роя» за 3 эл.
+    equals('desant_spawns_three', 'Десант высаживает 3 дрона', CARDS.desant.spawnCount ?? 0, 3),
+    equals('desant_total_hp', 'Три дрона Десанта: 360 HP', (CARDS.desant.spawnCount ?? 0) * (CARDS.swarm.hp ?? 0), 360),
+    equals('desant_total_dps', 'Три дрона Десанта: 207.7 DPS', Math.round(((CARDS.desant.spawnCount ?? 0) * (CARDS.swarm.damage ?? 0)) / (CARDS.swarm.attackInterval ?? 1) * 10) / 10, 207.7),
   ];
 
   return out;

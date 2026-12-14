@@ -415,6 +415,40 @@ function findBestRocketTarget(
   return best && best.value >= threshold ? best : null;
 }
 
+function findBestDesantTarget(
+  team: Team,
+  units: Unit[],
+  towers: Tower[]
+): { x: number; y: number; value: number } | null {
+  const enemy = getEnemyTeam(team);
+
+  // A 3-drone pod is a finisher first: only spend it on a tower it can actually finish.
+  for (const t of towers) {
+    if (t.team === enemy && !t.destroyed && t.hp <= 300) {
+      return { x: t.x, y: t.y, value: 100 };
+    }
+  }
+
+  const targets = units.filter((u) => u.team === enemy && u.hp > 0);
+  if (targets.length === 0) return null;
+
+  let best: { x: number; y: number; value: number } | null = null;
+  for (const anchor of targets) {
+    const cx = anchor.x + anchor.vx * 0.3;
+    const cy = anchor.y + anchor.vy * 0.3;
+    let value = 0;
+    for (const u of targets) {
+      if (Math.hypot(u.x - cx, u.y - cy) <= 64 + u.radius * 0.4) {
+        const perUnit = CARDS[u.cardId].cost / (CARDS[u.cardId].count ?? 1);
+        value += perUnit * (u.hp <= 220 ? 1.4 : 0.55);
+      }
+    }
+    if (!best || value > best.value) best = { x: cx, y: cy, value };
+  }
+
+  return best && best.value >= 5.8 ? best : null;
+}
+
 export function decideAiMove(
   team: Team,
   player: PlayerState,
@@ -482,6 +516,17 @@ export function decideAiMove(
         x: Math.max(46, Math.min(ARENA_W - 46, rocketPick.x + jitter(difficulty === 'tactician' ? 8 : 20))),
         y: Math.max(46, Math.min(774, rocketPick.y + jitter(difficulty === 'tactician' ? 8 : 20))),
       };
+    }
+  }
+
+  // 1d. Desant: cheap finishing pod; never open with it on a healthy tower.
+  const desantSlot = findCardSlot(player, 'desant');
+  if (desantSlot !== -1 && player.energy >= 4) {
+    const desantPick = findBestDesantTarget(team, units, towers);
+    if (desantPick) {
+      const dx = Math.max(46, Math.min(ARENA_W - 46, desantPick.x));
+      const dy = Math.max(46, Math.min(774, desantPick.y));
+      if (isValidDrop(team, 'desant', dx, dy)) return { slot: desantSlot, x: dx, y: dy };
     }
   }
 

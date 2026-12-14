@@ -12,7 +12,7 @@
     "server:test": "node server/dist/server/test/integration.test.js && node server/dist/server/test/postgres.test.js && node server/dist/server/test/client-hud.test.js && node server/dist/server/test/training.test.js && node server/dist/server/test/draft.test.js && node server/dist/server/test/draft-flow.test.js",
     "server:install": "npm install --prefix server --ignore-scripts",
     "server:test:pg": "node server/dist/server/test/postgres.test.js",
-    "sim:build": "tsc tools/sim/run.ts tools/sim/duel.ts tools/sim/swap.ts tools/sim/balance-audit.ts tools/sim/duel-matrix.ts tools/sim/live-audit.ts tools/sim/card-audit.ts tools/sim/crossbow-lane.ts tools/sim/rocket-accuracy.ts --outDir .sim-build --module commonjs --moduleResolution node --target es2022 --esModuleInterop --skipLibCheck --lib es2022,dom --types node",
+    "sim:build": "tsc tools/sim/run.ts tools/sim/duel.ts tools/sim/swap.ts tools/sim/balance-audit.ts tools/sim/duel-matrix.ts tools/sim/live-audit.ts tools/sim/card-audit.ts tools/sim/crossbow-lane.ts tools/sim/rocket-accuracy.ts tools/sim/desant-accuracy.ts --outDir .sim-build --module commonjs --moduleResolution node --target es2022 --esModuleInterop --skipLibCheck --lib es2022,dom --types node",
     "sim:audit": "npm run sim:build && node .sim-build/tools/sim/balance-audit.js",
     "sim:duel": "npm run sim:build && node .sim-build/tools/sim/duel.js",
     "sim:matchups": "npm run sim:build && node .sim-build/tools/sim/duel-matrix.js",
@@ -20,15 +20,23 @@
     "sim:matrix": "npm run sim:build && node .sim-build/tools/sim/run.js 20",
     "sim:live": "npm run sim:build && node .sim-build/tools/sim/live-audit.js",
     "sim:crossbow": "npm run sim:build && node .sim-build/tools/sim/crossbow-lane.js",
-    "sim:rocket": "npm run sim:build && node .sim-build/tools/sim/rocket-accuracy.js"
+    "sim:rocket": "npm run sim:build && node .sim-build/tools/sim/rocket-accuracy.js",
+    "sim:desant": "npm run sim:build && node .sim-build/tools/sim/desant-accuracy.js",
+    "cap:sync": "npm run build && cap sync android",
+    "android:apk": "npm run cap:sync && cd android && gradlew.bat assembleRelease",
+    "android:aab": "npm run cap:sync && cd android && gradlew.bat bundleRelease",
+    "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
     "clsx": "2.1.1",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",

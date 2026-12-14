@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Trash Manal</string>
+    <string name="title_activity_main">Trash Manal</string>
+    <string name="package_name">com.onrender.clash_of_trash.twa</string>
+    <string name="custom_url_scheme">com.onrender.clash_of_trash.twa</string>
+</resources>

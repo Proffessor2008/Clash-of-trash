@@ -33,6 +33,10 @@ export interface ServerConfig {
 const DEFAULT_CORS_ORIGINS = [
   'https://clash-of-trash.onrender.com',
   'https://proffessor2008.github.io',
+  // Capacitor WebView (Android uses https://localhost, iOS capacitor://localhost)
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
 ];
 
 function parseOrigins(value: string | undefined): string[] {

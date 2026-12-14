@@ -1,0 +1,15 @@
+{
+	"appId": "com.onrender.clash_of_trash.twa",
+	"appName": "Trash Manal",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": false
+	},
+	"android": {
+		"backgroundColor": "#070a0f",
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	}
+}

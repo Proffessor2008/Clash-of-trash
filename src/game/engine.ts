@@ -1284,7 +1284,7 @@ export class GameEngine {
         arcHeight: Math.min(190, 150 + dist * 0.06),
         damage: scaled.damage ?? def.damage ?? 780,
         towerDamageMultiplier: def.towerDamageMultiplier ?? 0.3,
-        splashRadius: def.spellRadius ?? 110,
+        splashRadius: def.spellRadius ?? 65,
         slowDuration: 0,
         knockback: 0,
         angle: Math.atan2(y - citadel.y, x - citadel.x),
