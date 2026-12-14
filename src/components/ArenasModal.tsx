@@ -12,7 +12,54 @@ interface ArenasModalProps {
   onClose: () => void;
 }
 
+/** Tiny symbol in the corner of each arena preview so themes read at a glance. */
+const ARENA_DECOR_MARK: Record<ArenaTheme['decor'], string> = {
+  bastion: '⬢',
+  frost: '❄',
+  forge: '▲',
+  biolab: '✿',
+  ziggurat: '☀',
+  astral: '✦',
+  dunes: '◈',
+  neon: '▦',
+  clockwork: '⚙',
+  abyss: '≈',
+  storm: 'ϟ',
+  aurora: '◠',
+};
+
+const ARENA_EDGE_RADIUS: Record<ArenaTheme['edgeStyle'], string> = {
+  armored: '6px',
+  crystal: '14px',
+  magma: '5px',
+  bio: '16px',
+  temple: '3px',
+  astral: '12px',
+  sandstone: '7px',
+  circuit: '9px',
+  riveted: '6px',
+  coral: '15px',
+  storm: '4px',
+  aurora: '13px',
+};
+
+const ARENA_EDGE_BORDER: Record<ArenaTheme['edgeStyle'], string> = {
+  armored: '3px solid',
+  crystal: '2px dashed',
+  magma: '3px double',
+  bio: '3px dotted',
+  temple: '3px double',
+  astral: '2px dashed',
+  sandstone: '3px solid',
+  circuit: '2px solid',
+  riveted: '3px ridge',
+  coral: '3px dotted',
+  storm: '2px dashed',
+  aurora: '2px solid',
+};
+
 const ArenaMiniSwatch: React.FC<{ arena: ArenaTheme; unlocked: boolean }> = ({ arena, unlocked }) => {
+  const radius = ARENA_EDGE_RADIUS[arena.edgeStyle];
   return (
     <div
       className={`relative shrink-0 w-20 h-24 rounded-xl overflow-hidden border shadow-inner ${
@@ -20,9 +67,26 @@ const ArenaMiniSwatch: React.FC<{ arena: ArenaTheme; unlocked: boolean }> = ({ a
       }`}
       style={{
         background: `linear-gradient(180deg, ${arena.floorStops[0]} 0%, ${arena.floorStops[2]} 46%, ${arena.floorStops[5]} 100%)`,
+        borderRadius: radius,
+        borderColor: unlocked ? `${arena.accent}88` : undefined,
       }}
       aria-hidden="true"
     >
+      {/* Edge frame + theme glyph make the twelve arena looks easy to tell apart */}
+      <span
+        className="pointer-events-none absolute inset-0"
+        style={{
+          borderRadius: radius,
+          border: `${ARENA_EDGE_BORDER[arena.edgeStyle]} ${arena.accent}bb`,
+          boxShadow: `inset 0 0 16px ${arena.accent}44`,
+        }}
+      />
+      <span
+        className="absolute left-1 top-0.5 text-[12px] font-black leading-none"
+        style={{ color: arena.accent, textShadow: `0 0 8px ${arena.accent}` }}
+      >
+        {ARENA_DECOR_MARK[arena.decor]}
+      </span>
       {/* Subtle vertical lanes */}
       <div
         className="absolute top-2 bottom-2 left-[15px] w-3 rounded-sm"

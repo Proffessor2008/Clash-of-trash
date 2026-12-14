@@ -575,7 +575,63 @@ export interface KeyboardReticle {
   y: number;
 }
 
-export type ArenaId = 'bastion' | 'frost' | 'forge' | 'biolab' | 'ziggurat' | 'astral';
+export type ArenaId =
+  | 'bastion'
+  | 'frost'
+  | 'forge'
+  | 'biolab'
+  | 'ziggurat'
+  | 'astral'
+  | 'dunes'
+  | 'neon'
+  | 'clockwork'
+  | 'abyss'
+  | 'storm'
+  | 'aurora';
+
+export type ArenaGlyphShape =
+  | 'hex'
+  | 'snowflake'
+  | 'chevron'
+  | 'circle'
+  | 'sun'
+  | 'star'
+  | 'wave'
+  | 'grid'
+  | 'gear'
+  | 'bolt'
+  | 'shell'
+  | 'aurora';
+
+/** Border/edge architecture family, drawn around the battlefield frame. */
+export type ArenaEdgeStyle =
+  | 'armored'
+  | 'crystal'
+  | 'magma'
+  | 'bio'
+  | 'temple'
+  | 'astral'
+  | 'sandstone'
+  | 'circuit'
+  | 'riveted'
+  | 'coral'
+  | 'storm'
+  | 'aurora';
+
+/** Set dressing family, drawn on the floor near the edges of the arena. */
+export type ArenaDecorStyle =
+  | 'bastion'
+  | 'frost'
+  | 'forge'
+  | 'biolab'
+  | 'ziggurat'
+  | 'astral'
+  | 'dunes'
+  | 'neon'
+  | 'clockwork'
+  | 'abyss'
+  | 'storm'
+  | 'aurora';
 
 export interface ArenaTheme {
   id: ArenaId;
@@ -595,7 +651,7 @@ export interface ArenaTheme {
   tileNorthTint: string;
   tileSouthTint: string;
   tileDarkAlpha: number;
-  glyphShape: 'hex' | 'snowflake' | 'chevron' | 'circle' | 'sun' | 'star';
+  glyphShape: ArenaGlyphShape;
   glyphNorth: string;
   glyphSouth: string;
   centerEmblemNorth: string;
@@ -640,6 +696,10 @@ export interface ArenaTheme {
   bridgeLampMid: string;
   ambientColors: [string, string];
   ambientShape: 'diamond' | 'snowflake' | 'circle' | 'spark';
+  /** Edge frame architecture — each arena gets a recognisable border silhouette. */
+  edgeStyle: ArenaEdgeStyle;
+  /** Environmental set dressing placed around the map edges. */
+  decor: ArenaDecorStyle;
   hasLavaCracks?: boolean;
   hasIceSheen?: boolean;
   hasStars?: boolean;

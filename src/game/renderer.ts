@@ -205,6 +205,69 @@ function drawTileGlyph(
     c.beginPath();
     c.arc(cx, cy, size * 0.42, 0, Math.PI * 2);
     c.stroke();
+  } else if (shape === 'wave') {
+    for (let row = -1; row <= 1; row++) {
+      const oy = cy + row * size * 0.46;
+      c.beginPath();
+      c.moveTo(cx - size, oy);
+      c.bezierCurveTo(cx - size * 0.45, oy - size * 0.34, cx - size * 0.1, oy + size * 0.34, cx + size * 0.35, oy);
+      c.bezierCurveTo(cx + size * 0.6, oy - size * 0.22, cx + size * 0.82, oy - size * 0.06, cx + size, oy);
+      c.stroke();
+    }
+  } else if (shape === 'grid') {
+    const g = size * 0.82;
+    c.strokeRect(cx - g, cy - g, g * 2, g * 2);
+    c.beginPath();
+    c.moveTo(cx, cy - g);
+    c.lineTo(cx, cy + g);
+    c.moveTo(cx - g, cy);
+    c.lineTo(cx + g, cy);
+    c.stroke();
+    c.fillStyle = c.strokeStyle;
+    c.fillRect(cx - g * 0.46, cy - g * 0.46, g * 0.36, g * 0.36);
+    c.fillRect(cx + g * 0.1, cy + g * 0.1, g * 0.36, g * 0.36);
+  } else if (shape === 'gear') {
+    c.beginPath();
+    c.arc(cx, cy, size * 0.62, 0, Math.PI * 2);
+    c.stroke();
+    c.beginPath();
+    c.arc(cx, cy, size * 0.26, 0, Math.PI * 2);
+    c.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * i) / 4;
+      c.beginPath();
+      c.moveTo(cx + Math.cos(a) * size * 0.62, cy + Math.sin(a) * size * 0.62);
+      c.lineTo(cx + Math.cos(a) * size * 0.88, cy + Math.sin(a) * size * 0.88);
+      c.stroke();
+    }
+  } else if (shape === 'bolt') {
+    c.beginPath();
+    c.moveTo(cx + size * 0.22, cy - size);
+    c.lineTo(cx - size * 0.42, cy - size * 0.08);
+    c.lineTo(cx + size * 0.08, cy - size * 0.08);
+    c.lineTo(cx - size * 0.24, cy + size);
+    c.lineTo(cx + size * 0.44, cy + size * 0.04);
+    c.lineTo(cx - size * 0.04, cy + size * 0.04);
+    c.closePath();
+    c.stroke();
+  } else if (shape === 'shell') {
+    for (let i = 0; i < 4; i++) {
+      c.beginPath();
+      c.arc(cx, cy + size * 0.55, size * (0.3 + i * 0.22), Math.PI * 1.08, Math.PI * 1.92);
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(cx, cy + size * 0.55);
+    c.lineTo(cx, cy - size * 0.55);
+    c.stroke();
+  } else if (shape === 'aurora') {
+    for (let band = 0; band < 3; band++) {
+      const bx = cx + (band - 1) * size * 0.48;
+      c.beginPath();
+      c.moveTo(bx, cy + size);
+      c.bezierCurveTo(bx - size * 0.42, cy + size * 0.2, bx + size * 0.42, cy - size * 0.2, bx, cy - size);
+      c.stroke();
+    }
   } else {
     c.beginPath();
     c.moveTo(cx, cy - size);
@@ -217,6 +280,1211 @@ function drawTileGlyph(
     c.lineTo(cx - size * 0.28, cy - size * 0.28);
     c.closePath();
     c.stroke();
+  }
+}
+
+
+function alphaColor(color: string, alpha: number): string {
+  const h = color.trim();
+  if (h.startsWith('#') && (h.length === 7 || h.length === 4)) {
+    const full =
+      h.length === 4
+        ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`
+        : h;
+    const r = parseInt(full.slice(1, 3), 16);
+    const g = parseInt(full.slice(3, 5), 16);
+    const b = parseInt(full.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return h;
+}
+
+function drawArenaGlow(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string
+): void {
+  const g = c.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(x, y, radius, 0, Math.PI * 2);
+  c.fill();
+}
+
+function drawGear(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  teeth: number,
+  fill: string,
+  stroke: string,
+  alpha = 1,
+  rotation = 0
+): void {
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  c.rotate(rotation);
+  c.beginPath();
+  for (let i = 0; i < teeth * 2; i++) {
+    const a = (Math.PI * i) / teeth;
+    const rr = i % 2 === 0 ? radius : radius * 0.8;
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr;
+    if (i === 0) c.moveTo(px, py);
+    else c.lineTo(px, py);
+  }
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = stroke;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  c.beginPath();
+  c.arc(0, 0, radius * 0.34, 0, Math.PI * 2);
+  c.fillStyle = 'rgba(4, 8, 16, 0.72)';
+  c.fill();
+  c.strokeStyle = stroke;
+  c.lineWidth = 1.2;
+  c.stroke();
+  for (let i = 0; i < 4; i++) {
+    const a = (Math.PI * i) / 2;
+    c.beginPath();
+    c.moveTo(Math.cos(a) * radius * 0.34, Math.sin(a) * radius * 0.34);
+    c.lineTo(Math.cos(a) * radius * 0.66, Math.sin(a) * radius * 0.66);
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawCrystalCluster(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  light: string,
+  mid: string,
+  dark: string,
+  rim: string
+): void {
+  drawArenaGlow(c, x, y, 42 * scale, alphaColor(rim, 0.16));
+  drawFacetedCrystal(c, x - 7 * scale, y + 4 * scale, 7 * scale, 19 * scale, 15 * scale, light, mid, dark, rim);
+  drawFacetedCrystal(c, x + 8 * scale, y + 6 * scale, 6 * scale, 14 * scale, 12 * scale, light, mid, dark, rim);
+  drawFacetedCrystal(c, x, y - 4 * scale, 8 * scale, 24 * scale, 18 * scale, '#ffffff', mid, dark, rim);
+}
+
+/** Static arena set dressing drawn on the floor before lanes and tower pads. */
+function drawArenaDecor(c: CanvasRenderingContext2D, arena: ArenaTheme): void {
+  switch (arena.decor) {
+    case 'bastion': {
+      const top = arena.cornerTop;
+      const bot = arena.cornerBot;
+      for (const [cx, cy, col] of [
+        [48, 66, top],
+        [492, 66, top],
+        [48, 754, bot],
+        [492, 754, bot],
+      ] as const) {
+        drawArenaGlow(c, cx, cy, 42, alphaColor(col, 0.16));
+        for (const [ox, oy, r] of [
+          [0, 0, 13],
+          [-17, 8, 8],
+          [16, 10, 7],
+        ] as const) {
+          c.strokeStyle = alphaColor(col, 0.34);
+          c.lineWidth = 1.3;
+          drawPolygon(c, cx + ox, cy + oy, r, 6, Math.PI / 6);
+          c.stroke();
+          c.fillStyle = alphaColor(col, 0.08);
+          c.fill();
+        }
+      }
+      for (const [y, col] of [
+        [252, top],
+        [300, top],
+        [520, bot],
+        [568, bot],
+      ] as const) {
+        c.strokeStyle = alphaColor(col, 0.28);
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(PLAY_LEFT, y);
+        c.lineTo(PLAY_LEFT + 34, y);
+        c.lineTo(PLAY_LEFT + 46, y + 12);
+        c.lineTo(PLAY_LEFT + 68, y + 12);
+        c.stroke();
+        c.fillStyle = alphaColor(col, 0.5);
+        c.beginPath();
+        c.arc(PLAY_LEFT + 70, y + 12, 2.4, 0, Math.PI * 2);
+        c.fill();
+        c.beginPath();
+        c.moveTo(PLAY_RIGHT, y + 24);
+        c.lineTo(PLAY_RIGHT - 34, y + 24);
+        c.lineTo(PLAY_RIGHT - 46, y + 12);
+        c.lineTo(PLAY_RIGHT - 68, y + 12);
+        c.stroke();
+        c.beginPath();
+        c.arc(PLAY_RIGHT - 70, y + 12, 2.4, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    }
+    case 'frost': {
+      const clusters: Array<[number, number, number]> = [
+        [42, 58, 1],
+        [492, 62, 1],
+        [40, 176, 0.72],
+        [498, 188, 0.72],
+        [36, 322, 0.9],
+        [500, 336, 0.9],
+        [36, 506, 0.84],
+        [498, 492, 0.84],
+        [42, 640, 0.72],
+        [496, 652, 0.72],
+        [46, 752, 1],
+        [492, 758, 1],
+      ];
+      for (const [x, y, s] of clusters) {
+        drawCrystalCluster(c, x, y, s, '#f0f9ff', '#a5f3fc', '#0e7490', '#e0f2fe');
+      }
+      c.fillStyle = 'rgba(224, 242, 254, 0.055)';
+      for (const [x, y, rx, ry] of [
+        [70, 86, 52, 20],
+        [470, 86, 52, 20],
+        [70, 732, 52, 22],
+        [470, 732, 52, 22],
+      ] as const) {
+        c.beginPath();
+        c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    }
+    case 'forge': {
+      const spire = (x: number, baseY: number, h: number, w: number, up: boolean) => {
+        const dir = up ? -1 : 1;
+        c.beginPath();
+        c.moveTo(x - w, baseY);
+        c.lineTo(x - w * 0.35, baseY + dir * h * 0.58);
+        c.lineTo(x, baseY + dir * h);
+        c.lineTo(x + w * 0.42, baseY + dir * h * 0.52);
+        c.lineTo(x + w, baseY);
+        c.closePath();
+        c.fillStyle = '#140a08';
+        c.fill();
+        c.strokeStyle = 'rgba(251, 146, 60, 0.28)';
+        c.lineWidth = 1.1;
+        c.stroke();
+        c.strokeStyle = 'rgba(254, 240, 138, 0.28)';
+        c.lineWidth = 0.8;
+        c.beginPath();
+        c.moveTo(x - w * 0.1, baseY + dir * 4);
+        c.lineTo(x, baseY + dir * h * 0.7);
+        c.stroke();
+      };
+      for (const [x, y, h, w] of [
+        [38, 84, 36, 13],
+        [56, 92, 24, 9],
+        [44, 250, 44, 15],
+        [40, 332, 28, 11],
+        [494, 262, 40, 14],
+        [506, 348, 28, 10],
+        [38, 520, 34, 12],
+        [48, 592, 44, 15],
+        [496, 566, 40, 14],
+        [490, 650, 30, 11],
+        [48, 748, 36, 13],
+        [492, 742, 40, 14],
+      ] as const) {
+        spire(x, y, h, w, y < ARENA_H / 2);
+      }
+      for (const [x, y] of [
+        [42, 208],
+        [498, 214],
+        [44, 462],
+        [496, 468],
+        [46, 678],
+        [494, 676],
+      ] as const) {
+        drawArenaGlow(c, x, y, 34, 'rgba(249, 115, 22, 0.26)');
+        c.strokeStyle = 'rgba(254, 240, 138, 0.46)';
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.ellipse(x, y, 12, 5, 0, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = 'rgba(251, 146, 60, 0.34)';
+        c.beginPath();
+        c.ellipse(x, y, 8, 3, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    }
+    case 'biolab': {
+      const vine = (x0: number, y0: number, x1: number, y1: number, bend: number, col: string) => {
+        c.strokeStyle = col;
+        c.lineWidth = 2.2;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(x0, y0);
+        c.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + y1) / 2, x1, y1);
+        c.stroke();
+        c.fillStyle = alphaColor(col, 0.24);
+        for (let t = 0.2; t < 0.9; t += 0.24) {
+          const mx = x0 * (1 - t) * (1 - t) + 2 * (1 - t) * t * ((x0 + x1) / 2 + bend) + t * t * x1;
+          const my = y0 * (1 - t) * (1 - t) + 2 * (1 - t) * t * ((y0 + y1) / 2) + t * t * y1;
+          c.beginPath();
+          c.ellipse(mx + 4, my - 2, 5, 2.2, t * 2, 0, Math.PI * 2);
+          c.fill();
+        }
+      };
+      vine(PLAY_LEFT, 92, 64, 172, 22, 'rgba(52, 211, 153, 0.3)');
+      vine(PLAY_LEFT + 4, 300, 36, 362, -14, 'rgba(110, 231, 183, 0.26)');
+      vine(PLAY_LEFT + 2, 512, 46, 566, 16, 'rgba(52, 211, 153, 0.28)');
+      vine(PLAY_RIGHT, 96, 476, 176, -22, 'rgba(52, 211, 153, 0.3)');
+      vine(PLAY_RIGHT - 2, 320, 506, 382, 14, 'rgba(110, 231, 183, 0.26)');
+      vine(PLAY_RIGHT - 2, 500, 494, 560, -16, 'rgba(52, 211, 153, 0.28)');
+      for (const [x, y, col] of [
+        [56, 208, 'rgba(110, 231, 183, 0.5)'],
+        [486, 220, 'rgba(163, 230, 53, 0.46)'],
+        [48, 444, 'rgba(45, 212, 191, 0.44)'],
+        [492, 436, 'rgba(110, 231, 183, 0.48)'],
+        [58, 692, 'rgba(163, 230, 53, 0.42)'],
+        [482, 686, 'rgba(45, 212, 191, 0.42)'],
+      ] as const) {
+        drawArenaGlow(c, x, y, 28, alphaColor(col, 0.32));
+        c.fillStyle = col;
+        c.beginPath();
+        c.arc(x, y, 4.2, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(236, 253, 245, 0.45)';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(x, y, 8, 0, Math.PI * 2);
+        c.stroke();
+      }
+      break;
+    }
+    case 'ziggurat': {
+      const obelisk = (x: number, baseY: number, h: number, w: number, up: boolean) => {
+        const dir = up ? -1 : 1;
+        drawArenaGlow(c, x, baseY + dir * h * 0.5, 40, 'rgba(251, 191, 36, 0.16)');
+        c.beginPath();
+        c.moveTo(x - w, baseY);
+        c.lineTo(x - w * 0.72, baseY + dir * h * 0.82);
+        c.lineTo(x, baseY + dir * h);
+        c.lineTo(x + w * 0.72, baseY + dir * h * 0.82);
+        c.lineTo(x + w, baseY);
+        c.closePath();
+        const g = c.createLinearGradient(x - w, baseY, x + w, baseY + dir * h);
+        g.addColorStop(0, 'rgba(253, 230, 138, 0.86)');
+        g.addColorStop(0.5, 'rgba(245, 158, 11, 0.8)');
+        g.addColorStop(1, 'rgba(120, 53, 15, 0.9)');
+        c.fillStyle = g;
+        c.fill();
+        c.strokeStyle = 'rgba(66, 32, 6, 0.9)';
+        c.lineWidth = 1.4;
+        c.stroke();
+        c.fillStyle = 'rgba(255, 251, 235, 0.72)';
+        c.beginPath();
+        c.moveTo(x, baseY + dir * (h - 7));
+        c.lineTo(x + 3.4, baseY + dir * (h - 12));
+        c.lineTo(x, baseY + dir * (h - 17));
+        c.lineTo(x - 3.4, baseY + dir * (h - 12));
+        c.closePath();
+        c.fill();
+      };
+      obelisk(46, 322, 52, 9, true);
+      obelisk(494, 322, 52, 9, true);
+      obelisk(46, 512, 48, 8, true);
+      obelisk(494, 512, 48, 8, true);
+      for (const [x, y] of [
+        [48, 64],
+        [492, 64],
+        [48, 756],
+        [492, 756],
+      ] as const) {
+        drawArenaGlow(c, x, y, 34, 'rgba(253, 224, 71, 0.22)');
+        c.strokeStyle = 'rgba(254, 243, 199, 0.56)';
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.arc(x, y, 11, 0, Math.PI * 2);
+        c.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI * i) / 4;
+          c.beginPath();
+          c.moveTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14);
+          c.lineTo(x + Math.cos(a) * 20, y + Math.sin(a) * 20);
+          c.stroke();
+        }
+        c.fillStyle = 'rgba(254, 243, 199, 0.72)';
+        c.beginPath();
+        c.arc(x, y, 4.2, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    }
+    case 'astral': {
+      const portal = (x: number, y: number, col: string) => {
+        drawArenaGlow(c, x, y, 40, alphaColor(col, 0.18));
+        c.save();
+        c.translate(x, y);
+        c.rotate(-0.35);
+        c.strokeStyle = alphaColor(col, 0.4);
+        c.lineWidth = 1.6;
+        c.setLineDash([9, 6]);
+        c.beginPath();
+        c.ellipse(0, 0, 26, 14, 0, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.strokeStyle = alphaColor(col, 0.28);
+        c.beginPath();
+        c.ellipse(0, 0, 17, 9, 0, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+      };
+      portal(52, 318, '#f0abfc');
+      portal(488, 318, '#c4b5fd');
+      portal(52, 520, '#c4b5fd');
+      portal(488, 520, '#f0abfc');
+      for (const [x, y, col] of [
+        [48, 62, '#f0abfc'],
+        [492, 62, '#c4b5fd'],
+        [48, 756, '#c4b5fd'],
+        [492, 756, '#f0abfc'],
+      ] as const) {
+        drawArenaGlow(c, x, y, 32, alphaColor(col, 0.2));
+        c.strokeStyle = alphaColor(col, 0.44);
+        c.lineWidth = 1.3;
+        drawPolygon(c, x, y, 13, 4, Math.PI / 4);
+        c.stroke();
+        drawPolygon(c, x, y, 6, 4, 0);
+        c.fillStyle = alphaColor(col, 0.5);
+        c.fill();
+      }
+      c.strokeStyle = 'rgba(196, 181, 253, 0.1)';
+      c.lineWidth = 0.8;
+      c.beginPath();
+      c.moveTo(60, 330);
+      c.lineTo(120, 360);
+      c.moveTo(480, 330);
+      c.lineTo(420, 360);
+      c.moveTo(60, 508);
+      c.lineTo(120, 478);
+      c.moveTo(480, 508);
+      c.lineTo(420, 478);
+      c.stroke();
+      break;
+    }
+    case 'dunes': {
+      const dune = (x: number, y: number, sx: number, sy: number, col: string) => {
+        c.beginPath();
+        c.moveTo(x, y);
+        c.bezierCurveTo(x + 26 * sx, y - 22 * sy, x + 58 * sx, y + 12 * sy, x + 96 * sx, y - 8 * sy);
+        c.bezierCurveTo(x + 62 * sx, y + 26 * sy, x + 22 * sx, y + 28 * sy, x, y + 22 * sy);
+        c.closePath();
+        c.fillStyle = col;
+        c.fill();
+      };
+      dune(PLAY_LEFT, 108, 1, 1, 'rgba(251, 191, 36, 0.11)');
+      dune(PLAY_RIGHT, 116, -1, 1, 'rgba(251, 191, 36, 0.1)');
+      dune(PLAY_LEFT, 660, 1, 1, 'rgba(251, 113, 133, 0.1)');
+      dune(PLAY_RIGHT, 668, -1, 1, 'rgba(251, 113, 133, 0.09)');
+      dune(PLAY_LEFT, 300, 1.2, 1, 'rgba(253, 186, 116, 0.075)');
+      dune(PLAY_RIGHT, 470, -1.2, 1, 'rgba(253, 186, 116, 0.075)');
+      for (const [x, y] of [
+        [56, 66],
+        [484, 754],
+      ] as const) {
+        drawArenaGlow(c, x, y, 44, 'rgba(253, 224, 71, 0.22)');
+        c.fillStyle = 'rgba(254, 240, 138, 0.5)';
+        c.beginPath();
+        c.arc(x, y, 13, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(254, 240, 138, 0.34)';
+        c.lineWidth = 1.2;
+        for (let i = 0; i < 10; i++) {
+          const a = (Math.PI * i) / 5;
+          c.beginPath();
+          c.moveTo(x + Math.cos(a) * 18, y + Math.sin(a) * 18);
+          c.lineTo(x + Math.cos(a) * 25, y + Math.sin(a) * 25);
+          c.stroke();
+        }
+      }
+      for (const [x, y, w, h] of [
+        [40, 300, 15, 42],
+        [486, 300, 15, 42],
+        [40, 548, 15, 34],
+        [486, 556, 15, 34],
+      ] as const) {
+        c.fillStyle = 'rgba(120, 53, 15, 0.86)';
+        c.strokeStyle = 'rgba(253, 186, 116, 0.62)';
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x, y, w, h, 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = 'rgba(254, 243, 199, 0.72)';
+        drawPolygon(c, x + w / 2, y - 5, 7, 4, Math.PI / 4);
+        c.fill();
+      }
+      break;
+    }
+    case 'neon': {
+      for (const side of [0, 1]) {
+        const baseX = side === 0 ? PLAY_LEFT : PLAY_RIGHT;
+        for (let i = 0; i < 11; i++) {
+          const y = 216 + i * 34;
+          const h = 16 + ((i * 37) % 22);
+          const w = 24 + ((i * 53) % 26);
+          const x = side === 0 ? baseX + 4 : baseX - 4 - w;
+          c.fillStyle = i % 3 === 0 ? 'rgba(15, 9, 34, 0.82)' : 'rgba(10, 8, 28, 0.74)';
+          c.strokeStyle = i % 2 === 0 ? 'rgba(244, 114, 182, 0.34)' : 'rgba(34, 211, 238, 0.32)';
+          c.lineWidth = 1;
+          c.fillRect(x, y, w, h + 28);
+          c.strokeRect(x, y, w, h + 28);
+          for (let row = 0; row < 3; row++) {
+            c.fillStyle = row % 2 === 0 ? 'rgba(244, 114, 182, 0.42)' : 'rgba(34, 211, 238, 0.4)';
+            c.fillRect(x + 4, y + 5 + row * 7, Math.max(3, w - 12 - row * 4), 1.6);
+          }
+          c.fillStyle = i % 2 === 0 ? 'rgba(244, 114, 182, 0.62)' : 'rgba(34, 211, 238, 0.62)';
+          c.fillRect(x + 2, y - 2, w - 4, 1.8);
+        }
+        const bx = side === 0 ? baseX + 10 : baseX - 48;
+        for (const [y, col, h] of [
+          [270, 'rgba(244, 114, 182, 0.34)', 46],
+          [470, 'rgba(34, 211, 238, 0.32)', 40],
+        ] as const) {
+          drawArenaGlow(c, bx + 19, y + h / 2, 32, col);
+          c.fillStyle = 'rgba(4, 3, 14, 0.8)';
+          c.strokeStyle = col;
+          c.lineWidth = 1.4;
+          c.fillRect(bx, y, 38, h);
+          c.strokeRect(bx, y, 38, h);
+          for (let k = 0; k < 4; k++) {
+            c.fillStyle = k % 2 === 0 ? 'rgba(244, 114, 182, 0.5)' : 'rgba(34, 211, 238, 0.46)';
+            c.fillRect(bx + 5, y + 7 + k * 9, 28 - k * 4, 2);
+          }
+        }
+      }
+      c.strokeStyle = 'rgba(34, 211, 238, 0.12)';
+      c.lineWidth = 0.9;
+      for (let i = 0; i < 8; i++) {
+        c.beginPath();
+        c.moveTo(PLAY_LEFT + 8, 100 + i * 16);
+        c.lineTo(PLAY_LEFT + 70 - i * 4, 100 + i * 16);
+        c.moveTo(PLAY_RIGHT - 8, 700 - i * 16);
+        c.lineTo(PLAY_RIGHT - 70 + i * 4, 700 - i * 16);
+        c.stroke();
+      }
+      break;
+    }
+    case 'clockwork': {
+      for (const [x, y, r, teeth] of [
+        [48, 64, 29, 10],
+        [492, 70, 24, 9],
+        [46, 322, 38, 12],
+        [494, 338, 30, 10],
+        [44, 520, 28, 9],
+        [496, 512, 36, 12],
+        [48, 752, 26, 9],
+        [492, 748, 32, 10],
+      ] as const) {
+        drawGear(c, x, y, r, teeth, 'rgba(52, 40, 24, 0.82)', 'rgba(214, 178, 106, 0.42)');
+        drawGear(c, x, y, r * 0.46, teeth - 2, 'rgba(24, 20, 16, 0.8)', 'rgba(94, 234, 212, 0.32)');
+      }
+      for (const [x, y, w, h] of [
+        [30, 206, 14, 104],
+        [496, 188, 14, 108],
+        [30, 430, 14, 96],
+        [496, 420, 14, 102],
+      ] as const) {
+        c.fillStyle = 'rgba(34, 28, 20, 0.86)';
+        c.strokeStyle = 'rgba(214, 178, 106, 0.36)';
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x, y, w, h, 5);
+        c.fill();
+        c.stroke();
+        c.fillStyle = 'rgba(94, 234, 212, 0.38)';
+        for (let k = 0; k < 5; k++) c.fillRect(x + 3, y + 10 + k * 18, w - 6, 1.6);
+      }
+      break;
+    }
+    case 'abyss': {
+      const coral = (x: number, y: number, dir: number, col: string) => {
+        drawArenaGlow(c, x, y, 34, alphaColor(col, 0.18));
+        c.strokeStyle = col;
+        c.lineCap = 'round';
+        for (let i = -1; i <= 1; i++) {
+          c.lineWidth = 2.4;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.bezierCurveTo(x + dir * 8, y - 16, x + dir * (16 + i * 7), y - 26, x + dir * (20 + i * 9), y - 42);
+          c.stroke();
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.moveTo(x + dir * (13 + i * 4), y - 24);
+          c.lineTo(x + dir * (26 + i * 8), y - 34);
+          c.stroke();
+          c.fillStyle = alphaColor(col, 0.45);
+          c.beginPath();
+          c.arc(x + dir * (20 + i * 9), y - 43, 2.6, 0, Math.PI * 2);
+          c.fill();
+        }
+      };
+      for (const [x, y, dir, col] of [
+        [44, 96, 1, 'rgba(251, 113, 133, 0.46)'],
+        [496, 104, -1, 'rgba(253, 164, 175, 0.44)'],
+        [40, 320, 1, 'rgba(45, 212, 191, 0.42)'],
+        [500, 332, -1, 'rgba(94, 234, 212, 0.42)'],
+        [42, 618, 1, 'rgba(253, 164, 175, 0.4)'],
+        [498, 628, -1, 'rgba(251, 113, 133, 0.4)'],
+        [46, 750, 1, 'rgba(45, 212, 191, 0.44)'],
+        [494, 748, -1, 'rgba(94, 234, 212, 0.42)'],
+      ] as const) {
+        coral(x, y, dir, col);
+      }
+      c.strokeStyle = 'rgba(94, 234, 212, 0.22)';
+      c.lineWidth = 2;
+      for (const [x, y0, y1, amp] of [
+        [56, 170, 250, 7],
+        [484, 190, 270, 7],
+        [54, 430, 500, 6],
+        [486, 420, 490, 6],
+      ] as const) {
+        c.beginPath();
+        c.moveTo(x, y0);
+        for (let y = y0; y <= y1; y += 10) {
+          c.lineTo(x + Math.sin(y * 0.12) * amp, y);
+        }
+        c.stroke();
+      }
+      for (const [x, y, r] of [
+        [64, 240, 3],
+        [478, 256, 2.4],
+        [50, 470, 2.6],
+        [492, 470, 3.2],
+        [58, 690, 2.4],
+        [482, 700, 2.8],
+      ] as const) {
+        drawArenaGlow(c, x, y, 16, 'rgba(94, 234, 212, 0.22)');
+        c.fillStyle = 'rgba(167, 243, 208, 0.5)';
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+        c.lineWidth = 0.7;
+        c.stroke();
+      }
+      break;
+    }
+    case 'storm': {
+      const bolt = (x: number, y: number, len: number, col: string) => {
+        drawArenaGlow(c, x, y + len * 0.5, 40, alphaColor(col, 0.2));
+        c.strokeStyle = col;
+        c.lineWidth = 2.4;
+        c.lineJoin = 'round';
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + 12, y + len * 0.28);
+        c.lineTo(x - 4, y + len * 0.38);
+        c.lineTo(x + 12, y + len * 0.68);
+        c.lineTo(x + 2, y + len * 0.82);
+        c.lineTo(x + 14, y + len);
+        c.stroke();
+        c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        c.lineWidth = 0.9;
+        c.stroke();
+      };
+      bolt(38, 54, 74, 'rgba(253, 224, 71, 0.44)');
+      bolt(500, 62, 66, 'rgba(147, 197, 253, 0.44)');
+      bolt(36, 290, 60, 'rgba(147, 197, 253, 0.36)');
+      bolt(504, 310, 64, 'rgba(253, 224, 71, 0.36)');
+      bolt(42, 522, 62, 'rgba(253, 224, 71, 0.34)');
+      bolt(498, 512, 58, 'rgba(147, 197, 253, 0.34)');
+      bolt(44, 700, 68, 'rgba(147, 197, 253, 0.4)');
+      bolt(496, 696, 64, 'rgba(253, 224, 71, 0.4)');
+      const spire = (x: number, baseY: number, h: number, w: number, up: boolean) => {
+        const d = up ? -1 : 1;
+        c.beginPath();
+        c.moveTo(x - w, baseY);
+        c.lineTo(x, baseY + d * h);
+        c.lineTo(x + w, baseY);
+        c.closePath();
+        c.fillStyle = 'rgba(10, 16, 40, 0.82)';
+        c.fill();
+        c.strokeStyle = 'rgba(147, 197, 253, 0.42)';
+        c.lineWidth = 1.2;
+        c.stroke();
+        c.fillStyle = 'rgba(253, 224, 71, 0.6)';
+        c.beginPath();
+        c.arc(x, baseY + d * (h - 6), 2.4, 0, Math.PI * 2);
+        c.fill();
+      };
+      for (const [x, y, h, w] of [
+        [48, 140, 26, 8],
+        [490, 148, 24, 8],
+        [48, 640, 24, 8],
+        [492, 650, 26, 8],
+      ] as const) {
+        spire(x, y, h, w, y < ARENA_H / 2);
+      }
+      break;
+    }
+    case 'aurora': {
+      const ribbon = (x: number, y: number, dir: number, colA: string, colB: string, phase: number) => {
+        const g = c.createLinearGradient(x, y, x + dir * 150, y - 44);
+        g.addColorStop(0, alphaColor(colA, 0.14));
+        g.addColorStop(0.5, alphaColor(colB, 0.2));
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(x, y + 16);
+        c.bezierCurveTo(x + dir * 42, y - 24 + phase, x + dir * 92, y + 22 - phase, x + dir * 152, y - 34);
+        c.lineTo(x + dir * 146, y + 2);
+        c.bezierCurveTo(x + dir * 90, y + 42 - phase, x + dir * 44, y - 4 + phase, x, y + 44);
+        c.closePath();
+        c.fill();
+      };
+      ribbon(PLAY_LEFT, 74, 1, '#6ee7b7', '#a78bfa', 6);
+      ribbon(PLAY_RIGHT, 82, -1, '#a78bfa', '#6ee7b7', 8);
+      ribbon(PLAY_LEFT, 650, 1, '#a78bfa', '#67e8f9', 8);
+      ribbon(PLAY_RIGHT, 658, -1, '#6ee7b7', '#a78bfa', 6);
+      for (const [x, y, s] of [
+        [46, 196, 0.7],
+        [496, 206, 0.7],
+        [42, 360, 0.9],
+        [500, 356, 0.9],
+        [44, 486, 0.72],
+        [498, 480, 0.72],
+        [44, 590, 0.6],
+        [496, 600, 0.64],
+      ] as const) {
+        drawCrystalCluster(c, x, y, s, '#ecfdf5', '#86efac', '#0f766e', '#c4b5fd');
+      }
+      for (const [x, y] of [
+        [68, 120],
+        [474, 128],
+        [74, 610],
+        [468, 620],
+      ] as const) {
+        c.fillStyle = 'rgba(236, 253, 245, 0.62)';
+        drawPolygon(c, x, y, 2.8, 4, 0.4);
+        c.fill();
+      }
+      break;
+    }
+  }
+}
+
+/** Arena-specific architecture drawn over the outer frame/edges of the map. */
+function drawArenaEdge(c: CanvasRenderingContext2D, arena: ArenaTheme): void {
+  switch (arena.edgeStyle) {
+    case 'armored': {
+      for (const [x, y] of [
+        [2, 0],
+        [512, 0],
+        [2, 792],
+        [512, 792],
+      ] as const) {
+        c.fillStyle = arena.wallStops[1];
+        c.strokeStyle = arena.wallStops[0];
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x, y, 26, 28, 4);
+        c.fill();
+        c.stroke();
+        c.fillStyle = arena.cornerTop;
+        c.globalAlpha = 0.72;
+        c.fillRect(x + 5, y + 5, 16, 2.2);
+        c.globalAlpha = 1;
+        c.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        c.beginPath();
+        c.arc(x + 8, y + 14, 1.7, 0, Math.PI * 2);
+        c.arc(x + 18, y + 14, 1.7, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (let y = 62; y < 780; y += 46) {
+        c.fillStyle = 'rgba(148, 163, 184, 0.5)';
+        c.beginPath();
+        c.arc(8, y, 1.8, 0, Math.PI * 2);
+        c.arc(532, y, 1.8, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = 'rgba(2, 6, 16, 0.6)';
+        c.fillRect(4, y - 1, 8, 2);
+        c.fillRect(528, y - 1, 8, 2);
+      }
+      break;
+    }
+    case 'crystal': {
+      for (const [x, y, s] of [
+        [8, 8, 0.8],
+        [532, 8, 0.8],
+        [8, 812, 0.8],
+        [532, 812, 0.8],
+        [10, 180, 0.55],
+        [530, 190, 0.55],
+        [10, 640, 0.55],
+        [530, 632, 0.55],
+      ] as const) {
+        drawCrystalCluster(c, x, y, s, '#f0f9ff', '#a5f3fc', '#0e7490', '#e0f2fe');
+      }
+      c.strokeStyle = 'rgba(224, 242, 254, 0.46)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(34, 12);
+      c.lineTo(140, 12);
+      c.moveTo(400, 12);
+      c.lineTo(506, 12);
+      c.moveTo(34, 808);
+      c.lineTo(140, 808);
+      c.moveTo(400, 808);
+      c.lineTo(506, 808);
+      c.stroke();
+      break;
+    }
+    case 'magma': {
+      const tooth = (x: number, y: number, w: number, h: number) => {
+        c.beginPath();
+        c.moveTo(x - w, y);
+        c.lineTo(x, y - h);
+        c.lineTo(x + w, y);
+        c.closePath();
+        c.fillStyle = 'rgba(28, 12, 7, 0.94)';
+        c.fill();
+        c.strokeStyle = 'rgba(251, 146, 60, 0.62)';
+        c.lineWidth = 1.2;
+        c.stroke();
+      };
+      for (let x = 60; x <= 480; x += 60) {
+        tooth(x, 14, 16, 13);
+        tooth(x + 28, 20, 11, 8);
+        tooth(x, 806, 16, 13);
+        tooth(x + 28, 800, 11, 8);
+      }
+      for (let y = 100; y <= 720; y += 72) {
+        tooth(12, y, 14, 12);
+        tooth(528, y + 24, 14, 12);
+      }
+      c.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+      c.lineWidth = 1.4;
+      for (const [x1, y1, x2, y2] of [
+        [26, 30, 126, 30],
+        [414, 30, 514, 30],
+        [26, 790, 126, 790],
+        [414, 790, 514, 790],
+      ] as Array<[number, number, number, number]>) {
+        c.beginPath();
+        c.moveTo(x1, y1 - 10);
+        c.lineTo(x2, y2 - 10);
+        c.stroke();
+      }
+      break;
+    }
+    case 'bio': {
+      for (const [y, dir] of [
+        [70, 1],
+        [210, -1],
+        [350, 1],
+        [490, -1],
+        [630, 1],
+        [760, -1],
+      ] as const) {
+        c.strokeStyle = 'rgba(52, 211, 153, 0.46)';
+        c.lineWidth = 2.4;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(4, y);
+        c.bezierCurveTo(22, y + dir * 16, 24, y + dir * 34, 10, y + dir * 48);
+        c.stroke();
+        c.fillStyle = 'rgba(110, 231, 183, 0.62)';
+        c.beginPath();
+        c.arc(10, y + dir * 48, 3.2, 0, Math.PI * 2);
+        c.fill();
+        c.beginPath();
+        c.moveTo(530, y + 20);
+        c.bezierCurveTo(514, y + 20 + dir * 14, 512, y + 36 + dir * 14, 528, y + 48 + dir * 14);
+        c.stroke();
+        c.beginPath();
+        c.arc(528, y + 48 + dir * 14, 3.2, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (const [x, y] of [
+        [10, 42],
+        [530, 48],
+        [10, 700],
+        [530, 706],
+      ] as const) {
+        c.fillStyle = 'rgba(6, 78, 59, 0.88)';
+        c.strokeStyle = 'rgba(52, 211, 153, 0.56)';
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x - 9, y - 14, 18, 28, 9);
+        c.fill();
+        c.stroke();
+        c.fillStyle = 'rgba(163, 230, 53, 0.7)';
+        c.beginPath();
+        c.arc(x, y, 2.6, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    }
+    case 'temple': {
+      for (const [x, y, flip] of [
+        [0, 0, 1],
+        [510, 0, -1],
+        [0, 792, 1],
+        [510, 792, -1],
+      ] as const) {
+        for (let step = 0; step < 4; step++) {
+          c.fillStyle = step % 2 === 0 ? 'rgba(245, 158, 11, 0.8)' : 'rgba(120, 53, 15, 0.9)';
+          c.strokeStyle = 'rgba(66, 32, 6, 0.9)';
+          c.lineWidth = 1.1;
+          const w = 30 - step * 5;
+          const x0 = flip === 1 ? x + step * 4 : x + 30 - step * 4 - w;
+          drawRoundedRect(c, x0, y + step * 4, w, 8, 2);
+          c.fill();
+          c.stroke();
+        }
+      }
+      for (const [x, y] of [
+        [270, 8],
+        [270, 812],
+      ] as const) {
+        drawArenaGlow(c, x, y, 30, 'rgba(251, 191, 36, 0.28)');
+        c.fillStyle = 'rgba(254, 243, 199, 0.82)';
+        drawPolygon(c, x, y, 7, 4, Math.PI / 4);
+        c.fill();
+        c.strokeStyle = 'rgba(251, 191, 36, 0.8)';
+        c.lineWidth = 1.4;
+        drawPolygon(c, x, y, 12, 8, Math.PI / 8);
+        c.stroke();
+      }
+      for (const [x, y] of [
+        [8, 250],
+        [532, 270],
+        [8, 550],
+        [532, 570],
+      ] as const) {
+        c.fillStyle = 'rgba(120, 53, 15, 0.9)';
+        c.strokeStyle = 'rgba(253, 224, 71, 0.66)';
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x - 6, y - 18, 12, 36, 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = 'rgba(254, 243, 199, 0.8)';
+        c.fillRect(x - 2, y - 12, 4, 24);
+      }
+      break;
+    }
+    case 'astral': {
+      for (const [x, y, col] of [
+        [14, 14, '#f0abfc'],
+        [526, 14, '#c4b5fd'],
+        [14, 806, '#c4b5fd'],
+        [526, 806, '#f0abfc'],
+      ] as const) {
+        drawArenaGlow(c, x, y, 34, alphaColor(col, 0.28));
+        c.strokeStyle = alphaColor(col, 0.68);
+        c.lineWidth = 1.6;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.arc(x, y, 13, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = alphaColor(col, 0.78);
+        drawPolygon(c, x, y, 4.4, 4, Math.PI / 4);
+        c.fill();
+      }
+      c.strokeStyle = 'rgba(216, 180, 254, 0.34)';
+      c.lineWidth = 1.3;
+      c.setLineDash([3, 9]);
+      drawRoundedRect(c, 20, 18, 500, 784, 12);
+      c.stroke();
+      c.setLineDash([]);
+      for (const [x, y] of [
+        [270, 8],
+        [270, 812],
+        [8, 410],
+        [532, 410],
+      ] as const) {
+        c.fillStyle = 'rgba(253, 224, 71, 0.62)';
+        drawPolygon(c, x, y, 4, 4, 0);
+        c.fill();
+      }
+      break;
+    }
+    case 'sandstone': {
+      for (let x = 36; x <= 504; x += 42) {
+        c.fillStyle = x % 84 === 36 ? 'rgba(180, 83, 9, 0.78)' : 'rgba(120, 53, 15, 0.84)';
+        c.strokeStyle = 'rgba(253, 186, 116, 0.48)';
+        c.lineWidth = 1;
+        c.fillRect(x, 3, 24, 12);
+        c.strokeRect(x, 3, 24, 12);
+        c.fillStyle = 'rgba(120, 53, 15, 0.82)';
+        c.fillRect(x + 6, 805, 24, 12);
+        c.strokeRect(x + 6, 805, 24, 12);
+      }
+      for (const [x, y, w, h] of [
+        [0, 0, 32, 20],
+        [508, 0, 32, 20],
+        [0, 800, 32, 20],
+        [508, 800, 32, 20],
+      ] as const) {
+        c.fillStyle = 'rgba(120, 53, 15, 0.92)';
+        c.strokeStyle = 'rgba(253, 186, 116, 0.66)';
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x, y, w, h, 3);
+        c.fill();
+        c.stroke();
+        c.strokeStyle = 'rgba(66, 32, 6, 0.7)';
+        c.beginPath();
+        c.moveTo(x + 8, y + 6);
+        c.lineTo(x + 14, y + 13);
+        c.lineTo(x + 21, y + 9);
+        c.stroke();
+      }
+      break;
+    }
+    case 'circuit': {
+      c.strokeStyle = 'rgba(244, 114, 182, 0.68)';
+      c.lineWidth = 2;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      for (const [sx, sy, dx, dy] of [
+        [22, 20, 1, 1],
+        [518, 20, -1, 1],
+        [22, 800, 1, -1],
+        [518, 800, -1, -1],
+      ] as readonly [number, number, number, number][]) {
+        c.beginPath();
+        c.moveTo(sx, sy + dy * 10);
+        c.lineTo(sx, sy);
+        c.lineTo(sx + dx * 28, sy);
+        c.lineTo(sx + dx * 28, sy + dy * 16);
+        c.lineTo(sx + dx * 58, sy + dy * 16);
+        c.stroke();
+        c.fillStyle = 'rgba(34, 211, 238, 0.88)';
+        c.beginPath();
+        c.arc(sx + dx * 58, sy + dy * 16, 2.6, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (let y = 110; y < 730; y += 90) {
+        c.strokeStyle = 'rgba(34, 211, 238, 0.48)';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(8, y);
+        c.lineTo(16, y);
+        c.lineTo(16, y + 18);
+        c.stroke();
+        c.fillStyle = 'rgba(244, 114, 182, 0.7)';
+        c.beginPath();
+        c.arc(16, y + 18, 2.4, 0, Math.PI * 2);
+        c.fill();
+        c.beginPath();
+        c.moveTo(532, y + 40);
+        c.lineTo(524, y + 40);
+        c.lineTo(524, y + 22);
+        c.stroke();
+        c.beginPath();
+        c.arc(524, y + 22, 2.4, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.strokeStyle = 'rgba(244, 114, 182, 0.4)';
+      c.lineWidth = 1.4;
+      c.strokeRect(3, 3, 534, 814);
+      break;
+    }
+    case 'riveted': {
+      for (const [x, y] of [
+        [2, 2],
+        [512, 2],
+        [2, 794],
+        [512, 794],
+      ] as const) {
+        c.fillStyle = 'rgba(68, 52, 30, 0.94)';
+        c.strokeStyle = 'rgba(214, 178, 106, 0.62)';
+        c.lineWidth = 1.2;
+        drawRoundedRect(c, x, y, 26, 24, 3);
+        c.fill();
+        c.stroke();
+        for (const [rx, ry] of [
+          [6, 6],
+          [20, 6],
+          [6, 18],
+          [20, 18],
+        ] as const) {
+          c.fillStyle = 'rgba(253, 224, 71, 0.62)';
+          c.beginPath();
+          c.arc(x + rx, y + ry, 1.8, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      for (let y = 46; y < 790; y += 38) {
+        c.fillStyle = 'rgba(214, 178, 106, 0.52)';
+        c.beginPath();
+        c.arc(8, y, 1.7, 0, Math.PI * 2);
+        c.arc(532, y, 1.7, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (const x of [70, 200, 340, 470]) {
+        drawGear(c, x, 10, 9, 7, 'rgba(68, 52, 30, 0.9)', 'rgba(214, 178, 106, 0.55)');
+        drawGear(c, x + 16, 810, 9, 7, 'rgba(68, 52, 30, 0.9)', 'rgba(214, 178, 106, 0.55)');
+      }
+      break;
+    }
+    case 'coral': {
+      const branch = (x: number, y: number, dir: number) => {
+        c.lineCap = 'round';
+        for (let i = -1; i <= 1; i++) {
+          c.strokeStyle = i === 0 ? 'rgba(251, 113, 133, 0.62)' : 'rgba(45, 212, 191, 0.56)';
+          c.lineWidth = 2.2;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.quadraticCurveTo(x + dir * 8, y + 10 + i * 6, x + dir * (12 + i * 4), y + 22 + i * 10);
+          c.stroke();
+          c.fillStyle = 'rgba(253, 164, 175, 0.7)';
+          c.beginPath();
+          c.arc(x + dir * (12 + i * 4), y + 22 + i * 10, 2.4, 0, Math.PI * 2);
+          c.fill();
+        }
+      };
+      for (const [x, y, dir] of [
+        [8, 44, 1],
+        [532, 52, -1],
+        [8, 160, 1],
+        [532, 168, -1],
+        [8, 280, 1],
+        [532, 288, -1],
+        [8, 500, 1],
+        [532, 508, -1],
+        [8, 620, 1],
+        [532, 628, -1],
+        [8, 760, 1],
+        [532, 768, -1],
+      ] as const) {
+        branch(x, y, dir);
+      }
+      for (let y = 56; y < 780; y += 28) {
+        c.fillStyle = 'rgba(94, 234, 212, 0.44)';
+        c.beginPath();
+        c.arc(4, y, 1.8, 0, Math.PI * 2);
+        c.arc(536, y + 12, 1.8, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (const [x, y] of [
+        [16, 92],
+        [526, 100],
+        [14, 560],
+        [532, 570],
+      ] as const) {
+        c.fillStyle = 'rgba(8, 47, 54, 0.92)';
+        c.strokeStyle = 'rgba(94, 234, 212, 0.55)';
+        c.lineWidth = 1.1;
+        c.beginPath();
+        c.ellipse(x, y, 7, 10, 0.3, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        c.beginPath();
+        c.moveTo(x - 3, y - 5);
+        c.lineTo(x + 1, y + 5);
+        c.moveTo(x + 1, y - 5);
+        c.lineTo(x - 1, y + 5);
+        c.stroke();
+      }
+      break;
+    }
+    case 'storm': {
+      const spike = (x: number, y: number, w: number, h: number, dirX: number, dirY: number) => {
+        c.beginPath();
+        c.moveTo(x - w * dirY, y + h * dirX);
+        c.lineTo(x + w * dirY, y - h * dirX);
+        c.lineTo(x + dirX * h, y + dirY * h);
+        c.closePath();
+        c.fillStyle = 'rgba(12, 20, 48, 0.94)';
+        c.fill();
+        c.strokeStyle = 'rgba(147, 197, 253, 0.64)';
+        c.lineWidth = 1.2;
+        c.stroke();
+        c.fillStyle = 'rgba(253, 224, 71, 0.7)';
+        c.beginPath();
+        c.arc(x + dirX * (h - 4), y + dirY * (h - 4), 2.1, 0, Math.PI * 2);
+        c.fill();
+      };
+      for (const [x, y, w, h, dx, dy] of [
+        [26, 8, 10, 22, 0, 1],
+        [66, 8, 8, 16, 0, 1],
+        [474, 8, 8, 16, 0, 1],
+        [514, 8, 10, 22, 0, 1],
+        [26, 812, 10, 22, 0, -1],
+        [66, 812, 8, 16, 0, -1],
+        [474, 812, 8, 16, 0, -1],
+        [514, 812, 10, 22, 0, -1],
+      ] as readonly [number, number, number, number, number, number][]) {
+        spike(x, y, w, h, dx, dy);
+      }
+      c.strokeStyle = 'rgba(253, 224, 71, 0.62)';
+      c.lineWidth = 1.8;
+      c.beginPath();
+      c.moveTo(100, 10);
+      c.lineTo(118, 16);
+      c.lineTo(126, 8);
+      c.lineTo(146, 14);
+      c.moveTo(394, 810);
+      c.lineTo(412, 804);
+      c.lineTo(422, 812);
+      c.lineTo(442, 806);
+      c.stroke();
+      c.strokeStyle = 'rgba(147, 197, 253, 0.36)';
+      c.lineWidth = 1.4;
+      c.setLineDash([8, 8]);
+      drawRoundedRect(c, 18, 16, 504, 788, 10);
+      c.stroke();
+      c.setLineDash([]);
+      break;
+    }
+    case 'aurora': {
+      const ribbonEdge = (x0: number, x1: number, y: number, colA: string, colB: string) => {
+        const g = c.createLinearGradient(x0, y, x1, y);
+        g.addColorStop(0, alphaColor(colA, 0));
+        g.addColorStop(0.25, alphaColor(colA, 0.46));
+        g.addColorStop(0.55, alphaColor(colB, 0.42));
+        g.addColorStop(0.8, alphaColor(colA, 0.3));
+        g.addColorStop(1, alphaColor(colA, 0));
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(x0, y);
+        c.bezierCurveTo(x0 + 120, y - 16, x1 - 160, y + 18, x1, y + 4);
+        c.lineTo(x1, y + 10);
+        c.bezierCurveTo(x1 - 160, y + 26, x0 + 120, y - 8, x0, y + 6);
+        c.closePath();
+        c.fill();
+      };
+      ribbonEdge(24, 516, 5, '#6ee7b7', '#a78bfa');
+      ribbonEdge(24, 516, 812, '#a78bfa', '#67e8f9');
+      for (const [x, y, s] of [
+        [8, 8, 0.6],
+        [532, 8, 0.6],
+        [8, 812, 0.6],
+        [532, 812, 0.6],
+        [10, 180, 0.46],
+        [530, 190, 0.46],
+        [10, 630, 0.46],
+        [530, 640, 0.46],
+      ] as const) {
+        drawCrystalCluster(c, x, y, s, '#ecfdf5', '#86efac', '#0f766e', '#c4b5fd');
+      }
+      c.strokeStyle = 'rgba(216, 180, 254, 0.5)';
+      c.lineWidth = 1.3;
+      c.setLineDash([2, 7]);
+      drawRoundedRect(c, 20, 18, 500, 784, 12);
+      c.stroke();
+      c.setLineDash([]);
+      break;
+    }
   }
 }
 
@@ -308,11 +1576,24 @@ export class ArenaRenderer {
         }
         c.fillRect(tx + 1.2, ty + 1.2, tile - 2.4, tile - 2.4);
 
-        c.strokeStyle = arena.id === 'ziggurat'
-          ? 'rgba(253, 224, 71, 0.08)'
-          : arena.id === 'frost'
-            ? 'rgba(224, 242, 254, 0.095)'
-            : 'rgba(255, 255, 255, 0.038)';
+        c.strokeStyle =
+          arena.id === 'ziggurat'
+            ? 'rgba(253, 224, 71, 0.08)'
+            : arena.id === 'frost'
+              ? 'rgba(224, 242, 254, 0.095)'
+              : arena.id === 'neon'
+                ? 'rgba(244, 114, 182, 0.1)'
+                : arena.id === 'storm'
+                  ? 'rgba(147, 197, 253, 0.1)'
+                  : arena.id === 'aurora'
+                    ? 'rgba(110, 231, 183, 0.09)'
+                    : arena.id === 'dunes'
+                      ? 'rgba(253, 186, 116, 0.085)'
+                      : arena.id === 'clockwork'
+                        ? 'rgba(214, 178, 106, 0.075)'
+                        : arena.id === 'abyss'
+                          ? 'rgba(94, 234, 212, 0.085)'
+                          : 'rgba(255, 255, 255, 0.038)';
         c.lineWidth = 0.85;
         c.beginPath();
         c.moveTo(tx + 1.6, ty + tile - 1.8);
@@ -436,6 +1717,9 @@ export class ArenaRenderer {
       }
     }
 
+    // Arena-specific set dressing: crystals, ruins, city blocks, gears, coral, etc.
+    drawArenaDecor(c, arena);
+
     // Center court arena emblem inlaid in both halves
     for (const [cy, col] of [
       [282, arena.centerEmblemNorth],
@@ -443,7 +1727,14 @@ export class ArenaRenderer {
     ] as const) {
       c.strokeStyle = col;
       c.lineWidth = 1.6;
-      const sides = arena.glyphShape === 'sun' ? 8 : arena.glyphShape === 'star' ? 5 : 6;
+      const sides =
+        arena.glyphShape === 'sun' || arena.glyphShape === 'gear'
+          ? 8
+          : arena.glyphShape === 'star'
+            ? 5
+            : arena.glyphShape === 'grid'
+              ? 4
+              : 6;
       drawPolygon(c, ARENA_W / 2, cy, 48, sides, Math.PI / sides);
       c.stroke();
       drawTileGlyph(c, arena.glyphShape, ARENA_W / 2, cy, 29);
@@ -643,6 +1934,9 @@ export class ArenaRenderer {
       }
     }
 
+    // Arena-specific architecture framing the map edges
+    drawArenaEdge(c, arena);
+
     this.bgCache = off;
     this.cachedArenaId = arena.id;
   }
@@ -682,6 +1976,9 @@ export class ArenaRenderer {
       }
       ctx.restore();
     }
+
+    // 1.5 Live ambient flourishes that make each arena feel different in motion
+    this.drawArenaLive(ctx, arena, t);
 
     // 2. Live illuminated conduit rails reacting to surviving towers
     this.drawLiveConduits(ctx, engine, t);
@@ -851,6 +2148,228 @@ export class ArenaRenderer {
     }
 
     ctx.restore();
+  }
+
+
+  /** Animated arena-specific atmosphere: aurora ribbons, neon scan, storm flashes, gears. */
+  private drawArenaLive(ctx: CanvasRenderingContext2D, arena: ArenaTheme, t: number): void {
+    ctx.save();
+    switch (arena.decor) {
+      case 'aurora': {
+        ctx.globalCompositeOperation = 'lighter';
+        const ribbon = (x0: number, x1: number, baseY: number, phase: number, colA: string, colB: string) => {
+          const g = ctx.createLinearGradient(x0, 0, x1, 0);
+          g.addColorStop(0, alphaColor(colA, 0));
+          g.addColorStop(0.25, alphaColor(colA, 0.16));
+          g.addColorStop(0.55, alphaColor(colB, 0.18));
+          g.addColorStop(0.82, alphaColor(colA, 0.12));
+          g.addColorStop(1, alphaColor(colA, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          for (let x = x0; x <= x1; x += 14) {
+            const y = baseY + Math.sin(x * 0.018 + t * 0.7 + phase) * 12 + Math.sin(x * 0.045 - t * 0.4) * 5;
+            if (x === x0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          for (let x = x1; x >= x0; x -= 14) {
+            const y =
+              baseY + 26 + Math.sin(x * 0.018 + t * 0.7 + phase + 0.5) * 14 + Math.cos(x * 0.045 - t * 0.4) * 6;
+            ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fill();
+        };
+        ribbon(24, 516, 44, 0, '#6ee7b7', '#a78bfa');
+        ribbon(24, 516, 690, 2.4, '#a78bfa', '#67e8f9');
+        ctx.restore();
+        return;
+      }
+      case 'neon': {
+        ctx.globalCompositeOperation = 'lighter';
+        const scanY = 190 + ((t * 54) % 460);
+        const scan = ctx.createLinearGradient(0, scanY - 26, 0, scanY + 26);
+        scan.addColorStop(0, 'rgba(244, 114, 182, 0)');
+        scan.addColorStop(0.5, 'rgba(34, 211, 238, 0.16)');
+        scan.addColorStop(1, 'rgba(244, 114, 182, 0)');
+        ctx.fillStyle = scan;
+        ctx.fillRect(24, scanY - 26, 70, 52);
+        ctx.fillRect(446, scanY - 26, 70, 52);
+        const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+        for (const [x, dir] of [
+          [34, 1],
+          [506, -1],
+        ] as const) {
+          const g = ctx.createLinearGradient(x, 0, x + dir * 28, 0);
+          g.addColorStop(0, `rgba(34, 211, 238, ${0.12 + pulse * 0.12})`);
+          g.addColorStop(1, 'rgba(244, 114, 182, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(Math.min(x, x + dir * 28), 200, 28, 440);
+        }
+        ctx.restore();
+        return;
+      }
+      case 'storm': {
+        ctx.globalCompositeOperation = 'lighter';
+        const arcs: Array<[number, number, number, string]> = [
+          [40, 44, 0, 'rgba(253, 224, 71, 0.85)'],
+          [500, 48, 1.7, 'rgba(147, 197, 253, 0.85)'],
+          [36, 704, 3.1, 'rgba(147, 197, 253, 0.8)'],
+          [504, 712, 4.4, 'rgba(253, 224, 71, 0.8)'],
+        ];
+        for (const [x, y, phase, col] of arcs) {
+          const flash = Math.pow(Math.max(0, Math.sin(t * 2.1 + phase)), 10);
+          if (flash < 0.04) continue;
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = flash;
+          ctx.lineWidth = 2.6;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 11, y + 22);
+          ctx.lineTo(x - 3, y + 30);
+          ctx.lineTo(x + 13, y + 52);
+          ctx.lineTo(x + 4, y + 64);
+          ctx.lineTo(x + 16, y + 78);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+        return;
+      }
+      case 'forge': {
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.34 + 0.22 * Math.sin(t * 2.2);
+        for (const [x, y] of [
+          [42, 208],
+          [498, 214],
+          [44, 462],
+          [496, 468],
+          [46, 678],
+          [494, 676],
+        ] as const) {
+          drawArenaGlow(ctx, x, y, 42 + Math.sin(t * 1.7 + x) * 6, `rgba(249, 115, 22, ${pulse})`);
+        }
+        ctx.restore();
+        return;
+      }
+      case 'abyss': {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.16)';
+        ctx.lineWidth = 1.6;
+        for (const [x, y0, y1, phase] of [
+          [46, 196, 360, 0],
+          [494, 210, 372, 1.2],
+          [48, 452, 610, 2.3],
+          [492, 440, 600, 3.5],
+        ] as const) {
+          ctx.beginPath();
+          for (let y = y0; y <= y1; y += 9) {
+            const wave = Math.sin(y * 0.09 + t * 1.1 + phase) * (5 + Math.sin(t * 0.6 + y * 0.02) * 2);
+            const px = x + wave;
+            if (y === y0) ctx.moveTo(px, y);
+            else ctx.lineTo(px, y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+      case 'clockwork': {
+        drawGear(ctx, 46, 322, 38, 12, 'rgba(0, 0, 0, 0)', 'rgba(253, 224, 71, 0.18)', 1, t * 0.34);
+        drawGear(ctx, 496, 512, 36, 12, 'rgba(0, 0, 0, 0)', 'rgba(94, 234, 212, 0.16)', 1, -t * 0.28);
+        drawGear(ctx, 48, 64, 29, 10, 'rgba(0, 0, 0, 0)', 'rgba(253, 224, 71, 0.14)', 1, -t * 0.24);
+        drawGear(ctx, 492, 748, 32, 10, 'rgba(0, 0, 0, 0)', 'rgba(94, 234, 212, 0.14)', 1, t * 0.3);
+        ctx.restore();
+        return;
+      }
+      case 'bastion': {
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.14 + 0.1 * Math.sin(t * 2.4);
+        for (const [x, y, col] of [
+          [48, 66, arena.cornerTop],
+          [492, 66, arena.cornerTop],
+          [48, 754, arena.cornerBot],
+          [492, 754, arena.cornerBot],
+        ] as const) {
+          drawArenaGlow(ctx, x, y, 38 + Math.sin(t * 2 + x) * 5, alphaColor(col, pulse));
+        }
+        ctx.restore();
+        return;
+      }
+      case 'frost': {
+        ctx.globalCompositeOperation = 'lighter';
+        const sweep = (t * 34) % 360;
+        for (const offset of [0, 150]) {
+          const x = 24 + ((sweep + offset) % 460);
+          const g = ctx.createLinearGradient(x, 0, x + 44, 0);
+          g.addColorStop(0, 'rgba(224, 242, 254, 0)');
+          g.addColorStop(0.5, 'rgba(224, 242, 254, 0.12)');
+          g.addColorStop(1, 'rgba(224, 242, 254, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x, 30, 44, 260);
+          ctx.fillRect(x + 60, 530, 44, 260);
+        }
+        ctx.restore();
+        return;
+      }
+      case 'biolab': {
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.16 + 0.1 * Math.sin(t * 2.1);
+        for (const [x, y] of [
+          [56, 208],
+          [486, 220],
+          [48, 444],
+          [492, 436],
+          [58, 692],
+          [482, 686],
+        ] as const) {
+          drawArenaGlow(ctx, x, y, 24 + Math.sin(t * 1.6 + x) * 4, `rgba(110, 231, 183, ${pulse})`);
+        }
+        ctx.restore();
+        return;
+      }
+      case 'ziggurat': {
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.16 + 0.1 * Math.sin(t * 1.9);
+        for (const [x, y] of [
+          [48, 64],
+          [492, 64],
+          [48, 756],
+          [492, 756],
+          [46, 322],
+          [494, 322],
+          [46, 512],
+          [494, 512],
+        ] as const) {
+          drawArenaGlow(ctx, x, y, 26 + Math.sin(t * 1.5 + y) * 5, `rgba(253, 224, 71, ${pulse})`);
+        }
+        ctx.restore();
+        return;
+      }
+      case 'dunes': {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < 12; i++) {
+          const sideLeft = i % 2 === 0;
+          const baseX = sideLeft ? 34 : 506;
+          const dir = sideLeft ? 1 : -1;
+          const x = baseX + ((t * (16 + (i % 4) * 5) + i * 31) % 78) * dir;
+          const y = 196 + ((i * 47) % 430);
+          const len = 16 + (i % 3) * 7;
+          const alpha = 0.12 + 0.1 * Math.sin(t * 1.8 + i);
+          ctx.strokeStyle = `rgba(253, 224, 176, ${Math.max(0, alpha)})`;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + dir * len, y + 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+      default:
+        ctx.restore();
+        return;
+    }
   }
 
   private drawLiveConduits(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number): void {
