@@ -39,12 +39,17 @@ const DEFAULT_CORS_ORIGINS = [
   'capacitor://localhost',
 ];
 
+const CAPACITOR_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost'];
+
 function parseOrigins(value: string | undefined): string[] {
   const configured = value
     ?.split(',')
     .map((item) => item.trim())
     .filter(Boolean);
-  if (configured && configured.length > 0) return configured;
+  if (configured && configured.length > 0) {
+    // Native Capacitor WebViews must work even when CORS_ORIGINS is overridden.
+    return Array.from(new Set([...configured, ...CAPACITOR_ORIGINS]));
+  }
   return [...DEFAULT_CORS_ORIGINS];
 }
 
