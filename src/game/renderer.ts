@@ -2360,11 +2360,14 @@ export class ArenaRenderer {
     ctx.ellipse(u.x, u.y + u.radius * 0.45, shadowR, shadowR * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
     // Team ring lives on the ground too, so it never turns with a hull.
-    ctx.strokeStyle = u.team === 'blue' ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.55)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.ellipse(u.x, u.y + u.radius * 0.45, shadowR * 1.2, shadowR * 0.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    // Buildings stand still, so they only get the soft shadow (no ovals under them).
+    if (!u.isBuilding) {
+      ctx.strokeStyle = u.team === 'blue' ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + u.radius * 0.45, shadowR * 1.2, shadowR * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
     const stunJx = u.stunTimer > 0 ? Math.sin(t * 72 + u.id * 3.1) * 1.8 : 0;
     const stunJy = u.stunTimer > 0 ? Math.cos(t * 63 + u.id * 1.7) * 1.2 : 0;
@@ -4853,7 +4856,7 @@ export class ArenaRenderer {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
-      ctx.scale(2, 2);
+      ctx.scale(1.55, 1.55);
       const flick = 0.9 + Math.sin(t * 40 + p.id) * 0.15;
       // exhaust plume
       ctx.fillStyle = '#f97316';

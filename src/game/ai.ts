@@ -366,6 +366,55 @@ function findBestFlakTarget(
   return best && best.value >= threshold ? best : null;
 }
 
+function findBestRocketTarget(
+  team: Team,
+  units: Unit[],
+  towers: Tower[],
+  difficulty: Difficulty
+): { x: number; y: number; value: number } | null {
+  const enemy = getEnemyTeam(team);
+  const def = CARDS.rocket;
+  const radius = def.spellRadius ?? 110;
+  const dmg = def.damage ?? 780;
+  const towerDmg = dmg * (def.towerDamageMultiplier ?? 0.3);
+  const lead = difficulty === 'tactician' ? 0.8 : 0.4;
+
+  for (const t of towers) {
+    if (t.team === enemy && !t.destroyed && t.hp <= towerDmg) {
+      return { x: t.x, y: t.y, value: t.slot === 'citadel' ? 100 : 30 };
+    }
+  }
+
+  const targets = units.filter((u) => u.team === enemy && u.hp > 0);
+  if (targets.length === 0) return null;
+
+  let best: { x: number; y: number; value: number } | null = null;
+  for (const anchor of targets) {
+    const cx = anchor.x + anchor.vx * lead;
+    const cy = anchor.y + anchor.vy * lead;
+    let value = 0;
+    let kills = 0;
+    for (const u of targets) {
+      const px = u.x + u.vx * lead;
+      const py = u.y + u.vy * lead;
+      if (Math.hypot(px - cx, py - cy) <= radius + u.radius * 0.45) {
+        const perUnit = CARDS[u.cardId].cost / (CARDS[u.cardId].count ?? 1);
+        if (u.hp <= dmg) {
+          kills += 1;
+          value += perUnit * 1.6;
+        } else {
+          value += perUnit * 0.35;
+        }
+      }
+    }
+    const score = kills >= 2 ? value + kills * 0.7 : value * 0.55;
+    if (!best || score > best.value) best = { x: cx, y: cy, value: score };
+  }
+
+  const threshold = difficulty === 'tactician' ? 8.2 : 10.4;
+  return best && best.value >= threshold ? best : null;
+}
+
 export function decideAiMove(
   team: Team,
   player: PlayerState,
@@ -419,6 +468,19 @@ export function decideAiMove(
         slot: flakSlot,
         x: Math.max(46, Math.min(ARENA_W - 46, flakPick.x + jitter(difficulty === 'tactician' ? 8 : 20))),
         y: Math.max(46, Math.min(774, flakPick.y + jitter(difficulty === 'tactician' ? 8 : 20))),
+      };
+    }
+  }
+
+  // 1c. Hyperion-V: only on a genuinely clustered target; the 1.8s fall is a real risk.
+  const rocketSlot = findCardSlot(player, 'rocket');
+  if (rocketSlot !== -1 && player.energy >= 7) {
+    const rocketPick = findBestRocketTarget(team, units, towers, difficulty);
+    if (rocketPick && (rocketPick.value >= 8.2 || (rocketPick.value >= 6 && player.energy >= 8.5))) {
+      return {
+        slot: rocketSlot,
+        x: Math.max(46, Math.min(ARENA_W - 46, rocketPick.x + jitter(difficulty === 'tactician' ? 8 : 20))),
+        y: Math.max(46, Math.min(774, rocketPick.y + jitter(difficulty === 'tactician' ? 8 : 20))),
       };
     }
   }

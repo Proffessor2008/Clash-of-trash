@@ -3137,8 +3137,8 @@ body,
   opacity: 1;
   animation: us-helios-beam-flicker 0.08s infinite;
 }
-.us-state-attack .us-helios-beam-outer { stroke-width: 24; stroke: #f97316; }
-.us-state-attack .us-helios-beam-inner { stroke-width: 10; stroke: #ffffff; }
+.us-state-attack .us-helios-beam-outer { stroke-width: 15; stroke: #f97316; }
+.us-state-attack .us-helios-beam-inner { stroke-width: 6; stroke: #ffffff; }
 .us-state-attack .us-helios-ring1 { animation: us-helios-ring-travel 0.45s linear infinite; }
 .us-state-attack .us-helios-ring2 { animation: us-helios-ring-travel 0.45s linear 0.22s infinite; }
 @keyframes us-helios-spin-slow {

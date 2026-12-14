@@ -344,6 +344,13 @@ export function getBreakpoints(): Breakpoint[] {
     atLeast('drake_two_shots_wasp', 'Два удара Дракончика убивают Осу', (CARDS.drake.damage ?? 0) * 2, waspsHp),
     atLeast('drake_two_shots_drone', 'Два удара Дракончика убивают дрона роя', (CARDS.drake.damage ?? 0) * 2, droneHp),
     equals('drake_tower_damage', 'Дракончик бьёт башню на 100% (75)', Math.round((CARDS.drake.damage ?? 0) * (CARDS.drake.towerDamageMultiplier ?? 1)), 75),
+
+    // Тяжёлые карты: Гиперион-V и Гелиос.
+    atLeast('rocket_kills_duelist', 'Гиперион-V убивает Дуэлянта (780 > 760)', CARDS.rocket.damage ?? 0, CARDS.duelist.hp ?? 0),
+    below('rocket_spares_pylon', 'Гиперион-V не убивает Пилон (780 < 810)', CARDS.rocket.damage ?? 0, CARDS.pylon.hp ?? 0),
+    equals('rocket_tower_damage', 'Гиперион-V бьёт башню на 30% (234)', Math.round((CARDS.rocket.damage ?? 0) * (CARDS.rocket.towerDamageMultiplier ?? 0.3)), 234),
+    equals('inferno_tower_multiplier', 'Гелиос бьёт башню на 100%', Math.round((CARDS.inferno.towerDamageMultiplier ?? 0) * 100), 100),
+    equals('inferno_range', 'Гелиос бьёт на 145', CARDS.inferno.range ?? 0, 145),
   ];
 
   return out;

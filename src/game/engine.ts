@@ -2593,7 +2593,9 @@ export class GameEngine {
     u.angle = Math.atan2(dy, dx);
     u.beamRamp = Math.min(4, u.beamRamp + dt * atkRate);
     const ramp = u.beamRamp;
-    const dps = ramp <= 0.5 ? 30 : 30 + 390 * Math.min(1, (ramp - 0.5) / 3);
+    const baseDps = u.damage;
+    const maxDps = baseDps * 14; // 30 -> 420 at level 1; +10% per level
+    const dps = ramp <= 0.5 ? baseDps : baseDps + (maxDps - baseDps) * Math.min(1, (ramp - 0.5) / 3);
     u.beamAccum += dps * dt * atkRate;
     const whole = Math.floor(u.beamAccum);
     if (whole >= 1) {
@@ -2607,7 +2609,7 @@ export class GameEngine {
     const ty = target.kind === 'unit' ? target.y - getUnitAltitude(target.unit.cardId) : target.y - 4;
     const color = stage === 1 ? '#38bdf8' : stage === 2 ? '#fb923c' : '#f97316';
     const coreColor = stage === 1 ? '#e0f2fe' : stage === 2 ? '#fde047' : '#ffffff';
-    const width = stage === 1 ? 4 : stage === 2 ? 9 : 16;
+    const width = stage === 1 ? 3 : stage === 2 ? 6 : 11;
     this.beams.push({
       x1: u.x,
       y1: u.y - 2,
