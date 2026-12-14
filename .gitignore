@@ -40,3 +40,5 @@ manifest-checksum.txt
 /twa-manifest.json
 /store_icon.png
 /assetlinks.json
+
+/release/
