@@ -50,7 +50,7 @@ export const SPRITE_SCALE: Partial<Record<CardId, number>> = {
   pyromancer: 1.06,
   necromancer: 1.05,
   drake: 1.15,
-  inferno: 1.0,
+  inferno: 2.4,
   rocket: 1.0,
 };
 

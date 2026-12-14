@@ -2619,7 +2619,7 @@ const RigBody: React.FC<{
 
   if (cardId === 'inferno') {
     return (
-      <g transform="scale(0.33)">
+      <g transform={`scale(${single ? 0.33 : 0.72})`}>
         <svg x="-140" y="-180" width="480" height="360" viewBox="0 0 480 360" overflow="visible">
           <defs>
             <filter id={`${uid}-hneon`} x="-50%" y="-50%" width="200%" height="200%">
@@ -2691,6 +2691,7 @@ const RigBody: React.FC<{
     return (
       <g transform="scale(0.76)">
         <svg x="-130" y="-130" width="260" height="260" viewBox="-130 -130 260 260" overflow="visible">
+          <g transform="scale(0.56)">
           <g className="us-rocket-reticle">
             <circle r="92" fill="rgba(249, 115, 22, 0.06)" stroke="#f97316" strokeWidth="3" strokeDasharray="18 8 4 8" />
             <circle r="70" fill="none" stroke="#fbbf24" strokeWidth="2.5" opacity="0.7" />
@@ -2701,6 +2702,13 @@ const RigBody: React.FC<{
               strokeWidth="3.5"
             />
             <circle r="5" fill="#ffffff" />
+          </g>
+          <g className="us-rocket-blast" opacity="0">
+            <circle r="58" fill="none" stroke="#fbbf24" strokeWidth="7" />
+            <circle r="34" fill="none" stroke="#38bdf8" strokeWidth="4" />
+            <circle r="30" fill="#f97316" opacity="0.75" />
+            <circle r="14" fill="#ffffff" />
+          </g>
           </g>
           <g className="us-rocket-body">
             <g className="us-rocket-jet">
@@ -2730,12 +2738,6 @@ const RigBody: React.FC<{
             <line x1="-10" y1="0" x2="8" y2="0" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
             <polygon points="16,-3.2 34,0 16,3.2 19,0" fill="#f59e0b" />
             <path d="M 16 -16 L 38 0 L 16 16" fill="none" stroke="#38bdf8" strokeWidth="1.5" opacity="0.65" />
-          </g>
-          <g className="us-rocket-blast" opacity="0">
-            <circle r="58" fill="none" stroke="#fbbf24" strokeWidth="7" />
-            <circle r="34" fill="none" stroke="#38bdf8" strokeWidth="4" />
-            <circle r="30" fill="#f97316" opacity="0.75" />
-            <circle r="14" fill="#ffffff" />
           </g>
         </svg>
       </g>
