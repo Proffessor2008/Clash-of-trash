@@ -131,6 +131,17 @@ export interface MatchState {
   events?: import('./types').EffectEvent[];
 }
 
+/** Battle emote/phrase relayed by the server (sender does not receive an echo). */
+export interface MatchEmoteWire {
+  t: 'match.emote';
+  kind: 'emote' | 'phrase';
+  id: string;
+  /** Authoritative team of the sender. */
+  team: Team;
+  /** Seat within the team (0 = primary, 1 = ally in 2v2). */
+  seat: number;
+}
+
 export interface OpponentWire {
   id: number;
   nick: string;

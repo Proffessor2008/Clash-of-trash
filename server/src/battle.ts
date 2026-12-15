@@ -2,7 +2,14 @@ import { GameEngine } from '../../src/game/engine';
 import type { CardId, Difficulty, EffectEvent, PlayerStats, Team } from '../../src/game/types';
 import type { MatchResult } from '../../src/game/types';
 import { OnlineSoundRecorder } from './onlineAudio';
+import {
+  DEFAULT_EMOTE_DECK,
+  EMOTE_COOLDOWN_MS,
+  EMOTE_PHRASES,
+  isValidEmotePayload,
+} from '../../src/game/emotes';
 import type {
+  MatchEmoteWire,
   MatchState,
   PlayerStateWire,
   ProjectileState,
@@ -53,6 +60,8 @@ export interface BattleOptions {
   onState: (userId: number, state: MatchState) => void;
   /** Optional raw path: lets the hub JSON-serialize one snapshot for all players. */
   onStateRaw?: (userId: number, payload: string) => void;
+  /** Relays battle emotes/phrases to other human participants. */
+  onEmote?: (userId: number, emote: MatchEmoteWire) => void;
   onEnd: (result: BattleResult) => void;
   tickMs?: number;
   now?: () => number;
@@ -74,6 +83,8 @@ export class Battle {
   private readonly players: BattlePlayer[];
   private readonly options: BattleOptions;
   private readonly botControlled = new Set<number>();
+  private readonly lastEmoteAt = new Map<number, number>();
+  private nextBotEmoteAt: number;
   private readonly now: () => number;
   private readonly timer: NodeJS.Timeout;
   private lastTickAt: number;
@@ -89,6 +100,8 @@ export class Battle {
     this.difficulty = options.difficulty ?? 'normal';
     this.now = options.now ?? Date.now;
     this.lastTickAt = this.now();
+    // Bots occasionally react with a sticker or a quick phrase.
+    this.nextBotEmoteAt = this.now() + 6500 + Math.random() * 5000;
 
     const blue = this.playerByTeamSeat('blue', 0);
     const red = this.playerByTeamSeat('red', 0);
@@ -148,6 +161,55 @@ export class Battle {
     const player = this.players.find((entry) => entry.userId === userId);
     if (!player || this.botControlled.has(userId)) return;
     this.engine.selectSlot(player.team, slot, player.seat);
+  }
+
+  /** Relays a player's battle emote/phrase to the other humans. */
+  public applyEmote(userId: number, kind: 'emote' | 'phrase', id: string): boolean {
+    if (this.ended || this.engine.phase !== 'playing') return false;
+    const player = this.players.find((entry) => entry.userId === userId);
+    if (!player || this.botControlled.has(userId)) return false;
+    if (!isValidEmotePayload(kind, id)) return false;
+    const now = this.now();
+    const previous = this.lastEmoteAt.get(userId) ?? 0;
+    // Small tolerance under the client's 3s lock so latency doesn't reject a valid send.
+    if (now - previous < EMOTE_COOLDOWN_MS - 250) return false;
+    this.lastEmoteAt.set(userId, now);
+    this.broadcastEmote(player.team, player.seat, kind, id, userId);
+    return true;
+  }
+
+  private broadcastEmote(
+    team: Team,
+    seat: number,
+    kind: 'emote' | 'phrase',
+    id: string,
+    exceptUserId?: number
+  ): void {
+    if (!this.options.onEmote) return;
+    const message: MatchEmoteWire = { t: 'match.emote', kind, id, team, seat };
+    for (const player of this.players) {
+      if (player.userId === null) continue;
+      if (exceptUserId !== undefined && player.userId === exceptUserId) continue;
+      this.options.onEmote(player.userId, message);
+    }
+  }
+
+  private maybeBotEmote(now: number): void {
+    if (this.engine.phase !== 'playing') return;
+    if (now < this.nextBotEmoteAt) return;
+    const bots = this.players.filter((player) => player.userId === null || player.bot);
+    if (bots.length === 0) {
+      this.nextBotEmoteAt = now + 60_000;
+      return;
+    }
+    const bot = bots[Math.floor(Math.random() * bots.length)];
+    const phraseRoll = Math.random() < 0.26;
+    const pool: readonly string[] = phraseRoll
+      ? EMOTE_PHRASES.map((phrase) => phrase.id)
+      : DEFAULT_EMOTE_DECK;
+    const id = pool[Math.floor(Math.random() * pool.length)];
+    this.broadcastEmote(bot.team, bot.seat, phraseRoll ? 'phrase' : 'emote', id);
+    this.nextBotEmoteAt = now + 8500 + Math.random() * 6000;
   }
 
   /** Replaces a human seat with AI (2v2 disconnect) or gives control back. */
@@ -333,6 +395,7 @@ export class Battle {
 
     // ~31 snapshots per second instead of ~21: lower input-to-screen latency
     if (this.tick % 2 === 0) this.broadcast();
+    this.maybeBotEmote(now);
 
     if (this.engine.phase === 'gameover' && this.engine.result) {
       this.finish(this.fromMatchResult(this.engine.result));

@@ -1,8 +1,10 @@
 import { GameEngine } from '../../src/game/engine';
+import { TOWER_POSITIONS } from '../../src/game/constants';
 
 /**
  * Rocket regression:
- * - flies for exactly 1.8s, not earlier/later;
+ * - 1.8s is the reference flight time to an enemy side tower;
+ * - flight time scales with distance for other targets;
  * - detonates at the cast point;
  * - radius 65 hits inside and spares just outside;
  * - tower damage is 30% (234).
@@ -38,16 +40,32 @@ const target = { x: 270, y: 300 };
 const inside = { x: 270, y: 250 }; // 50 from centre: inside 65 radius + reactor radius 21
 const outside = { x: 270, y: 210 }; // 90 from centre: outside 65 + 21
 
-// 1. Timing: rocket is in flight at 1.7s, gone at 1.9s.
+// 1. Timing: 1.8s to an enemy side tower, and a shorter flight to the centre.
 const timing = newEngine();
+const redLeftTower = timing.towers.find((t) => t.team === 'red' && t.slot === 'left')!;
 (timing as unknown as { spawnCardEffect: (team: string, card: string, x: number, y: number) => void })
-  .spawnCardEffect('blue', 'rocket', target.x, target.y);
+  .spawnCardEffect('blue', 'rocket', redLeftTower.x, redLeftTower.y);
+const timedRocket = timing.projectiles.find((p) => p.kind === 'rocket')!;
+const referenceFlightOk = Math.abs(timedRocket.duration - 1.8) < 0.0001;
 step(timing, 1.7);
 const inFlight = timing.projectiles.some((p) => p.kind === 'rocket');
 step(timing, 0.2);
 const afterLanding = !timing.projectiles.some((p) => p.kind === 'rocket');
-const timingOk = inFlight && afterLanding;
-console.log((timingOk ? 'PASS' : 'FAIL') + ' flight: in flight at 1.7s=' + inFlight + ', gone at 1.9s=' + afterLanding);
+
+const centreTiming = newEngine();
+(centreTiming as unknown as { spawnCardEffect: (team: string, card: string, x: number, y: number) => void })
+  .spawnCardEffect('blue', 'rocket', target.x, target.y);
+const centreRocket = centreTiming.projectiles.find((p) => p.kind === 'rocket')!;
+const origin = { x: TOWER_POSITIONS.blue.citadel.x, y: TOWER_POSITIONS.blue.citadel.y - 26 };
+const referenceDist = Math.hypot(TOWER_POSITIONS.red.left.x - origin.x, TOWER_POSITIONS.red.left.y - origin.y);
+const centreDist = Math.hypot(target.x - origin.x, target.y - origin.y);
+const expectedCentre = 1.8 * (centreDist / referenceDist);
+const variableOk = Math.abs(centreRocket.duration - expectedCentre) < 0.0001 && centreRocket.duration < 1.8;
+const timingOk = referenceFlightOk && inFlight && afterLanding && variableOk;
+console.log(
+  (timingOk ? 'PASS' : 'FAIL') + ' flight: ref=' + timedRocket.duration.toFixed(3) +
+  's, centre=' + centreRocket.duration.toFixed(3) + 's (expect ' + expectedCentre.toFixed(3) + 's)'
+);
 
 // 2. Damage/radius: target and inside take the hit; outside does not.
 const damage = newEngine();

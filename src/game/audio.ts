@@ -1,4 +1,5 @@
 import type { CardRole, GameAudio, SoundCue, Team } from './types';
+import type { EmoteSoundId } from './emotes';
 
 class SoundEngine implements GameAudio {
   private ctx: AudioContext | null = null;
@@ -479,6 +480,83 @@ class SoundEngine implements GameAudio {
       this.tone('sine', f, f * 1.02, 0.34, 0.13, 0.06 + i * 0.055);
       this.tone('triangle', f * 1.5, f * 1.5, 0.22, 0.05, 0.06 + i * 0.055);
     });
+  }
+
+
+  /** Short synthesized voice for 2v2/battle emotes. Respects the global mute switch. */
+  public playEmote(effect: EmoteSoundId): void {
+    this.unlock();
+    if (!this.ready(`emote:${effect}`, 140)) return;
+    switch (effect) {
+      case 'fanfare':
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.tone('triangle', f, f, 0.24, 0.14, i * 0.07);
+          this.tone('sine', f * 1.5, f * 1.5, 0.16, 0.05, i * 0.07 + 0.01);
+        });
+        break;
+      case 'laugh':
+        [520, 400, 520, 400, 520].forEach((f, i) => this.tone('triangle', f, f * 0.92, 0.09, 0.12, i * 0.1));
+        break;
+      case 'oops':
+        this.tone('sine', 520, 300, 0.16, 0.12, 0);
+        this.tone('sine', 330, 180, 0.22, 0.1, 0.12);
+        break;
+      case 'troll':
+        this.tone('triangle', 392, 392, 0.12, 0.1, 0);
+        this.tone('triangle', 466.16, 466.16, 0.16, 0.11, 0.13);
+        this.tone('sine', 466.16, 440, 0.2, 0.08, 0.27);
+        break;
+      case 'rage':
+        this.tone('sawtooth', 110, 65, 0.32, 0.09, 0);
+        this.noise('lowpass', 320, 140, 1.2, 0.3, 0.08, 0.04);
+        break;
+      case 'panic':
+        [880, 988, 1109, 988, 1175].forEach((f, i) => this.tone('square', f, f * 1.04, 0.06, 0.055, i * 0.075));
+        break;
+      case 'wow':
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) =>
+          this.tone('sine', f, f * 1.02, 0.22, 0.12, i * 0.055)
+        );
+        break;
+      case 'cool':
+        [1567.98, 2093, 2637].forEach((f, i) => {
+          this.tone('sine', f, f, 0.22, 0.08, i * 0.07);
+          this.tone('triangle', f * 0.5, f * 0.5, 0.2, 0.04, i * 0.07);
+        });
+        this.noise('highpass', 2200, 3200, 0.7, 0.28, 0.04);
+        break;
+      case 'fire':
+        this.noise('bandpass', 600, 1400, 0.9, 0.28, 0.12);
+        this.tone('sawtooth', 180, 90, 0.26, 0.07, 0.02);
+        break;
+      case 'scheme':
+        [329.63, 293.66, 246.94].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.24, 0.09, i * 0.11));
+        break;
+      case 'threat':
+        this.tone('sawtooth', 98, 73.42, 0.38, 0.1, 0);
+        this.tone('sawtooth', 146.83, 110, 0.34, 0.06, 0.05);
+        break;
+      case 'dance':
+        [440, 554.37, 659.25, 880, 659.25, 880].forEach((f, i) => this.tone('triangle', f, f, 0.13, 0.11, i * 0.085));
+        break;
+      case 'phrase_luck':
+        this.tone('triangle', 659.25, 783.99, 0.16, 0.1, 0);
+        this.tone('sine', 1046.5, 1046.5, 0.18, 0.06, 0.09);
+        break;
+      case 'phrase_gg':
+        this.tone('triangle', 523.25, 523.25, 0.15, 0.1, 0);
+        this.tone('triangle', 659.25, 659.25, 0.15, 0.1, 0.1);
+        this.tone('sine', 783.99, 783.99, 0.26, 0.08, 0.2);
+        break;
+      case 'phrase_oops':
+        this.tone('sine', 392, 293.66, 0.14, 0.1, 0);
+        this.tone('sine', 293.66, 220, 0.18, 0.08, 0.11);
+        break;
+      case 'phrase_wow':
+        this.tone('sine', 587.33, 880, 0.2, 0.1, 0);
+        this.tone('sine', 880, 1174.66, 0.22, 0.07, 0.09);
+        break;
+    }
   }
 
   public playArenaUp(): void {

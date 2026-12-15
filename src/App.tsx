@@ -28,6 +28,18 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { BattleModeModal } from './components/BattleModeModal';
 import { TrainingSetup } from './components/TrainingSetup';
 import { PlayerTray } from './components/PlayerTray';
+import { EmoteBubbleLayer, type EmoteBubbleData } from './components/EmoteBubble';
+import { EmoteMuteButton, EmotePicker, EmoteTriggerButton } from './components/EmotePicker';
+import {
+  DEFAULT_EMOTE_DECK,
+  EMOTE_BUBBLE_MS,
+  EMOTE_COOLDOWN_MS,
+  EMOTE_PHRASES,
+  getEmoteDef,
+  getEmoteItem,
+  loadEmoteDeck,
+  type EmoteKind,
+} from './game/emotes';
 import { ARENAS, getArenaForTrophies, getArenaProgress } from './game/arenas';
 import { sound } from './game/audio';
 import { ARENA_H, ARENA_W, CARDS, RIVER_Y } from './game/constants';
@@ -197,6 +209,7 @@ export function App() {
   } | null>(null);
   const lobbySocketRef = useRef<ArenaSocket | null>(null);
   const lastOnlineStateAtRef = useRef(0);
+  const lastHudStateAtRef = useRef(0);
   const [quality, setQuality] = useState<GraphicsQuality>(() => loadQuality());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
@@ -212,6 +225,156 @@ export function App() {
   const [teammateAway, setTeammateAway] = useState<boolean>(false);
   const [socketOnline, setSocketOnline] = useState<boolean>(true);
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({ w: 420, h: 638 });
+  const [emoteDeck, setEmoteDeck] = useState<string[]>(() => loadEmoteDeck());
+  const [emoteOpen, setEmoteOpen] = useState(false);
+  const [emoteMuted, setEmoteMuted] = useState(false);
+  const [emoteCooldownUntil, setEmoteCooldownUntil] = useState(0);
+  const [emoteNow, setEmoteNow] = useState(() => Date.now());
+  const [emoteNudge, setEmoteNudge] = useState(0);
+  const [emoteBubbles, setEmoteBubbles] = useState<Record<Team, EmoteBubbleData | null>>({
+    blue: null,
+    red: null,
+  });
+  const [serverBattleActive, setServerBattleActive] = useState(false);
+  const emoteMutedRef = useRef(false);
+  const emoteCooldownRef = useRef(0);
+  const emoteTimersRef = useRef<Record<Team, number | null>>({ blue: null, red: null });
+  const emoteSeqRef = useRef(0);
+
+  useEffect(() => {
+    emoteMutedRef.current = emoteMuted;
+  }, [emoteMuted]);
+
+  /** Shows one 2.8s speech bubble above the king tower and plays its synth sound. */
+  const showEmoteBubble = useCallback(
+    (team: Team, kind: EmoteKind, id: string, incoming = false) => {
+      if (incoming && emoteMutedRef.current) return;
+      const item = getEmoteItem(kind, id);
+      if (!item) return;
+      const key = ++emoteSeqRef.current;
+      setEmoteBubbles((prev) => ({ ...prev, [team]: { key, kind, id, team } }));
+      const previousTimer = emoteTimersRef.current[team];
+      if (previousTimer) window.clearTimeout(previousTimer);
+      emoteTimersRef.current[team] = window.setTimeout(() => {
+        setEmoteBubbles((prev) =>
+          prev[team]?.key === key ? { ...prev, [team]: null } : prev
+        );
+        emoteTimersRef.current[team] = null;
+      }, EMOTE_BUBBLE_MS + 150);
+      sound.unlock();
+      sound.playEmote(item.soundEffect);
+    },
+    []
+  );
+
+  const receiveEmote = useCallback(
+    (team: Team, kind: EmoteKind, id: string) => showEmoteBubble(team, kind, id, true),
+    [showEmoteBubble]
+  );
+
+  const sendEmote = useCallback(
+    (kind: EmoteKind, id: string) => {
+      const engine = engineRef.current;
+      if (!engine || engine.phase !== 'playing') return;
+      if (Date.now() < emoteCooldownRef.current) return;
+      const item = getEmoteItem(kind, id);
+      if (!item) return;
+      if (kind === 'emote' && !emoteDeck.includes(id)) return;
+      const until = Date.now() + EMOTE_COOLDOWN_MS;
+      emoteCooldownRef.current = until;
+      setEmoteCooldownUntil(until);
+      setEmoteNow(Date.now());
+      setEmoteOpen(false);
+      showEmoteBubble('blue', kind, id, false);
+      if (onlineRef.current) onlineRef.current.socket.send({ t: 'match.emote', kind, id });
+    },
+    [emoteDeck, showEmoteBubble]
+  );
+
+  const openEmotePicker = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine || engine.phase !== 'playing') return;
+    if (Date.now() < emoteCooldownRef.current) {
+      setEmoteNudge((n) => n + 1);
+      return;
+    }
+    setEmoteDeck(loadEmoteDeck());
+    setEmoteNudge(0);
+    setEmoteOpen(true);
+  }, []);
+
+  const toggleEmoteMute = useCallback(() => {
+    const next = !emoteMutedRef.current;
+    emoteMutedRef.current = next;
+    setEmoteMuted(next);
+    if (next) {
+      // Muting hides any incoming opponent bubble immediately.
+      const timer = emoteTimersRef.current.red;
+      if (timer) window.clearTimeout(timer);
+      emoteTimersRef.current.red = null;
+      setEmoteBubbles((prev) => ({ ...prev, red: null }));
+    }
+  }, []);
+
+  const resetEmoteMatchState = useCallback(() => {
+    setEmoteOpen(false);
+    setEmoteMuted(false);
+    emoteMutedRef.current = false;
+    emoteCooldownRef.current = 0;
+    setEmoteCooldownUntil(0);
+    setEmoteNow(Date.now());
+    setEmoteNudge(0);
+    setEmoteBubbles({ blue: null, red: null });
+    for (const team of ['blue', 'red'] as const) {
+      const timer = emoteTimersRef.current[team];
+      if (timer) window.clearTimeout(timer);
+      emoteTimersRef.current[team] = null;
+    }
+    setEmoteDeck(loadEmoteDeck());
+  }, []);
+
+  // Cooldown countdown ticker for the trigger button.
+  useEffect(() => {
+    if (emoteCooldownUntil <= Date.now()) return;
+    setEmoteNow(Date.now());
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setEmoteNow(now);
+      if (now >= emoteCooldownUntil) window.clearInterval(timer);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [emoteCooldownUntil]);
+
+  // Close the picker as soon as the match pauses/ends.
+  useEffect(() => {
+    if (emoteOpen && hud?.phase !== 'playing') setEmoteOpen(false);
+  }, [emoteOpen, hud?.phase]);
+
+  // Local bots (offline bot matches and training) occasionally send an emote.
+  // Server bot matches are handled by the Battle scheduler instead.
+  useEffect(() => {
+    if (serverBattleActive) return;
+    if (!hud || hud.phase !== 'playing') return;
+    if (hud.mode !== 'bot' && hud.mode !== 'training') return;
+    let cancelled = false;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        const usePhrase = Math.random() < 0.24;
+        const phrase = EMOTE_PHRASES[Math.floor(Math.random() * EMOTE_PHRASES.length)];
+        const emoteId = DEFAULT_EMOTE_DECK[Math.floor(Math.random() * DEFAULT_EMOTE_DECK.length)];
+        showEmoteBubble('red', usePhrase ? 'phrase' : 'emote', usePhrase ? phrase.id : emoteId, true);
+        schedule();
+      }, 7500 + Math.random() * 5500);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [serverBattleActive, hud?.phase, hud?.mode, showEmoteBubble]);
+
 
   useEffect(() => {
     flipP2Ref.current = flipP2;
@@ -285,6 +448,9 @@ export function App() {
 
     let rafId = 0;
     let lastTs = performance.now();
+    // Reused across frames: preview input is read every animation frame.
+    const previews: PreviewInput[] = [];
+    const hasDragTeam = new Set<Team>();
 
     const frame = (ts: number) => {
       const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
@@ -334,8 +500,8 @@ export function App() {
           ctx.setTransform(targetW / ARENA_W, 0, 0, targetH / ARENA_H, 0, 0);
 
           // Gather simultaneous live placement previews (supports blue + red multi-touch at once)
-          const previews: PreviewInput[] = [];
-          const hasDragTeam = new Set<Team>();
+          previews.length = 0;
+          hasDragTeam.clear();
 
           if (engine.phase === 'playing') {
             dragsRef.current.forEach((d) => {
@@ -534,6 +700,10 @@ export function App() {
       keysRef.current.add(e.code);
 
       if (e.code === 'Escape') {
+        if (emoteOpen) {
+          setEmoteOpen(false);
+          return;
+        }
         if (onlineRef.current) return;
         if (showArenas) {
           setShowArenas(false);
@@ -616,7 +786,7 @@ export function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [showDeck, showArenas, syncOnlineSelection]);
+  }, [showDeck, showArenas, syncOnlineSelection, emoteOpen]);
 
   const handleCardPointerDown = useCallback(
     (team: Team, slot: number, e: React.PointerEvent<HTMLButtonElement>) => {
@@ -907,6 +1077,8 @@ export function App() {
     }
     onlineRef.current = null;
     onlineStateRef.current = null;
+    setServerBattleActive(false);
+    resetEmoteMatchState();
     setBotReport(null);
     setOpponentAway(false);
     setTeammateAway(false);
@@ -922,7 +1094,7 @@ export function App() {
       engine.returnToMenu();
       setHud(engine.getSnapshot());
     }
-  }, []);
+  }, [resetEmoteMatchState]);
 
   const leaveMatchToMenu = useCallback(() => {
     const online = onlineRef.current;
@@ -932,6 +1104,8 @@ export function App() {
     }
     onlineRef.current = null;
     onlineStateRef.current = null;
+    setServerBattleActive(false);
+    resetEmoteMatchState();
     setBotReport(null);
     setOpponentAway(false);
     setTeammateAway(false);
@@ -947,7 +1121,7 @@ export function App() {
       engine.returnToMenu();
       setHud(engine.getSnapshot());
     }
-  }, []);
+  }, [resetEmoteMatchState]);
 
   const handleOnlineBattleStart = useCallback((handoff: OnlineHandoff) => {
     setPlayFlow(null);
@@ -957,6 +1131,8 @@ export function App() {
     if (!engine) return;
     const { info, socket } = handoff;
 
+    setServerBattleActive(true);
+    resetEmoteMatchState();
     dragsRef.current.clear();
     syncDraggingSlots();
     engine.setLocalRewards(false);
@@ -983,6 +1159,8 @@ export function App() {
     setOnlineOpponentAvatar(isBotBattle ? undefined : (info.opponents?.[0]?.avatar ?? info.opponent?.avatar));
     setOnlineEnd(null);
     setBotReport(null);
+    lastHudStateAtRef.current = 0;
+    lastOnlineStateAtRef.current = 0;
     engine.mode = 'online';
     engine.phase = 'playing';
     // The engine drives every HUD snapshot: clear any result from a previous
@@ -999,16 +1177,32 @@ export function App() {
       const online = onlineRef.current;
       if (!online) return;
       if (msg.t === 'match.state') {
-        lastOnlineStateAtRef.current = Date.now();
+        const nowMs = Date.now();
+        const previousStateAt = lastOnlineStateAtRef.current;
+        const snapshotDt =
+          previousStateAt > 0 ? Math.min(0.25, Math.max(0.01, (nowMs - previousStateAt) / 1000)) : 1 / 30;
+        lastOnlineStateAtRef.current = nowMs;
         onlineStateRef.current = msg;
-        syncEngineFromState(engine, msg, online.side, online.seat);
-        const localSelected = engine.players.blue.selectedSlot;
-        setHud((prev) => {
-          if (!prev) return prev;
-          const next = hudFromState(msg, online.side, online.baseHud, prev, localSelected, online.seat);
-          if (online.mode === 'bot') next.mode = 'bot';
-          return next;
-        });
+        // The engine/renderer use every 30 Hz snapshot; React HUD updates are
+        // throttled to ~14 Hz, which removes most mobile React reconciliation
+        // work without changing canvas smoothness.
+        syncEngineFromState(engine, msg, online.side, online.seat, snapshotDt);
+        if (nowMs - lastHudStateAtRef.current >= 70 || msg.phase === 'gameover') {
+          lastHudStateAtRef.current = nowMs;
+          const localSelected = engine.players.blue.selectedSlot;
+          setHud((prev) => {
+            if (!prev) return prev;
+            const next = hudFromState(msg, online.side, online.baseHud, prev, localSelected, online.seat);
+            if (online.mode === 'bot') next.mode = 'bot';
+            return next;
+          });
+        }
+      } else if (msg.t === 'match.emote') {
+        // Enemy emotes appear over the top king and obey the mute toggle; a 2v2
+        // ally's emote appears over our own king and is never hidden by "mute enemy".
+        const fromEnemy = msg.team !== online.side;
+        if (fromEnemy) receiveEmote('red', msg.kind, msg.id);
+        else showEmoteBubble('blue', msg.kind, msg.id, false);
       } else if (msg.t === 'match.over') {
         const result = resultFromOver(msg, online.side);
         // The engine is the source of every HUD snapshot; it must own the final
@@ -1035,6 +1229,7 @@ export function App() {
           // available and the one-off socket is closed after settlement.
           onlineRef.current = null;
           onlineStateRef.current = null;
+          setServerBattleActive(false);
           setSocketOnline(true);
           online.socket.close();
         } else {
@@ -1060,7 +1255,7 @@ export function App() {
     setTeammateAway(false);
     setSocketOnline(socket.isOpen());
     socket.onStatus((connected) => setSocketOnline(connected));
-  }, [syncDraggingSlots]);
+  }, [syncDraggingSlots, receiveEmote, resetEmoteMatchState, showEmoteBubble]);
 
   useEffect(() => {
     return () => {
@@ -1083,6 +1278,12 @@ export function App() {
   };
 
   if (!hud) return null;
+
+  const emoteCooldownLeft = Math.max(0, (emoteCooldownUntil - emoteNow) / 1000);
+  const emotePickerDeck = emoteDeck.flatMap((id) => {
+    const def = getEmoteDef(id);
+    return def ? [def] : [];
+  });
 
   const isLocal2P = hud.mode === 'local2p' && hud.phase !== 'menu';
   // Server-authoritative battles can not be paused, no matter how many players.
@@ -1155,6 +1356,8 @@ export function App() {
   const startTraining = (options: TrainingOptions) => {
     const engine = engineRef.current;
     if (!engine) return;
+    setServerBattleActive(false);
+    resetEmoteMatchState();
     setLastTrainingOptions(options);
     setShowTraining(false);
     engine.startTraining(options);
@@ -1453,6 +1656,7 @@ export function App() {
           />
 
           <FieldRigs engineRef={engineRef} rendererRef={rendererRef} width={canvasSize.w} height={canvasSize.h} />
+          <EmoteBubbleLayer bubbles={emoteBubbles} />
 
           {/* Compact desktop hotkey legend subtly floating outside the bridge lanes only when PC 2P upright mode is chosen */}
           {isLocal2P && !flipP2 && hud.phase === 'playing' && (
@@ -1501,21 +1705,55 @@ export function App() {
         </div>
       )}
 
-      {/* BOTTOM BLUE PLAYER DECK TRAY */}
+      {/* BOTTOM BLUE PLAYER DECK TRAY + battle emote controls */}
       {showActiveHud && (
         <div className="relative z-20 w-full shrink-0 mt-1">
-          <PlayerTray
-            team="blue"
-            player={hud.blue}
-            doubleEnergy={hud.doubleEnergy}
-            tripleEnergy={hud.tripleEnergy}
-            compact={isLocal2P}
-            showLevels={!isLocal2P}
-            keyHints={!isLocal2P || !flipP2 ? ['1', '2', '3', '4'] : undefined}
-            draggingSlot={draggingSlots.blue}
-            deniedSlot={deniedSlots.blue}
-            onCardPointerDown={handleCardPointerDown}
-          />
+          <div className="relative mx-auto w-full max-w-[560px]">
+            <PlayerTray
+              team="blue"
+              player={hud.blue}
+              doubleEnergy={hud.doubleEnergy}
+              tripleEnergy={hud.tripleEnergy}
+              compact={isLocal2P}
+              showLevels={!isLocal2P}
+              keyHints={!isLocal2P || !flipP2 ? ['1', '2', '3', '4'] : undefined}
+              draggingSlot={draggingSlots.blue}
+              deniedSlot={deniedSlots.blue}
+              emoteControl={
+                hud.phase === 'playing' ? (
+                  <EmoteTriggerButton
+                    cooldownLeft={emoteCooldownLeft}
+                    nudgeKey={emoteNudge}
+                    onTrigger={openEmotePicker}
+                  />
+                ) : undefined
+              }
+              extraControls={
+                hud.phase === 'playing' ? (
+                  <EmoteMuteButton muted={emoteMuted} onToggleMute={toggleEmoteMute} />
+                ) : undefined
+              }
+              onCardPointerDown={handleCardPointerDown}
+            />
+            {emoteOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30 cursor-default"
+                  onClick={() => setEmoteOpen(false)}
+                  aria-hidden="true"
+                  data-emote-backdrop
+                />
+                <EmotePicker
+                  emotes={emotePickerDeck}
+                  phrases={[...EMOTE_PHRASES]}
+                  onPickEmote={(id) => sendEmote('emote', id)}
+                  onPickPhrase={(id) => sendEmote('phrase', id)}
+                  onClose={() => setEmoteOpen(false)}
+                  className="absolute bottom-full left-0 z-40 mb-2 w-[min(340px,calc(100vw-1rem))]"
+                />
+              </>
+            )}
+          </div>
         </div>
       )}
 

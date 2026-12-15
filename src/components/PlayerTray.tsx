@@ -17,6 +17,10 @@ interface PlayerTrayProps {
   draggingSlot: number | null;
   deniedSlot: number | null;
   readOnly?: boolean;
+  /** Emote trigger placed above the next-card preview, splitting its column 50/50. */
+  emoteControl?: React.ReactNode;
+  /** Optional compact utility controls at the end of the energy row (Mute). */
+  extraControls?: React.ReactNode;
   onCardPointerDown: (team: Team, slot: number, e: React.PointerEvent<HTMLButtonElement>) => void;
 }
 
@@ -48,6 +52,8 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
   draggingSlot,
   deniedSlot,
   readOnly = false,
+  emoteControl,
+  extraControls,
   onCardPointerDown,
 }) => {
   const isBlue = team === 'blue';
@@ -85,44 +91,93 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
     >
       {/* Next card slot + 4 active playable cards */}
       <div className={`flex items-stretch gap-[var(--tray-gap)]`}>
-        {/* Next card queue indicator */}
-        <div
-          className={`flex flex-col items-center justify-center shrink-0 rounded-lg border border-slate-700/70 bg-slate-950/75 ${
-            ally
-              ? 'w-[var(--tray-next-w-ally)] px-0.5 py-0'
-              : compact
-                ? 'w-[var(--tray-next-w-compact)] px-1 py-0.5'
-                : 'w-[var(--tray-next-w)] px-1 py-1'
-          }`}
-          title={`Следующая карта: ${CARDS[player.nextCard].name}`}
-        >
-          <span
-            className={`${
-              ally ? 'text-[7px] mb-0' : 'text-[8px] mb-0.5'
-            } font-bold uppercase tracking-wider text-slate-400 leading-none`}
-          >
-            След.
-          </span>
-          <UnitRig
-            cardId={player.nextCard}
-            team={team}
-            mode="thumb"
-            className={`rig-thumb ${
+        {/* Left column: emote button (top half) + next-card preview (bottom half) */}
+        {emoteControl ? (
+          <div
+            className={`flex shrink-0 flex-col gap-[var(--tray-gap)] ${
               ally
-                ? 'w-[calc(var(--tray-rig-ally)*0.72)] h-[calc(var(--tray-rig-ally)*0.72)]'
+                ? 'w-[var(--tray-next-w-ally)]'
                 : compact
-                  ? 'w-[calc(var(--tray-rig-compact)*0.72)] h-[calc(var(--tray-rig-compact)*0.72)]'
-                  : 'w-[calc(var(--tray-rig)*0.7)] h-[calc(var(--tray-rig)*0.7)]'
+                  ? 'w-[var(--tray-next-w-compact)]'
+                  : 'w-[var(--tray-next-w)]'
             }`}
-          />
-          <span
-            className={`${
-              ally ? 'text-[8px] mt-0' : 'text-[9px] mt-0.5'
-            } font-extrabold text-slate-300 tabular-nums leading-none`}
+            data-emote-next-column
           >
-            {CARDS[player.nextCard].cost}
-          </span>
-        </div>
+            <div className="flex min-h-0 flex-1" data-emote-slot>
+              {emoteControl}
+            </div>
+            <div
+              className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-slate-700/70 bg-slate-950/75"
+              title={`Следующая карта: ${CARDS[player.nextCard].name}`}
+              data-next-card-preview
+            >
+              <span
+                className={`pointer-events-none absolute left-1 top-0.5 z-10 font-bold uppercase leading-none tracking-wider text-slate-400 ${
+                  compact ? 'text-[5.5px]' : 'text-[6px] sm:text-[7px]'
+                }`}
+              >
+                След.
+              </span>
+              <UnitRig
+                cardId={player.nextCard}
+                team={team}
+                mode="thumb"
+                className={`rig-thumb mt-1 ${
+                  compact
+                    ? 'w-[calc(var(--tray-rig-compact)*0.58)] h-[calc(var(--tray-rig-compact)*0.58)]'
+                    : 'w-[calc(var(--tray-rig)*0.56)] h-[calc(var(--tray-rig)*0.56)]'
+                }`}
+              />
+              <span
+                className={`pointer-events-none absolute bottom-0.5 right-0.5 z-10 flex items-center justify-center rounded border border-amber-300/35 bg-slate-950/90 px-0.5 font-black leading-none text-amber-200 tabular-nums ${
+                  compact ? 'h-[11px] min-w-[11px] text-[7px]' : 'h-[13px] min-w-[13px] text-[8px]'
+                }`}
+              >
+                {CARDS[player.nextCard].cost}
+              </span>
+            </div>
+          </div>
+        ) : (
+          /* Next card queue indicator (full height when the emote control is not present) */
+          <div
+            className={`flex flex-col items-center justify-center shrink-0 rounded-lg border border-slate-700/70 bg-slate-950/75 ${
+              ally
+                ? 'w-[var(--tray-next-w-ally)] px-0.5 py-0'
+                : compact
+                  ? 'w-[var(--tray-next-w-compact)] px-1 py-0.5'
+                  : 'w-[var(--tray-next-w)] px-1 py-1'
+            }`}
+            title={`Следующая карта: ${CARDS[player.nextCard].name}`}
+            data-next-card-preview
+          >
+            <span
+              className={`${
+                ally ? 'text-[7px] mb-0' : 'text-[8px] mb-0.5'
+              } font-bold uppercase tracking-wider text-slate-400 leading-none`}
+            >
+              След.
+            </span>
+            <UnitRig
+              cardId={player.nextCard}
+              team={team}
+              mode="thumb"
+              className={`rig-thumb ${
+                ally
+                  ? 'w-[calc(var(--tray-rig-ally)*0.72)] h-[calc(var(--tray-rig-ally)*0.72)]'
+                  : compact
+                    ? 'w-[calc(var(--tray-rig-compact)*0.72)] h-[calc(var(--tray-rig-compact)*0.72)]'
+                    : 'w-[calc(var(--tray-rig)*0.7)] h-[calc(var(--tray-rig)*0.7)]'
+              }`}
+            />
+            <span
+              className={`${
+                ally ? 'text-[8px] mt-0' : 'text-[9px] mt-0.5'
+              } font-extrabold text-slate-300 tabular-nums leading-none`}
+            >
+              {CARDS[player.nextCard].cost}
+            </span>
+          </div>
+        )}
 
         {/* 4 active cards */}
         <div className="grid grid-cols-4 flex-1 gap-[var(--tray-gap)]">
@@ -341,6 +396,7 @@ export const PlayerTray: React.FC<PlayerTrayProps> = ({
         >
           {tripleEnergy ? '×3⚡' : doubleEnergy ? '×2⚡' : `${maxEnergy}⚡`}
         </div>
+        {extraControls}
       </div>
     </div>
   );

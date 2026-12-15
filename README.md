@@ -35,6 +35,8 @@ npm run server:start         # http://127.0.0.1:8787
 
 Деплой на TimeWeb (trashmanal.ru, автодеплой, БД): [docs/DEPLOYMENT_TIMEWEB.md](docs/DEPLOYMENT_TIMEWEB.md).
 
+Производительность и аудит узких мест: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
 Подтверждение e-mail, NotiSend/Gmail SMTP: [docs/EMAIL_VERIFICATION.md](docs/EMAIL_VERIFICATION.md).
 
 PWA и сборка Android APK/AAB: [docs/ANDROID_APK.md](docs/ANDROID_APK.md)
@@ -86,7 +88,7 @@ npm run sim:crossbow         # регрессия: Арбалет не пере�
 - [docs/DRAKE_PLAN.md](docs/DRAKE_PLAN.md) — Дракончик: воздушный сплэшер,
   аналог Baby Dragon, 3 эл., 350 HP, 75/1.2, splash 36; реализован в коде.
 - [docs/HEAVY_PLAN.md](docs/HEAVY_PLAN.md) — Гелиос (inferno, лучевая башня с разгоном)
-  и Гиперион-V (rocket, 6 эл., 780 урона, R65, падение 1.8с); реализованы в коде.
+  и Гиперион-V (rocket, 6 эл., 780 урона, R65, 1.8с до боковой башни — время зависит от дистанции); реализованы в коде.
 - [docs/DESANT_PLAN.md](docs/DESANT_PLAN.md) — Десант (аналог Goblin Barrel):
   3 эл., 3 дрона через 1.6с, деплой в любую точку; реализован в коде.
 - [docs/FORTRESS_PLAN.md](docs/FORTRESS_PLAN.md) — Клык (3 эл., наземная пушка)

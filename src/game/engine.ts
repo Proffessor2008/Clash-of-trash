@@ -266,6 +266,8 @@ export class GameEngine {
   /** Visual effects already queued for online clients (beams/slashes/decals). */
   private recordedVisuals = new WeakSet<object>();
   public particles: Particle[] = [];
+  /** Dead particles are recycled instead of allocated again on every burst. */
+  private particlePool: Particle[] = [];
   public beams: BeamEffect[] = [];
   public muzzleFlashes: MuzzleFlash[] = [];
   public slashes: SlashEffect[] = [];
@@ -1270,8 +1272,13 @@ export class GameEngine {
 
     if (cardId === 'rocket') {
       const citadel = TOWER_POSITIONS[team].citadel;
-      const dist = Math.hypot(x - citadel.x, y - citadel.y);
-      const duration = 1.8;
+      const originY = citadel.y - 26;
+      const dist = Math.hypot(x - citadel.x, y - originY);
+      // 1.8s is the reference flight time to an enemy side tower.
+      // Other targets scale linearly with distance.
+      const enemySideTower = TOWER_POSITIONS[getEnemyTeam(team)].left;
+      const referenceDist = Math.hypot(enemySideTower.x - citadel.x, enemySideTower.y - originY);
+      const duration = Math.max(0.35, 1.8 * (dist / referenceDist));
       this.projectiles.push({
         id: this.nextId++,
         team,
@@ -1705,23 +1712,23 @@ export class GameEngine {
     additive = false
   ): void {
     this.recordEffect({ k: 'r', x, y, startSize, endSize, color, maxLife, additive });
-    this.particles.push({
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      size: startSize,
-      endSize,
-      color,
-      alpha: 0.94,
-      life: 0,
-      maxLife,
-      shape: 'ring',
-      rotation: 0,
-      vRot: 0,
-      drag: 1,
-      additive,
-    });
+    const particle = this.acquireParticle();
+    particle.x = x;
+    particle.y = y;
+    particle.vx = 0;
+    particle.vy = 0;
+    particle.size = startSize;
+    particle.endSize = endSize;
+    particle.color = color;
+    particle.alpha = 0.94;
+    particle.life = 0;
+    particle.maxLife = maxLife;
+    particle.shape = 'ring';
+    particle.rotation = 0;
+    particle.vRot = 0;
+    particle.drag = 1;
+    particle.additive = additive;
+    this.particles.push(particle);
   }
 
   private spawnBurst(
@@ -1758,23 +1765,23 @@ export class GameEngine {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = speedMin + Math.random() * (speedMax - speedMin);
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        size: sizeMin + Math.random() * (sizeMax - sizeMin),
-        endSize: 0.4,
-        color: colors[i % colors.length],
-        alpha: 1,
-        life: 0,
-        maxLife: lifeMin + Math.random() * (lifeMax - lifeMin),
-        shape,
-        rotation: a,
-        vRot: (Math.random() - 0.5) * 9,
-        drag: 0.91,
-        additive,
-      });
+      const particle = this.acquireParticle();
+      particle.x = x;
+      particle.y = y;
+      particle.vx = Math.cos(a) * spd;
+      particle.vy = Math.sin(a) * spd;
+      particle.size = sizeMin + Math.random() * (sizeMax - sizeMin);
+      particle.endSize = 0.4;
+      particle.color = colors[i % colors.length];
+      particle.alpha = 1;
+      particle.life = 0;
+      particle.maxLife = lifeMin + Math.random() * (lifeMax - lifeMin);
+      particle.shape = shape;
+      particle.rotation = a;
+      particle.vRot = (Math.random() - 0.5) * 9;
+      particle.drag = 0.91;
+      particle.additive = additive;
+      this.particles.push(particle);
     }
   }
 
@@ -4581,11 +4588,16 @@ export class GameEngine {
     }
 
   private updateParticles(dt: number): void {
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const p = this.particles[i];
+        // Swap-remove: particle order is irrelevant visually, and avoiding
+        // splice()/shift() keeps this O(1) per dead particle instead of O(n).
+        const particles = this.particles;
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
             p.life += dt;
             if (p.life >= p.maxLife) {
-                this.particles.splice(i, 1);
+                const last = particles.pop();
+                if (last && last !== p) particles[i] = last;
+                this.releaseParticle(p);
                 continue;
             }
             p.x += p.vx * dt;
@@ -4596,9 +4608,24 @@ export class GameEngine {
             p.rotation += p.vRot * dt;
         }
         const cap = QUALITY_PRESETS[this.quality].particleCap;
-        if (this.particles.length > cap) {
-            this.particles.splice(0, this.particles.length - cap);
+        if (particles.length > cap) {
+            const excess = particles.length - cap;
+            for (let i = 0; i < excess; i++) this.releaseParticle(particles[i]);
+            particles.splice(0, excess);
         }
+    }
+
+  private acquireParticle(): Particle {
+        const reused = this.particlePool.pop();
+        if (reused) return reused;
+        return {
+            x: 0, y: 0, vx: 0, vy: 0, size: 1, endSize: 0, color: '#ffffff', alpha: 1,
+            life: 0, maxLife: 1, shape: 'spark', rotation: 0, vRot: 0, drag: 0.9, additive: false,
+        };
+    }
+
+  private releaseParticle(particle: Particle): void {
+        if (this.particlePool.length < 512) this.particlePool.push(particle);
     }
 
   private updateBeams(dt: number): void {

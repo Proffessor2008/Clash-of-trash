@@ -24,6 +24,7 @@
     "test/**/*.ts",
     "../src/game/types.ts",
     "../src/game/constants.ts",
+    "../src/game/emotes.ts",
     "../src/net/remoteMatch.ts"
   ]
 }

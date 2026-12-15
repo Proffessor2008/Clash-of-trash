@@ -1502,6 +1502,9 @@ export class ArenaRenderer {
   private hatchPattern: CanvasPattern | null = null;
   /** Smoothed facing so a unit turns its head/body instead of snapping. */
   private faceAngles = new Map<number, number>();
+  /** Reused every frame to avoid two sorted-array allocations per render. */
+  private readonly groundItems: Array<{ y: number; tower?: Tower; unit?: Unit }> = [];
+  private readonly airUnits: Unit[] = [];
 
   private ensureCache(ctx: CanvasRenderingContext2D, arena: ArenaTheme): void {
     if (!this.hatchPattern) {
@@ -2019,14 +2022,33 @@ export class ArenaRenderer {
     this.drawShadows(ctx, engine, t);
 
     // 10. Depth-sorted ground layer (towers + ground units + buildings)
-    type DrawItem = { y: number; tower?: Tower; unit?: Unit };
-    const groundItems: DrawItem[] = [];
+    const groundItems = this.groundItems;
+    let groundCount = 0;
     for (const tw of engine.towers) {
-      if (!tw.destroyed) groundItems.push({ y: tw.y, tower: tw });
+      if (tw.destroyed) continue;
+      let item = groundItems[groundCount];
+      if (!item) {
+        item = { y: 0 };
+        groundItems[groundCount] = item;
+      }
+      item.y = tw.y;
+      item.tower = tw;
+      item.unit = undefined;
+      groundCount += 1;
     }
     for (const u of engine.units) {
-      if (u.moveLayer === 'ground') groundItems.push({ y: u.y, unit: u });
+      if (u.moveLayer !== 'ground') continue;
+      let item = groundItems[groundCount];
+      if (!item) {
+        item = { y: 0 };
+        groundItems[groundCount] = item;
+      }
+      item.y = u.y;
+      item.unit = u;
+      item.tower = undefined;
+      groundCount += 1;
     }
+    groundItems.length = groundCount;
     groundItems.sort((a, b) => a.y - b.y);
     for (const item of groundItems) {
       if (item.tower) this.drawTower(ctx, item.tower, t);
@@ -2040,9 +2062,12 @@ export class ArenaRenderer {
     this.drawSniperLasers(ctx, engine, t);
 
     // 13. Aerial units layer (sorted by y & altitude so Dreadnought rides above Interceptor)
-    const airUnits = engine.units
-      .filter((u) => u.moveLayer === 'air')
-      .sort((a, b) => getUnitAltitude(a.cardId) - getUnitAltitude(b.cardId) || a.y - b.y);
+    const airUnits = this.airUnits;
+    airUnits.length = 0;
+    for (const u of engine.units) {
+      if (u.moveLayer === 'air') airUnits.push(u);
+    }
+    airUnits.sort((a, b) => getUnitAltitude(a.cardId) - getUnitAltitude(b.cardId) || a.y - b.y);
     for (const u of airUnits) {
       this.drawUnit(ctx, u, t);
     }

@@ -82,21 +82,25 @@ async function publicUser(repo: Repo, userId: number): Promise<PublicUser | null
 }
 
 async function sessionPayload(repo: Repo, config: ServerConfig, userId: number) {
-  const user = await publicUser(repo, userId);
+  // All reads are independent: run them in one round-trip window instead of
+  // six sequential awaits (login / restore-session latency).
+  const [users, profile, decks, cards, claimedMilestones, tokenVersion] = await Promise.all([
+    repo.getPublicUsers([userId]),
+    repo.getProfile(userId),
+    repo.listDecks(userId),
+    repo.getCardProgress(userId),
+    repo.getClaimedMilestones(userId),
+    getTokenVersion(repo, userId),
+  ]);
+  const user = users[0];
   if (!user) throw new HttpError(404, 'user_not_found', 'Игрок не найден');
   return {
-    token: issueToken(
-      userId,
-      config.authSecret,
-      config.tokenTtlMs,
-      config.now(),
-      await getTokenVersion(repo, userId)
-    ),
+    token: issueToken(userId, config.authSecret, config.tokenTtlMs, config.now(), tokenVersion),
     user,
-    profile: await repo.getProfile(userId),
-    decks: await repo.listDecks(userId),
-    cards: await repo.getCardProgress(userId),
-    claimedMilestones: await repo.getClaimedMilestones(userId),
+    profile,
+    decks,
+    cards,
+    claimedMilestones,
   };
 }
 

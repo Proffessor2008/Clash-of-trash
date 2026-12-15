@@ -588,6 +588,46 @@ test('PvP: сервер считает бой и рассылает состоя
   cb.close();
 });
 
+test('PvP: боевые эмодзи и фразы доходят сопернику без эха отправителю', async () => {
+  const a = await register();
+  const b = await register();
+  const ca = await TestClient.open(a.token);
+  const cb = await TestClient.open(b.token);
+  await ca.next('hello');
+  await cb.next('hello');
+
+  ca.send({ t: 'queue.join' });
+  cb.send({ t: 'queue.join' });
+  const [startA, startB] = await Promise.all([ca.next('match.start'), cb.next('match.start')]);
+  await ca.nextWhere('match.state', (msg) => msg.matchId === startA.matchId);
+  await cb.nextWhere('match.state', (msg) => msg.matchId === startB.matchId);
+
+  // Invalid ids are ignored by the server and do not consume the cooldown.
+  ca.send({ t: 'match.emote', kind: 'emote', id: 'not-a-real-emote' });
+  ca.send({ t: 'match.emote', kind: 'emote', id: 'victory' });
+  const emote = await cb.next('match.emote');
+  assert.equal(emote.kind, 'emote');
+  assert.equal(emote.id, 'victory');
+  assert.equal(emote.team, startA.side);
+  assert.equal(emote.seat, 0);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(
+    ca.messages.filter((msg) => msg.t === 'match.emote').length,
+    0,
+    'отправитель не должен получать эхо своего эмодзи'
+  );
+
+  // A quick phrase travels back to the other player.
+  cb.send({ t: 'match.emote', kind: 'phrase', id: 'phrase_gg' });
+  const phrase = await ca.next('match.emote');
+  assert.equal(phrase.kind, 'phrase');
+  assert.equal(phrase.id, 'phrase_gg');
+  assert.equal(phrase.team, startB.side);
+
+  ca.close();
+  cb.close();
+});
+
 test('PvP: дисконнект засчитывает поражение', async () => {
   const a = await register();
   const b = await register();

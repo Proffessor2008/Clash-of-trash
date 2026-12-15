@@ -11,6 +11,7 @@ import {
 import { MATCHUPS } from '../game/matchups';
 import type { CardId, ProfileState, Team } from '../game/types';
 import { UnitRig, type RigState } from './UnitRig';
+import { EmoteDeckEditor } from './EmoteDeckEditor';
 
 interface DeckModalProps {
   decks: Record<Team, CardId[]>;
@@ -117,6 +118,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
   const [justUpgraded, setJustUpgraded] = useState<Partial<Record<CardId, number>>>({});
   const timersRef = useRef<Partial<Record<CardId, number>>>({});
   const [ghost, setGhost] = useState<{ id: CardId; x: number; y: number } | null>(null);
+  const [deckView, setDeckView] = useState<'cards' | 'emotes'>('cards');
   const [collectionSort, setCollectionSort] = useState<CollectionSortKey>('arena');
   const [collectionDir, setCollectionDir] = useState<CollectionSortDir>('asc');
   const suppressClickRef = useRef(false);
@@ -369,48 +371,63 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
             <h2 className="text-[13px] sm:text-lg font-black tracking-wide text-slate-100 uppercase">
-              <span className="sm:hidden">Колода</span>
-              <span className="hidden sm:inline">Колода и улучшения</span>
+              <span className="sm:hidden">{deckView === 'emotes' ? 'Эмоции' : 'Колода'}</span>
+              <span className="hidden sm:inline">
+                {deckView === 'emotes' ? 'Эмоции и реплики' : 'Колода и улучшения'}
+              </span>
             </h2>
-            <span
-              className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-black tabular-nums border ${
-                ready
-                  ? isBlue
-                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
-                    : 'bg-rose-500/20 text-rose-200 border-rose-400/60'
-                  : 'bg-amber-500/20 text-amber-200 border-amber-400/60'
-              }`}
-            >
-              {picked.length} / {DECK_SIZE}
-            </span>
-            <span className="text-[10px] sm:text-xs font-bold text-slate-300 tabular-nums">
-              ср. <span className="text-amber-300">{getAverageCost(picked)}⚡</span>
-            </span>
-            {isBlue && (
-              <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[9px] sm:text-[10.5px] font-extrabold tabular-nums">
-                Башни Ур. {towerLevel}
+            {deckView === 'cards' && (
+              <>
+                <span
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-black tabular-nums border ${
+                    ready
+                      ? isBlue
+                        ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
+                        : 'bg-rose-500/20 text-rose-200 border-rose-400/60'
+                      : 'bg-amber-500/20 text-amber-200 border-amber-400/60'
+                  }`}
+                >
+                  {picked.length} / {DECK_SIZE}
+                </span>
+                <span className="text-[10px] sm:text-xs font-bold text-slate-300 tabular-nums">
+                  ср. <span className="text-amber-300">{getAverageCost(picked)}⚡</span>
+                </span>
+                {isBlue && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[9px] sm:text-[10.5px] font-extrabold tabular-nums">
+                    Башни Ур. {towerLevel}
+                  </span>
+                )}
+              </>
+            )}
+            {deckView === 'emotes' && (
+              <span className="px-1.5 sm:px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-wider border border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-100">
+                боевые эмодзи
               </span>
             )}
           </div>
           <p className="hidden sm:block text-[11px] text-slate-400 mt-0.5">
-            {!isBlue
-              ? 'Режим 2 игроков: дружеская дуэль с равными характеристиками (Ур. 1)'
-              : inMatch
-                ? 'Изменения вступят в силу в следующем матче'
-                : ''}
+            {deckView === 'emotes'
+              ? '8 боевых эмодзи, 4 быстрые фразы и перестановка слотов'
+              : !isBlue
+                ? 'Режим 2 игроков: дружеская дуэль с равными характеристиками (Ур. 1)'
+                : inMatch
+                  ? 'Изменения вступят в силу в следующем матче'
+                  : ''}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={randomizeDeck}
-            className="shrink-0 flex h-8 items-center justify-center rounded-lg border border-fuchsia-400/45 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 px-1.5 sm:px-3 py-1.5 sm:rounded-xl text-[11px] font-black uppercase tracking-wide cursor-pointer transition-colors"
-            title="Случайная колода"
-            aria-label="Случайная колода"
-          >
-            <span>🎲</span>
-            <span className="hidden sm:inline sm:ml-1">Случайно</span>
-          </button>
+          {deckView === 'cards' && (
+            <button
+              type="button"
+              onClick={randomizeDeck}
+              className="shrink-0 flex h-8 items-center justify-center rounded-lg border border-fuchsia-400/45 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 px-1.5 sm:px-3 py-1.5 sm:rounded-xl text-[11px] font-black uppercase tracking-wide cursor-pointer transition-colors"
+              title="Случайная колода"
+              aria-label="Случайная колода"
+            >
+              <span>🎲</span>
+              <span className="hidden sm:inline sm:ml-1">Случайно</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -423,6 +440,51 @@ export const DeckModal: React.FC<DeckModalProps> = ({
         </div>
       </div>
 
+      {/* Sub-tabs: card deck vs battle emotes */}
+      <div className="flex shrink-0 items-center justify-between gap-2 px-2.5 sm:px-5 py-1 border-b border-slate-800/80 bg-[#070f20]">
+        <div
+          className="flex items-center gap-0.5 rounded-lg sm:rounded-xl border border-slate-800 bg-slate-950 p-0.5"
+          role="tablist"
+          aria-label="Раздел редактора колоды"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={deckView === 'cards'}
+            data-deck-view="cards"
+            onClick={() => setDeckView('cards')}
+            className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-extrabold transition-colors cursor-pointer ${
+              deckView === 'cards'
+                ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            Колода
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={deckView === 'emotes'}
+            data-deck-view="emotes"
+            onClick={() => setDeckView('emotes')}
+            className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-extrabold transition-colors cursor-pointer ${
+              deckView === 'emotes'
+                ? 'bg-fuchsia-500/25 text-fuchsia-100 border border-fuchsia-400/60'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            Эмоции
+          </button>
+        </div>
+        <span className="truncate text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-slate-500">
+          {deckView === 'emotes' ? '8 слотов + 4 фразы' : 'Карты и улучшения'}
+        </span>
+      </div>
+
+      {deckView === 'emotes' ? (
+        <EmoteDeckEditor />
+      ) : (
+        <>
       {/* Team switcher + deck presets share one compact scrollable row */}
       <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-2.5 sm:px-5 py-1 sm:py-2 border-b border-slate-800/80 bg-[#070f20]">
         <div className="flex shrink-0 items-center gap-0.5 p-0.5 rounded-lg sm:rounded-xl bg-slate-950 border border-slate-800">
@@ -732,8 +794,10 @@ export const DeckModal: React.FC<DeckModalProps> = ({
           })}
         </div>
       </div>
+        </>
+      )}
 
-      {ghost && (
+      {deckView === 'cards' && ghost && (
         <div
           className="fixed z-[80] pointer-events-none -translate-x-1/2 -translate-y-1/2"
           style={{ left: ghost.x, top: ghost.y }}
@@ -746,7 +810,11 @@ export const DeckModal: React.FC<DeckModalProps> = ({
 
       <div className="flex shrink-0 items-center justify-between gap-3 px-2.5 sm:px-5 py-1.5 sm:py-2.5 border-t border-slate-800 bg-slate-950/70">
         <span className="text-xs text-slate-300">
-          {ready ? 'Колода сохранена' : `Заполните ещё ${DECK_SIZE - picked.length} слот(а)`}
+          {deckView === 'emotes'
+            ? 'Эмоции сохранены'
+            : ready
+              ? 'Колода сохранена'
+              : `Заполните ещё ${DECK_SIZE - picked.length} слот(а)`}
         </span>
         <button
           type="button"

@@ -1,6 +1,7 @@
 import type {
   DraftCanceledWire,
   DraftStateWire,
+  MatchEmoteWire,
   MatchEndWire,
   MatchResumeWire,
   MatchStartWire,
@@ -71,11 +72,16 @@ export interface ErrorMessage {
   message: string;
 }
 
+export interface PongMessage {
+  t: 'pong';
+}
+
 export type ServerMessage =
   | MatchState
   | MatchStartWire
   | MatchEndWire
   | MatchOverWire
+  | MatchEmoteWire
   | MatchResumeWire
   | OpponentDisconnectedWire
   | OpponentReconnectedWire
@@ -89,7 +95,8 @@ export type ServerMessage =
   | DraftStateWire
   | DraftCanceledWire
   | FriendsEventMessage
-  | ErrorMessage;
+  | ErrorMessage
+  | PongMessage;
 
 export type ClientMessage =
   | { t: 'queue.join' }
@@ -106,7 +113,9 @@ export type ClientMessage =
   | { t: 'match.input'; action: 'play'; slot: number; x: number; y: number }
   | { t: 'match.input'; action: 'select'; slot: number | null }
   | { t: 'match.input'; action: 'forfeit' }
-  | { t: 'match.finished'; matchId: number };
+  | { t: 'match.emote'; kind: 'emote' | 'phrase'; id: string }
+  | { t: 'match.finished'; matchId: number }
+  | { t: 'ping' };
 
 /**
  * Thin typed wrapper over the game socket. Reconnects with exponential backoff
@@ -119,6 +128,8 @@ export class ArenaSocket {
   private reconnectAttempt = 0;
   private closedByUser = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private lastInboundAt = 0;
   private authProvider: (() => Promise<string>) | null = null;
 
   constructor(private readonly url: string) {}
@@ -163,10 +174,13 @@ export class ArenaSocket {
       this.ws = ws;
       ws.onopen = () => {
         this.reconnectAttempt = 0;
+        this.lastInboundAt = Date.now();
+        this.startHeartbeat();
         this.emitStatus(true);
         resolve();
       };
       ws.onmessage = (event: MessageEvent) => {
+        this.lastInboundAt = Date.now();
         try {
           const msg = JSON.parse(String(event.data)) as ServerMessage;
           for (const handler of this.handlers) handler(msg);
@@ -178,6 +192,7 @@ export class ArenaSocket {
         if (ws.readyState !== WebSocket.OPEN) reject(new Error('socket_error'));
       };
       ws.onclose = () => {
+        this.stopHeartbeat();
         this.emitStatus(false);
         this.ws = null;
         if (!this.closedByUser) this.scheduleReconnect();
@@ -198,6 +213,7 @@ export class ArenaSocket {
   public close(): void {
     this.closedByUser = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.stopHeartbeat();
     this.ws?.close();
     this.ws = null;
   }
@@ -206,9 +222,33 @@ export class ArenaSocket {
     for (const handler of this.statusHandlers) handler(connected);
   }
 
+  /**
+   * Browsers hide WebSocket ping/pong frames, so a dead mobile link can sit in
+   * CLOSING for a long time. An app-level ping gives us a fast dead-link hook.
+   */
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      const ws = this.ws;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - this.lastInboundAt > 25_000) {
+        ws.close();
+        return;
+      }
+      ws.send('{"t":"ping"}');
+    }, 10_000);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+
   private scheduleReconnect(): void {
     if (this.reconnectTimer) return;
-    const delay = Math.min(15_000, 800 * Math.pow(2, this.reconnectAttempt));
+    const base = Math.min(15_000, 800 * Math.pow(2, this.reconnectAttempt));
+    // Jitter prevents a reconnected mobile fleet from retrying in lockstep.
+    const delay = base + Math.floor(Math.random() * Math.min(1200, base * 0.2));
     this.reconnectAttempt += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;

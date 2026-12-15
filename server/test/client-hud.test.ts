@@ -496,3 +496,37 @@ test('онлайн: локальный выбор карты для клика �
   assert.equal(engine.players.blue.selectedSlot, 2, 'выбор карты переживает серверный снапшот');
   assert.equal(engine.players.blue.hand.length, 4);
 });
+
+test('онлайн-синхронизация переиспользует объекты юнитов, башен и снарядов', () => {
+  const engine = new GameEngine(() => {}, undefined, { audio: null });
+  engine.mode = 'online';
+  engine.phase = 'playing';
+  engine.clearBattlefield();
+  const unit = {
+    id: 1, c: 'fighter' as CardId, tm: 'blue' as const, x: 100, y: 100, hp: 100, mx: 200, a: 0, d: 0, w: 0,
+    f: 0, st: 0, s: 0 as const, aa: 0, b: 0 as const, lv: 1, hf: 0, ht: 0, sw: 0, cr: 0, sp: 0, lt: 0, ml: 0, stm: 0, spi: 0,
+  };
+  const tower = {
+    id: 'blue_left', tm: 'blue' as const, sl: 'left' as const, hp: 100, mx: 200, ac: 1 as const, ds: 0 as const, lv: 1,
+    a: 0, st: 0, f: 0, sw: 0, ht: 0, rc: 0, hf: 0, aw: 1,
+  };
+  const projectile = { id: 5, k: 'orb' as const, tm: 'blue' as const, x: 100, y: 100, a: 0, tx: 200, ty: 200 };
+  const state = { ...wireState('playing', 0, 0), units: [unit], towers: [tower], projectiles: [projectile] };
+  syncEngineFromState(engine, state, 'blue');
+  const unitRef = engine.units[0];
+  const towerRef = engine.towers[0];
+  const projectileRef = engine.projectiles[0];
+  syncEngineFromState(
+    engine,
+    { ...state, units: [{ ...unit, x: 200 }], projectiles: [{ ...projectile, x: 150, y: 160 }] },
+    'blue',
+    0,
+    0.05
+  );
+  assert.strictEqual(engine.units[0], unitRef, 'юнит обновлён на месте, без нового объекта');
+  assert.strictEqual(engine.towers[0], towerRef, 'башня обновлена на месте');
+  assert.strictEqual(engine.projectiles[0], projectileRef, 'снаряд обновлён на месте');
+  assert.equal(engine.units[0].x, 200);
+  assert.ok(engine.units[0].vx > 0, 'скорость посчитана по фактическому интервалу снапшотов');
+  assert.equal(engine.projectiles[0].trail.length, 1);
+});

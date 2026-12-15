@@ -186,6 +186,8 @@ const STATEMENTS = [
   'CREATE INDEX IF NOT EXISTS idx_matches_red ON matches (red_id, started_at)',
   'CREATE INDEX IF NOT EXISTS idx_invites_to ON invites (to_id, status)',
   'CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships (addressee_id, status)',
+  'CREATE INDEX IF NOT EXISTS idx_friendships_requester ON friendships (requester_id, status)',
+  'CREATE INDEX IF NOT EXISTS idx_invites_from ON invites (from_id, status)',
   'CREATE INDEX IF NOT EXISTS idx_card_telemetry_day ON card_telemetry (day, mode)',
   'CREATE INDEX IF NOT EXISTS idx_profiles_rank ON profiles (trophies DESC, wins DESC, user_id)',
 ];

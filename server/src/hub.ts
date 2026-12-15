@@ -39,17 +39,33 @@ interface Client {
   alive: boolean;
   windowStartedAt: number;
   messagesInWindow: number;
+  bytesInWindow: number;
+  removed: boolean;
 }
 
 const MAX_SOCKETS_PER_USER = 5;
 const MAX_GAME_SOCKETS_PER_USER = 2;
 const MAX_MESSAGES_PER_SECOND = 120;
+const MAX_INBOUND_BYTES_PER_SECOND = 64 * 1024;
+const HEARTBEAT_INTERVAL_MS = 20_000;
 const WS_TICKET_TTL_MS = 30_000;
 
 type Side = 'blue' | 'red';
 
 export class Hub implements RealtimeNotifier {
-  private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
+  private readonly wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 32 * 1024,
+    // State frames are repetitive JSON (4-20 KB). Per-message deflate cuts them
+    // by ~65-75% on mobile links with negligible CPU on a single battle room.
+    perMessageDeflate: {
+      threshold: 512,
+      serverNoContextTakeover: false,
+      clientNoContextTakeover: true,
+      zlibDeflateOptions: { level: 3, memLevel: 7 },
+      zlibInflateOptions: { chunkSize: 1024 },
+    },
+  });
   private readonly clients = new Map<number, Set<Client>>();
   private readonly wsTickets = new Map<string, { userId: number; role: WsRole; expiresAt: number }>();
   private readonly sockets = new Map<WebSocket, Client>();
@@ -73,7 +89,7 @@ export class Hub implements RealtimeNotifier {
     this.matchmaker = new Matchmaker(repo, config, (match) => this.onMatchStart(match));
     this.duoMatchmaker = new DuoMatchmaker(repo, config, (match) => this.onDuoMatchStart(match));
     this.queueTimer = setInterval(() => this.tickQueue(), config.queueTickMs);
-    this.presenceTimer = setInterval(() => this.checkAlive(), 30_000);
+    this.presenceTimer = setInterval(() => this.checkAlive(), HEARTBEAT_INTERVAL_MS);
   }
 
   public attach(server: Server): void {
@@ -242,10 +258,11 @@ export class Hub implements RealtimeNotifier {
     this.notifyUserRaw(userId, JSON.stringify(message));
   }
 
-  public notifyUserRaw(userId: number, payload: string): void {
+  public notifyUserRaw(userId: number, payload: string, role?: WsRole): void {
     const set = this.clients.get(userId);
     if (!set) return;
     for (const client of set) {
+      if (role && client.role !== role) continue;
       if (client.socket.readyState !== WebSocket.OPEN) continue;
       // A slow client must not grow an unbounded ws send queue.
       if (client.socket.bufferedAmount > 512 * 1024) {
@@ -278,6 +295,8 @@ export class Hub implements RealtimeNotifier {
       alive: true,
       windowStartedAt: this.config.now(),
       messagesInWindow: 0,
+      bytesInWindow: 0,
+      removed: false,
     };
     set.add(client);
     this.clients.set(userId, set);
@@ -287,7 +306,8 @@ export class Hub implements RealtimeNotifier {
       client.alive = true;
     });
     socket.on('message', (data) => {
-      this.onMessage(client, data.toString());
+      const text = data.toString();
+      this.onMessage(client, text, Buffer.byteLength(text));
     });
     socket.on('close', () => {
       this.fire(this.unregister(client), 'unregister');
@@ -296,12 +316,13 @@ export class Hub implements RealtimeNotifier {
       this.fire(this.unregister(client), 'unregister');
     });
 
-    const user = await this.publicUser(userId);
-    this.send(client, {
-      t: 'hello',
-      user,
-      invites: await this.repo.pendingInvitesFor(userId, this.config.now()),
-    });
+    const [user, invites] = await Promise.all([
+      this.publicUser(userId),
+      this.repo.pendingInvitesFor(userId, this.config.now()),
+    ]);
+    // The socket may have closed while the DB queries above were in flight.
+    if (client.removed || socket.readyState !== WebSocket.OPEN) return;
+    this.send(client, { t: 'hello', user, invites });
 
     const activeMatchId = role === 'game' ? this.battleByUser.get(userId) : undefined;
     if (activeMatchId !== undefined) {
@@ -313,6 +334,9 @@ export class Hub implements RealtimeNotifier {
   }
 
   private async unregister(client: Client): Promise<void> {
+    // close and error can both fire for the same socket; run cleanup once.
+    if (client.removed) return;
+    client.removed = true;
     const set = this.clients.get(client.userId);
     if (set) {
       set.delete(client);
@@ -364,14 +388,19 @@ export class Hub implements RealtimeNotifier {
 
   // ---------------------------------------------------------- messaging
 
-  private onMessage(client: Client, raw: string): void {
+  private onMessage(client: Client, raw: string, bytes: number): void {
     const now = this.config.now();
     if (now - client.windowStartedAt >= 1000) {
       client.windowStartedAt = now;
       client.messagesInWindow = 0;
+      client.bytesInWindow = 0;
     }
     client.messagesInWindow += 1;
-    if (client.messagesInWindow > MAX_MESSAGES_PER_SECOND) {
+    client.bytesInWindow += bytes;
+    if (
+      client.messagesInWindow > MAX_MESSAGES_PER_SECOND ||
+      client.bytesInWindow > MAX_INBOUND_BYTES_PER_SECOND
+    ) {
       client.socket.close(1008, 'rate limit');
       return;
     }
@@ -424,6 +453,9 @@ export class Hub implements RealtimeNotifier {
         case 'match.input':
           this.handleBattleInput(client, msg);
           break;
+        case 'match.emote':
+          this.handleBattleEmote(client, msg);
+          break;
         case 'draft.pick':
           this.handleDraftPick(client, Number(msg.draftId), String(msg.cardId ?? '') as CardId);
           break;
@@ -432,6 +464,9 @@ export class Hub implements RealtimeNotifier {
           break;
         case 'match.finished':
           this.releaseBotMatch(client);
+          break;
+        case 'ping':
+          this.send(client, { t: 'pong' });
           break;
         default:
           this.send(client, { t: 'error', code: 'unknown_type', message: 'Неизвестное сообщение' });
@@ -876,8 +911,11 @@ export class Hub implements RealtimeNotifier {
   private async beginBotBattle(match: MatchStart): Promise<void> {
     const player = match.players[0];
     const difficulty = match.difficulty ?? 'normal';
-    const profile = await this.profileState(player.userId);
-    const mainDeck = (await this.repo.getMainDeck(player.userId))?.cards ?? DEFAULT_BLUE_DECK;
+    const [profile, mainDeckRow] = await Promise.all([
+      this.profileState(player.userId),
+      this.repo.getMainDeck(player.userId),
+    ]);
+    const mainDeck = mainDeckRow?.cards ?? DEFAULT_BLUE_DECK;
     const deck = isValidDeck(mainDeck) ? mainDeck : DEFAULT_BLUE_DECK;
     const botDeck = BOT_DECKS[Math.floor(this.config.rng() * BOT_DECKS.length)] ?? DEFAULT_BLUE_DECK;
     const towerLevel = getTowerLevelForTrophies(profile.trophies);
@@ -909,7 +947,8 @@ export class Hub implements RealtimeNotifier {
       ],
       now: this.config.now,
       onState: (userId, state) => this.notifyUser(userId, state),
-      onStateRaw: (userId, payload) => this.notifyUserRaw(userId, payload),
+      onStateRaw: (userId, payload) => this.notifyUserRaw(userId, payload, 'game'),
+      onEmote: (userId, emote) => this.notifyUser(userId, emote),
       onEnd: (result) => this.trackEndBattle(result),
     });
     this.battles.set(match.matchId, battle);
@@ -966,7 +1005,8 @@ export class Hub implements RealtimeNotifier {
       players,
       now: this.config.now,
       onState: (userId, state) => this.notifyUser(userId, state),
-      onStateRaw: (userId, payload) => this.notifyUserRaw(userId, payload),
+      onStateRaw: (userId, payload) => this.notifyUserRaw(userId, payload, 'game'),
+      onEmote: (userId, emote) => this.notifyUser(userId, emote),
       onEnd: (result) => this.trackEndBattle(result),
     });
     this.battles.set(matchId, battle);
@@ -1017,9 +1057,12 @@ export class Hub implements RealtimeNotifier {
     const friendly = mode === 'friendly';
     const players = await Promise.all(
       entries.map(async (entry) => {
-        const rawDeck = decks?.[entry.side] ?? (await this.repo.getMainDeck(entry.userId))?.cards ?? DEFAULT_BLUE_DECK;
+        const [profile, mainDeckRow] = await Promise.all([
+          this.profileState(entry.userId),
+          decks?.[entry.side] ? Promise.resolve(null) : this.repo.getMainDeck(entry.userId),
+        ]);
+        const rawDeck = decks?.[entry.side] ?? mainDeckRow?.cards ?? DEFAULT_BLUE_DECK;
         const deck = isValidDeck(rawDeck) ? rawDeck : DEFAULT_BLUE_DECK;
-        const profile = await this.profileState(entry.userId);
         return {
           userId: entry.userId,
           team: entry.side,
@@ -1039,7 +1082,8 @@ export class Hub implements RealtimeNotifier {
       players,
       now: this.config.now,
       onState: (userId, state) => this.notifyUser(userId, state),
-      onStateRaw: (userId, payload) => this.notifyUserRaw(userId, payload),
+      onStateRaw: (userId, payload) => this.notifyUserRaw(userId, payload, 'game'),
+      onEmote: (userId, emote) => this.notifyUser(userId, emote),
       onEnd: (result) => this.trackEndBattle(result),
     });
     this.battles.set(matchId, battle);
@@ -1225,6 +1269,17 @@ export class Hub implements RealtimeNotifier {
     }
   }
 
+  private handleBattleEmote(client: Client, msg: Record<string, unknown>): void {
+    const matchId = this.battleByUser.get(client.userId);
+    if (matchId === undefined) return;
+    const battle = this.battles.get(matchId);
+    if (!battle) return;
+    const kind = msg.kind === 'phrase' ? 'phrase' : 'emote';
+    const id = typeof msg.id === 'string' ? msg.id : '';
+    if (!id || id.length > 48) return;
+    battle.applyEmote(client.userId, kind, id);
+  }
+
   private handleBattleInput(client: Client, msg: Record<string, unknown>): void {
     const matchId = this.battleByUser.get(client.userId);
     if (matchId === undefined) return;
@@ -1261,8 +1316,10 @@ export class Hub implements RealtimeNotifier {
   }
 
   private async profileState(userId: number): Promise<ProfileState> {
-    const profile = await this.repo.getProfile(userId);
-    const progress = await this.repo.getCardProgress(userId);
+    const [profile, progress] = await Promise.all([
+      this.repo.getProfile(userId),
+      this.repo.getCardProgress(userId),
+    ]);
     const cards = {} as ProfileState['cards'];
     for (const id of CARD_ORDER) {
       cards[id as CardId] = progress[id] ?? { level: 1, copies: 0 };
@@ -1289,21 +1346,9 @@ export class Hub implements RealtimeNotifier {
   }
 
   private async publicUser(userId: number): Promise<PublicUser | null> {
-    const user = await this.repo.findUserById(userId);
-    if (!user) return null;
-    const profile = await this.repo.getProfile(userId);
-    return {
-      id: user.id,
-      nick: user.nick,
-      tag: user.tag,
-      avatar: user.avatar,
-      banner: user.banner,
-      trophies: profile.trophies,
-      level: profile.level,
-      wins: profile.wins,
-      losses: profile.losses,
-      draws: profile.draws,
-    };
+    // One JOIN query instead of findUserById + getProfile.
+    const [user] = await this.repo.getPublicUsers([userId]);
+    return user ?? null;
   }
 
   private send(client: Client, message: unknown): void {

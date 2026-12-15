@@ -175,6 +175,141 @@ function toProjectile(state: MatchState['projectiles'][number], mirror: boolean)
   };
 }
 
+/**
+ * Updates an existing unit object in place. Rebuilding every unit four times a
+ * second (at 30 Hz × 2 snapshots) was the largest source of client GC pauses.
+ */
+function updateUnit(target: Unit, state: MatchState['units'][number], mirror: boolean, snapshotDt: number): void {
+  const def = CARDS[state.c];
+  const oldX = target.x;
+  const oldY = target.y;
+  const x = mirror ? ARENA_W - state.x : state.x;
+  const y = mirror ? ARENA_H - state.y : state.y;
+  target.team = mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm;
+  target.cardId = state.c;
+  target.level = state.lv;
+  target.isBuilding = state.b === 1;
+  target.x = x;
+  target.y = y;
+  target.kbX = 0;
+  target.kbY = 0;
+  target.radius = def.radius ?? 14;
+  target.moveLayer = def.moveLayer ?? 'ground';
+  target.targets = def.targets ?? 'ground';
+  target.hp = state.hp;
+  target.displayHp = state.hp;
+  target.maxHp = state.mx;
+  target.damage = def.damage ?? 0;
+  target.range = def.range ?? 24;
+  target.sightRange = def.sightRange ?? 140;
+  target.attackInterval = def.attackInterval ?? 1;
+  target.attackCooldown = 0;
+  target.speed = def.speed ?? 0;
+  target.angle = mirror ? state.a + Math.PI : state.a;
+  target.deployTimer = state.d;
+  target.deployDuration = def.deployTime ?? 0.55;
+  target.lifeTimer = state.lt ?? 0;
+  target.maxLife = state.ml ?? def.duration ?? 0;
+  target.hitFlash = state.hf ?? 0;
+  target.attackAnim = state.aa;
+  target.walkPhase = state.w;
+  target.stepTimer = 0;
+  target.hasteTimer = state.ht ?? 0;
+  target.slowTimer = state.sw ?? 0;
+  target.freezeTimer = state.f;
+  target.stunTimer = state.st ?? 0;
+  target.spawnTimer = state.stm ?? 0;
+  target.spawnInterval = state.spi ?? def.spawnInterval ?? 0;
+  target.spawnPulse = state.sp ?? 0;
+  target.chargeRatio = state.cr ?? 0;
+  target.aimX = x;
+  target.aimY = y;
+  target.hasAimLock = false;
+  target.lockedTargetKey = null;
+  target.lockedEngagedKey = null;
+  target.preferredLane =
+    mirror ? (state.x < ARENA_W / 2 ? 'right' : 'left') : state.x < ARENA_W / 2 ? 'left' : 'right';
+  target.stealthed = state.s === 1;
+  target.stealthCooldown = 0;
+  target.stealthRevealed = false;
+  target.healCooldown = 0;
+  target.splitSpawned = false;
+  target.beamRamp = 0;
+  target.beamAccum = 0;
+  target.beamTargetKey = null;
+  if (!target.isBuilding) {
+    const maxSpeed = Math.max(30, (def.speed ?? 50) * 1.8);
+    const vx = (x - oldX) / snapshotDt;
+    const vy = (y - oldY) / snapshotDt;
+    const speed = Math.hypot(vx, vy);
+    const k = speed > maxSpeed ? maxSpeed / speed : 1;
+    target.vx = vx * k;
+    target.vy = vy * k;
+  } else {
+    target.vx = 0;
+    target.vy = 0;
+  }
+}
+
+function updateTower(target: Tower, state: MatchState['towers'][number], mirror: boolean): void {
+  const rawSlot = state.sl as TowerSlot;
+  target.team = mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm;
+  target.slot = mirror
+    ? rawSlot === 'left'
+      ? 'right'
+      : rawSlot === 'right'
+        ? 'left'
+        : rawSlot
+    : rawSlot;
+  const base = TOWER_POSITIONS[state.tm][rawSlot] ?? TOWER_POSITIONS[state.tm].left;
+  target.x = mirror ? ARENA_W - base.x : base.x;
+  target.y = mirror ? ARENA_H - base.y : base.y;
+  target.level = state.lv;
+  target.hp = state.hp;
+  target.displayHp = state.hp;
+  target.maxHp = state.mx;
+  target.active = state.ac === 1;
+  target.stunTimer = state.st ?? 0;
+  target.awakenProgress = state.aw ?? (state.ac === 1 ? 1 : 0);
+  target.destroyed = state.ds === 1;
+  target.aimAngle = mirror ? state.a + Math.PI : state.a;
+  target.recoil = state.rc ?? 0;
+  target.hitFlash = state.hf ?? 0;
+  target.hasteTimer = state.ht ?? 0;
+  target.slowTimer = state.sw ?? 0;
+  target.freezeTimer = state.f ?? 0;
+}
+
+function updateProjectile(
+  target: Projectile,
+  state: MatchState['projectiles'][number],
+  mirror: boolean
+): void {
+  const oldX = target.x;
+  const oldY = target.y;
+  target.team = mirror ? (state.tm === 'blue' ? 'red' : 'blue') : state.tm;
+  target.kind = state.k as ProjectileKind;
+  target.x = mirror ? ARENA_W - state.x : state.x;
+  target.y = mirror ? ARENA_H - state.y : state.y;
+  target.startX = target.x;
+  target.startY = target.y;
+  target.targetX = mirror ? ARENA_W - (state.tx ?? state.x) : (state.tx ?? state.x);
+  target.targetY = mirror ? ARENA_H - (state.ty ?? state.y) : (state.ty ?? state.y);
+  target.targetKey = null;
+  target.speed = 0;
+  target.progress = 0;
+  target.duration = 0;
+  target.arcHeight = 0;
+  target.damage = 0;
+  target.towerDamageMultiplier = 1;
+  target.splashRadius = 0;
+  target.slowDuration = 0;
+  target.knockback = 0;
+  target.angle = mirror ? state.a + Math.PI : state.a;
+  target.trail.push({ x: oldX, y: oldY });
+  if (target.trail.length > 16) target.trail.splice(0, target.trail.length - 16);
+}
+
 function writePlayer(enginePlayer: GameEngine['players'][Team], state: PlayerStateWire): void {
   enginePlayer.energy = state.energy;
   enginePlayer.maxEnergy = state.maxEnergy ?? enginePlayer.maxEnergy;
@@ -197,7 +332,8 @@ export function syncEngineFromState(
   engine: GameEngine,
   state: MatchState,
   localSide: Team,
-  localSeat: 0 | 1 = 0
+  localSeat: 0 | 1 = 0,
+  snapshotDt = 1 / 30
 ): void {
   // For the red player the whole world is mirrored so the local side is always
   // rendered as blue at the bottom of the screen.
@@ -206,35 +342,44 @@ export function syncEngineFromState(
   const localSecondary = localSide === 'blue' ? state.blue2 : state.red2;
   const own = localSeat === 1 ? localSecondary ?? localPrimary : localPrimary;
   const enemy = localSide === 'blue' ? state.red : state.blue;
-  const previous = new Map(engine.units.map((unit) => [unit.id, unit]));
-  const snapshotDt = 1 / 30;
-  engine.units = state.units.map((unit) => {
-    const next = toUnit(unit, mirror);
-    const prev = previous.get(unit.id);
-    if (prev && !next.isBuilding) {
-      // Estimate velocity from the last two snapshots so the renderer can
-      // extrapolate smoothly between them (visual only).
-      const maxSpeed = Math.max(30, (CARDS[unit.c].speed ?? 50) * 1.8);
-      const vx = (next.x - prev.x) / snapshotDt;
-      const vy = (next.y - prev.y) / snapshotDt;
-      const speed = Math.hypot(vx, vy);
-      const k = speed > maxSpeed ? maxSpeed / speed : 1;
-      next.vx = vx * k;
-      next.vy = vy * k;
+  const previousUnits = new Map(engine.units.map((unit) => [unit.id, unit]));
+  const nextUnits: Unit[] = [];
+  for (const unit of state.units) {
+    const existing = previousUnits.get(unit.id);
+    if (existing) {
+      updateUnit(existing, unit, mirror, snapshotDt);
+      nextUnits.push(existing);
+    } else {
+      nextUnits.push(toUnit(unit, mirror));
     }
-    return next;
-  });
-  engine.towers = state.towers.map((tower) => toTower(tower, mirror));
+  }
+  engine.units = nextUnits;
+
+  const previousTowers = new Map(engine.towers.map((tower) => [tower.id, tower]));
+  const nextTowers: Tower[] = [];
+  for (const tower of state.towers) {
+    const existing = previousTowers.get(tower.id);
+    if (existing) {
+      updateTower(existing, tower, mirror);
+      nextTowers.push(existing);
+    } else {
+      nextTowers.push(toTower(tower, mirror));
+    }
+  }
+  engine.towers = nextTowers;
+
   const previousProjectiles = new Map(engine.projectiles.map((projectile) => [projectile.id, projectile]));
-  engine.projectiles = state.projectiles.map((projectile) => {
-    const next = toProjectile(projectile, mirror);
-    const prev = previousProjectiles.get(projectile.id);
-    if (prev) {
-      // Rebuild the comet trail from the last few authoritative positions.
-      next.trail = [...prev.trail, { x: prev.x, y: prev.y }].slice(-16);
+  const nextProjectiles: Projectile[] = [];
+  for (const projectile of state.projectiles) {
+    const existing = previousProjectiles.get(projectile.id);
+    if (existing) {
+      updateProjectile(existing, projectile, mirror);
+      nextProjectiles.push(existing);
+    } else {
+      nextProjectiles.push(toProjectile(projectile, mirror));
     }
-    return next;
-  });
+  }
+  engine.projectiles = nextProjectiles;
   engine.hasteZones = (state.hasteZones ?? []).map((zone) => ({
     id: zone.id,
     team: mirror ? (zone.tm === 'blue' ? 'red' : 'blue') : zone.tm,
