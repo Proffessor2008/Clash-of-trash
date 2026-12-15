@@ -52,6 +52,13 @@ HTTP API Brevo на порту 443:
 ### Диагностика
 
 - `[arena] mail provider: Yandex SMTP smtp.yandex.ru:465 secure=true` или `Brevo HTTP` — какой провайдер выбран.
+- `GET /api/health` после неудачной отправки показывает `mailError: { provider, code, at }`:
+  - `EAUTH` / `SMTP_535` — неверный пароль приложения или отправитель не совпадает с логином;
+  - `ETIMEDOUT` / `ESOCKET` / `ECONNECTION` — хостинг режет SMTP-порты (сервер сам пробует 587 после 465);
+  - `SMTP_5xx` / `EENVELOPE` — отправитель или получатель отклонён;
+  - `BREVO_xxx` — ошибка HTTP API Brevo.
+- Если 465 недоступен, сервер автоматически пробует 587 (STARTTLS); при блокировке обоих портов
+  нужен Brevo через HTTPS 443.
 - `[mail] failed to send verification code` — SMTP/API вернул ошибку; рядом в логе будет код
   (535 — неверный логин/пароль приложения, ECONNECTION/ETIMEDOUT — порт заблокирован).
 - «Сервер не отвечает» при регистрации означает таймаут SMTP; аккаунт и код уже созданы,

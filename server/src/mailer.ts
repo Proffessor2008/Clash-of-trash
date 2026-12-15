@@ -14,10 +14,30 @@ export interface Mailer {
 export type MailProvider = 'brevo' | 'yandex' | 'smtp' | 'off';
 
 const MAIL_TIMEOUTS = {
-  connectionTimeout: 8000,
-  greetingTimeout: 8000,
-  socketTimeout: 12000,
+  connectionTimeout: 5000,
+  greetingTimeout: 5000,
+  socketTimeout: 10000,
 };
+
+export interface MailFailure {
+  provider: string;
+  code: string;
+  at: number;
+}
+
+let lastMailFailure: MailFailure | null = null;
+
+/** Last mail transport failure (no credentials or message bodies), for /api/health. */
+export function getLastMailFailure(): MailFailure | null {
+  return lastMailFailure;
+}
+
+function failureCode(error: unknown): string {
+  const value = error as { code?: string; responseCode?: number } | null;
+  if (value?.responseCode) return `SMTP_${value.responseCode}`;
+  if (value?.code) return String(value.code);
+  return 'MAIL_ERROR';
+}
 
 /** Picks the SMTP host for the configured mailbox (Gmail/Yandex/Mail.ru). */
 export function smtpHostFor(email: string): string {
@@ -80,10 +100,44 @@ export function createSmtpMailer(input: {
     auth: { user: input.user, pass: input.pass.replace(/\s+/g, '') },
   });
   const sender = input.from?.trim() || `Trash Manal <${input.user}>`;
+  const fallback =
+    input.port === 587
+      ? null
+      : nodemailer.createTransport({
+          host: input.host,
+          port: 587,
+          secure: false,
+          ...MAIL_TIMEOUTS,
+          auth: { user: input.user, pass: input.pass.replace(/\s+/g, '') },
+        });
   return {
     async sendVerificationCode(mail: VerificationMail): Promise<void> {
       const message = buildMessage(mail);
-      await transport.sendMail({ from: sender, to: mail.to, ...message });
+      try {
+        await transport.sendMail({ from: sender, to: mail.to, ...message });
+        lastMailFailure = null;
+        return;
+      } catch (error) {
+        const code = failureCode(error);
+        // Blocked 465 often succeeds on 587 with STARTTLS; auth errors will not.
+        const connectionIssue = ['ETIMEDOUT', 'ESOCKET', 'ECONNECTION', 'ECONNREFUSED', 'EHOSTUNREACH'].includes(code);
+        if (!fallback || !connectionIssue) {
+          lastMailFailure = { provider: `smtp:${input.host}:${input.port}`, code, at: Date.now() };
+          throw error;
+        }
+        try {
+          await fallback.sendMail({ from: sender, to: mail.to, ...message });
+          lastMailFailure = null;
+          return;
+        } catch (fallbackError) {
+          lastMailFailure = {
+            provider: `smtp:${input.host}:587`,
+            code: failureCode(fallbackError),
+            at: Date.now(),
+          };
+          throw fallbackError;
+        }
+      }
     },
   };
 }
@@ -121,8 +175,10 @@ export function createBrevoMailer(apiKey: string, senderEmail: string, from?: st
       });
       if (!response.ok) {
         const detail = (await response.text().catch(() => '')).slice(0, 240);
+        lastMailFailure = { provider: 'brevo', code: `BREVO_${response.status}`, at: Date.now() };
         throw new Error(`Brevo API ${response.status}: ${detail}`);
       }
+      lastMailFailure = null;
     },
   };
 }
@@ -151,7 +207,8 @@ export function createMailerFromConfig(config: ServerConfig): Mailer | null {
       secure: true,
       user: config.yandexUser,
       pass: config.yandexPass,
-      from: config.mailFrom,
+      // Yandex requires the From address to match the authenticated mailbox.
+      from: `Trash Manal <${config.yandexUser}>`,
     });
   }
   if (!config.gmailUser || !config.gmailPass) return null;
@@ -164,6 +221,7 @@ export function createMailerFromConfig(config: ServerConfig): Mailer | null {
     secure,
     user: config.gmailUser,
     pass: config.gmailPass,
-    from: config.mailFrom,
+    // Gmail also requires From to match the authenticated account.
+    from: `Trash Manal <${config.gmailUser}>`,
   });
 }

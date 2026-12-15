@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { friendCodeFor, hashPassword, issueToken, userIdFromFriendCode, verifyPassword } from './auth';
-import type { Mailer } from './mailer';
+import { getLastMailFailure, type Mailer } from './mailer';
 import type { FriendEntry, DeckRecord, PublicUserRecord } from './db';
 import type { DataStore as Repo } from './store';
 import type { ServerConfig } from './config';
@@ -802,9 +802,27 @@ export function registerApi(
           timer.unref?.();
         }),
       ]);
-      json(res, 200, { ok: true, cards: 23, persistence, db: 'ok', mail, now: config.now() });
+      const mailFailure = getLastMailFailure();
+      json(res, 200, {
+        ok: true,
+        cards: 23,
+        persistence,
+        db: 'ok',
+        mail,
+        ...(mailFailure ? { mailError: mailFailure } : {}),
+        now: config.now(),
+      });
     } catch {
-      json(res, 503, { ok: false, cards: 23, persistence, db: 'unavailable', mail, now: config.now() });
+      const mailFailure = getLastMailFailure();
+      json(res, 503, {
+        ok: false,
+        cards: 23,
+        persistence,
+        db: 'unavailable',
+        mail,
+        ...(mailFailure ? { mailError: mailFailure } : {}),
+        now: config.now(),
+      });
     }
   });
 }
