@@ -20,7 +20,7 @@
 
 ## 2. Проверка PWA
 
-1. Задеплойте свежий `dist` на HTTPS (Render: `https://clash-of-trash.onrender.com`).
+1. Задеплойте свежий `dist` на HTTPS (Render: `https://trashmanal.ru`).
 2. Chrome → DevTools → Application → Manifest: манифест без ошибок, иконки 192/512 загружаются.
 3. Application → Service Workers: `/sw.js` в статусе activated.
 4. Lighthouse → PWA: установка доступна, офлайн-оболочка работает.
@@ -56,7 +56,7 @@ bubblewrap doctor
 ```powershell
 mkdir android-twa
 cd android-twa
-bubblewrap init --manifest https://clash-of-trash.onrender.com/manifest.json
+bubblewrap init --manifest https://trashmanal.ru/manifest.json
 ```
 
 Ответы мастера:
@@ -113,7 +113,7 @@ npm run build
 4. Проверьте, что файл доступен как JSON:
 
 ```text
-https://clash-of-trash.onrender.com/.well-known/assetlinks.json
+https://trashmanal.ru/.well-known/assetlinks.json
 ```
 
 5. Проверка ассоциации:
