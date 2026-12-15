@@ -109,6 +109,9 @@ export async function createApp(
     options.mailer !== undefined ? options.mailer : createMailerFromConfig(config);
   if (config.emailVerificationEnabled) {
     const provider = describeMailProvider(config);
+    if (provider !== 'brevo' && process.env.RENDER === 'true') {
+      console.warn('[arena] Render blocks outbound SMTP; set BREVO_API_KEY + MAIL_FROM to deliver mail');
+    }
     if (!mailer) {
       console.warn('[arena] email verification is enabled, but no mail provider is configured (GMAIL_USER/GMAIL_PASS or BREVO_API_KEY)');
     } else if (provider === 'yandex') {
