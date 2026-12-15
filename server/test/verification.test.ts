@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config';
 import { createApp, type AppHandle } from '../src/app';
+import { createServer } from 'node:http';
 import type { Mailer } from '../src/mailer';
-import { describeMailProvider, smtpHostFor } from '../src/mailer';
+import { createNotisendMailer, describeMailProvider, getLastMailFailure, smtpHostFor } from '../src/mailer';
 
 let now = 1_800_000_000_000;
 const sent: Array<{ to: string; code: string }> = [];
@@ -144,20 +145,73 @@ test('mail host detection: gmail, yandex and mail.ru', () => {
   assert.equal(smtpHostFor('user@mail.ru'), 'smtp.mail.ru');
 });
 
-test('mail provider priority: yandex before gmail, brevo first', () => {
+test('mail provider priority: NotiSend, then Brevo, then Yandex, then Gmail', () => {
   const cfg = loadConfig({
     yandexUser: 'a@yandex.ru',
     yandexPass: 'pass',
     gmailUser: 'b@gmail.com',
     gmailPass: 'pass',
     brevoApiKey: undefined,
+    notisendApiKey: undefined,
   });
   assert.equal(describeMailProvider(cfg), 'yandex');
   assert.equal(
-    describeMailProvider(loadConfig({ yandexUser: 'a@yandex.ru', yandexPass: 'pass', brevoApiKey: 'key' })),
+    describeMailProvider(loadConfig({ yandexUser: 'a@yandex.ru', yandexPass: 'pass', brevoApiKey: 'key', notisendApiKey: undefined })),
     'brevo'
   );
-  assert.equal(describeMailProvider(loadConfig({ yandexUser: undefined, yandexPass: undefined, gmailUser: undefined, gmailPass: undefined, brevoApiKey: undefined })), 'off');
+  assert.equal(
+    describeMailProvider(loadConfig({ yandexUser: 'a@yandex.ru', yandexPass: 'pass', brevoApiKey: 'key', notisendApiKey: 'nkey' })),
+    'notisend'
+  );
+  assert.equal(describeMailProvider(loadConfig({ yandexUser: undefined, yandexPass: undefined, gmailUser: undefined, gmailPass: undefined, brevoApiKey: undefined, notisendApiKey: undefined })), 'off');
+});
+
+test('NotiSend API request format and error reporting', async () => {
+  let respond: { status: number; body: unknown } = { status: 201, body: { id: 1, status: 'queued' } };
+  let captured: any = null;
+  const server = createServer((req, res) => {
+    let data = '';
+    req.on('data', (chunk) => (data += chunk));
+    req.on('end', () => {
+      captured = {
+        method: req.method,
+        url: req.url,
+        auth: req.headers.authorization,
+        body: JSON.parse(data),
+      };
+      res.writeHead(respond.status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(respond.body));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const mailer = createNotisendMailer(
+    'test-key',
+    `http://127.0.0.1:${address.port}/v1`,
+    'Trash Manal',
+    'sender@test.ru'
+  );
+  try {
+    await mailer.sendVerificationCode({ to: 'player@test.ru', code: '482910', nick: 'Игрок' });
+    assert.equal(captured.method, 'POST');
+    assert.equal(captured.url, '/v1/email/messages');
+    assert.equal(captured.auth, 'Bearer test-key');
+    assert.equal(captured.body.from_email, 'sender@test.ru');
+    assert.equal(captured.body.from_name, 'Trash Manal');
+    assert.equal(captured.body.to, 'player@test.ru');
+    assert.match(captured.body.text, /482910/);
+    assert.match(captured.body.html, /482910/);
+
+    respond = { status: 402, body: { errors: [{ code: 402, detail: 'Insufficient funds' }] } };
+    await assert.rejects(() =>
+      mailer.sendVerificationCode({ to: 'player@test.ru', code: '482910', nick: 'Игрок' })
+    );
+    assert.equal(getLastMailFailure()?.provider, 'notisend');
+    assert.equal(getLastMailFailure()?.code, 'NOTISEND_402');
+  } finally {
+    server.close();
+  }
 });
 
 test('email verification: retry registration with the same password', async () => {

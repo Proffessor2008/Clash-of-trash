@@ -11,7 +11,7 @@ export interface Mailer {
   sendVerificationCode(mail: VerificationMail): Promise<void>;
 }
 
-export type MailProvider = 'brevo' | 'yandex' | 'smtp' | 'off';
+export type MailProvider = 'notisend' | 'brevo' | 'yandex' | 'smtp' | 'off';
 
 const MAIL_TIMEOUTS = {
   connectionTimeout: 5000,
@@ -183,7 +183,52 @@ export function createBrevoMailer(apiKey: string, senderEmail: string, from?: st
   };
 }
 
+/** NotiSend transactional API over HTTPS (port 443). */
+export function createNotisendMailer(
+  apiKey: string,
+  apiBase: string,
+  senderName: string,
+  senderEmail: string
+): Mailer {
+  const endpoint = apiBase.replace(/\/+$/, '') + '/email/messages';
+  return {
+    async sendVerificationCode(mail: VerificationMail): Promise<void> {
+      const message = buildMessage(mail);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey.trim()}`,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          from_email: senderEmail,
+          from_name: senderName,
+          to: mail.to,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        }),
+      });
+      if (!response.ok) {
+        const rawBody = await response.text().catch(() => '');
+        let detail = rawBody.slice(0, 200);
+        try {
+          const payload = JSON.parse(rawBody) as { errors?: Array<{ detail?: string }> };
+          if (payload.errors?.[0]?.detail) detail = payload.errors[0].detail;
+        } catch {
+          // non-JSON error body
+        }
+        lastMailFailure = { provider: 'notisend', code: `NOTISEND_${response.status}`, at: Date.now() };
+        throw new Error(`NotiSend API ${response.status}: ${detail}`);
+      }
+      lastMailFailure = null;
+    },
+  };
+}
+
 export function describeMailProvider(config: ServerConfig): MailProvider {
+  if (config.notisendApiKey) return 'notisend';
   if (config.brevoApiKey) return 'brevo';
   if (config.yandexUser && config.yandexPass) return 'yandex';
   if (config.gmailUser && config.gmailPass) return 'smtp';
@@ -191,6 +236,25 @@ export function describeMailProvider(config: ServerConfig): MailProvider {
 }
 
 export function createMailerFromConfig(config: ServerConfig): Mailer | null {
+  if (config.notisendApiKey) {
+    const fromRaw =
+      config.notisendFrom?.trim() ||
+      config.yandexUser ||
+      config.gmailUser ||
+      config.mailFrom?.trim() ||
+      '';
+    if (!fromRaw) {
+      console.warn('[arena] NOTISEND_API_KEY is set, but no sender address is configured (NOTISEND_FROM/MAIL_FROM/YANDEX_USER)');
+      return null;
+    }
+    const sender = parseSender(fromRaw, '');
+    return createNotisendMailer(
+      config.notisendApiKey,
+      config.notisendApiUrl?.trim() || 'https://api.notisend.ru/v1',
+      sender.name,
+      sender.email
+    );
+  }
   if (config.brevoApiKey) {
     const senderEmail = config.mailFrom?.trim() || config.yandexUser || config.gmailUser;
     if (!senderEmail) {

@@ -37,6 +37,12 @@ export interface ServerConfig {
   smtpHost?: string;
   smtpPort: number;
   smtpSecure: boolean;
+  /** NotiSend HTTPS API key (works on Render where SMTP ports are blocked). */
+  notisendApiKey?: string;
+  /** Optional sender override, e.g. "Trash Manal <Abdulla-000@yandex.ru>". */
+  notisendFrom?: string;
+  /** Optional alternate API base (e.g. api-reserve.msndr.net for RU restrictions). */
+  notisendApiUrl?: string;
   /** Brevo HTTPS API key; preferred when SMTP ports are blocked by the host. */
   brevoApiKey?: string;
   verificationTtlMs: number;
@@ -107,6 +113,9 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       env.SMTP_SECURE !== undefined
         ? env.SMTP_SECURE !== '0'
         : num(env.SMTP_PORT, 465) !== 587,
+    notisendApiKey: env.NOTISEND_API_KEY?.trim() || undefined,
+    notisendFrom: env.NOTISEND_FROM?.trim() || undefined,
+    notisendApiUrl: env.NOTISEND_API_URL?.trim() || undefined,
     brevoApiKey: env.BREVO_API_KEY?.trim() || undefined,
     verificationTtlMs: num(env.VERIFY_TTL_MS, 15 * 60_000),
     verificationResendMs: num(env.VERIFY_RESEND_MS, 60_000),

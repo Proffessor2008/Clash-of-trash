@@ -109,11 +109,13 @@ export async function createApp(
     options.mailer !== undefined ? options.mailer : createMailerFromConfig(config);
   if (config.emailVerificationEnabled) {
     const provider = describeMailProvider(config);
-    if (provider !== 'brevo' && process.env.RENDER === 'true') {
-      console.warn('[arena] Render blocks outbound SMTP; set BREVO_API_KEY + MAIL_FROM to deliver mail');
+    if (provider !== 'brevo' && provider !== 'notisend' && process.env.RENDER === 'true') {
+      console.warn('[arena] Render blocks outbound SMTP; set NOTISEND_API_KEY (or BREVO_API_KEY) to deliver mail');
     }
     if (!mailer) {
       console.warn('[arena] email verification is enabled, but no mail provider is configured (GMAIL_USER/GMAIL_PASS or BREVO_API_KEY)');
+    } else if (provider === 'notisend') {
+      console.log('[arena] mail provider: NotiSend HTTP');
     } else if (provider === 'yandex') {
       console.log('[arena] mail provider: Yandex SMTP smtp.yandex.ru:465 secure=true');
     } else if (provider === 'smtp') {
