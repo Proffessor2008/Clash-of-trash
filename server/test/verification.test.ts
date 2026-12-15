@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config';
 import { createApp, type AppHandle } from '../src/app';
 import type { Mailer } from '../src/mailer';
+import { smtpHostFor } from '../src/mailer';
 
 let now = 1_800_000_000_000;
 const sent: Array<{ to: string; code: string }> = [];
@@ -135,6 +136,12 @@ test('email verification: resend cooldown, replacement code and expiry', async (
   const expired = await api('POST', '/api/auth/verify', { email: 'verify3@arena.test', code: sent[0].code });
   assert.equal(expired.status, 400);
   assert.equal(expired.body.error.code, 'code_expired');
+});
+
+test('mail host detection: gmail, yandex and mail.ru', () => {
+  assert.equal(smtpHostFor('user@gmail.com'), 'smtp.gmail.com');
+  assert.equal(smtpHostFor('user@yandex.ru'), 'smtp.yandex.ru');
+  assert.equal(smtpHostFor('user@mail.ru'), 'smtp.mail.ru');
 });
 
 test('email verification: retry registration with the same password', async () => {

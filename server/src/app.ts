@@ -18,7 +18,7 @@ import { createStore, type DataStore } from './store';
 import { Router, json } from './http';
 import { RateLimiter, clientIp } from './rateLimit';
 import { getTokenVersion } from './sessionVersion';
-import { createGmailMailer, type Mailer } from './mailer';
+import { createMailerFromConfig, describeMailProvider, smtpHostFor, type Mailer } from './mailer';
 
 export interface AppHandle {
   server: Server;
@@ -106,13 +106,17 @@ export async function createApp(
   server.maxHeadersCount = 100;
   const router = new Router();
   const mailer: Mailer | null =
-    options.mailer !== undefined
-      ? options.mailer
-      : config.gmailUser && config.gmailPass
-        ? createGmailMailer(config.gmailUser, config.gmailPass, config.mailFrom)
-        : null;
-  if (config.emailVerificationEnabled && !mailer) {
-    console.warn('[arena] email verification is enabled, but GMAIL_USER/GMAIL_PASS are not set');
+    options.mailer !== undefined ? options.mailer : createMailerFromConfig(config);
+  if (config.emailVerificationEnabled) {
+    const provider = describeMailProvider(config);
+    if (!mailer) {
+      console.warn('[arena] email verification is enabled, but no mail provider is configured (GMAIL_USER/GMAIL_PASS or BREVO_API_KEY)');
+    } else if (provider === 'smtp') {
+      const host = config.smtpHost?.trim() || smtpHostFor(config.gmailUser ?? '');
+      console.log(`[arena] mail provider: SMTP ${host}:${config.smtpPort} secure=${config.smtpSecure}`);
+    } else {
+      console.log('[arena] mail provider: Brevo HTTP');
+    }
   }
   const hub = new Hub(store, config);
   const apiLimiter = new RateLimiter(config.now);

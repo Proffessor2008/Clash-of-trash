@@ -30,6 +30,12 @@ export interface ServerConfig {
   gmailUser?: string;
   gmailPass?: string;
   mailFrom?: string;
+  /** Optional overrides for non-Gmail SMTP providers. */
+  smtpHost?: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  /** Brevo HTTPS API key; preferred when SMTP ports are blocked by the host. */
+  brevoApiKey?: string;
   verificationTtlMs: number;
   verificationResendMs: number;
   queueTickMs: number;
@@ -87,9 +93,16 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     trustProxy: env.TRUST_PROXY === '1' || env.RENDER === 'true',
     rateLimitEnabled: env.RATE_LIMIT_ENABLED !== '0',
     emailVerificationEnabled: env.EMAIL_VERIFICATION !== '0',
-    gmailUser: env.GMAIL_USER?.trim() || undefined,
-    gmailPass: env.GMAIL_PASS?.replace(/\s+/g, '') || undefined,
+    gmailUser: env.GMAIL_USER?.trim() || env.SMTP_USER?.trim() || undefined,
+    gmailPass: env.GMAIL_PASS?.replace(/\s+/g, '') || env.SMTP_PASS?.replace(/\s+/g, '') || undefined,
     mailFrom: env.MAIL_FROM?.trim() || undefined,
+    smtpHost: env.SMTP_HOST?.trim() || undefined,
+    smtpPort: num(env.SMTP_PORT, 465),
+    smtpSecure:
+      env.SMTP_SECURE !== undefined
+        ? env.SMTP_SECURE !== '0'
+        : num(env.SMTP_PORT, 465) !== 587,
+    brevoApiKey: env.BREVO_API_KEY?.trim() || undefined,
     verificationTtlMs: num(env.VERIFY_TTL_MS, 15 * 60_000),
     verificationResendMs: num(env.VERIFY_RESEND_MS, 60_000),
     queueTickMs: num(env.QUEUE_TICK_MS, 250),

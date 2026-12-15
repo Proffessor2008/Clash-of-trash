@@ -787,6 +787,7 @@ export function registerApi(
 
   router.add('GET', '/api/health', async ({ res }) => {
     const persistence = config.databaseUrl ? 'postgres' : 'sqlite';
+    const mail = config.brevoApiKey ? 'brevo' : config.gmailUser && config.gmailPass ? 'smtp' : 'off';
     try {
       await Promise.race([
         repo.ping(),
@@ -795,9 +796,9 @@ export function registerApi(
           timer.unref?.();
         }),
       ]);
-      json(res, 200, { ok: true, cards: 23, persistence, db: 'ok', now: config.now() });
+      json(res, 200, { ok: true, cards: 23, persistence, db: 'ok', mail, now: config.now() });
     } catch {
-      json(res, 503, { ok: false, cards: 23, persistence, db: 'unavailable', now: config.now() });
+      json(res, 503, { ok: false, cards: 23, persistence, db: 'unavailable', mail, now: config.now() });
     }
   });
 }
