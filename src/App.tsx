@@ -1748,7 +1748,6 @@ export function App() {
                   phrases={[...EMOTE_PHRASES]}
                   onPickEmote={(id) => sendEmote('emote', id)}
                   onPickPhrase={(id) => sendEmote('phrase', id)}
-                  onClose={() => setEmoteOpen(false)}
                   className="absolute bottom-full left-0 z-40 mb-2 w-[min(340px,calc(100vw-1rem))]"
                 />
               </>

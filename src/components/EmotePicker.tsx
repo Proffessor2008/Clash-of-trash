@@ -118,7 +118,6 @@ interface EmotePickerProps {
   phrases: EmotePhraseDef[];
   onPickEmote: (id: string) => void;
   onPickPhrase: (id: string) => void;
-  onClose: () => void;
   className?: string;
 }
 
@@ -128,26 +127,14 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
   phrases,
   onPickEmote,
   onPickPhrase,
-  onClose,
   className = '',
 }) => (
   <div
     role="dialog"
     aria-label="Выбор эмодзи"
     data-emote-picker
-    className={`rounded-2xl border border-cyan-400/40 bg-[#071022]/58 p-2 shadow-[0_18px_60px_rgba(0,0,0,0.7),0_0_24px_rgba(34,211,238,0.16)] backdrop-blur-xl ${className}`}
+    className={`rounded-2xl border border-cyan-400/45 bg-[#071022]/40 p-2 shadow-[0_18px_60px_rgba(0,0,0,0.65),0_0_24px_rgba(34,211,238,0.14)] backdrop-blur-xl ${className}`}
   >
-    <div className="mb-1 flex items-center justify-end">
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Закрыть панель эмодзи"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-600/70 bg-slate-950/45 text-[13px] leading-none text-slate-300 transition-colors hover:border-slate-400/80 hover:bg-slate-900/65 hover:text-white cursor-pointer"
-      >
-        ×
-      </button>
-    </div>
-
     <div className="grid grid-cols-4 grid-rows-2 gap-1.5" data-emote-grid>
       {emotes.map((emote) => (
         <button
@@ -156,13 +143,13 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
           data-emote-pick={emote.id}
           onClick={() => onPickEmote(emote.id)}
           title={`${emote.name} — ${emote.shout}`}
-          className="group relative flex flex-col items-center gap-0.5 overflow-hidden rounded-xl border bg-slate-950/55 p-1 transition-all hover:-translate-y-0.5 hover:bg-slate-900/70 hover:brightness-110 active:scale-95 cursor-pointer"
+          className="group relative flex flex-col items-center gap-0.5 overflow-hidden rounded-xl border bg-slate-950/35 p-1 transition-all hover:-translate-y-0.5 hover:bg-slate-900/55 hover:brightness-110 active:scale-95 cursor-pointer"
           style={{
             borderColor: `${emote.accent}66`,
             backgroundImage: `radial-gradient(circle at 50% 28%, ${emote.accent}24, transparent 72%)`,
           }}
         >
-          <span className="relative block h-11 w-11 overflow-hidden rounded-lg bg-slate-950/45 sm:h-12 sm:w-12">
+          <span className="relative block h-11 w-11 overflow-hidden rounded-lg bg-slate-950/25 sm:h-12 sm:w-12">
             <EmoteArt emote={emote} showShout={false} />
           </span>
           <span className="w-full truncate text-center text-[8px] font-extrabold leading-tight text-slate-200">
@@ -172,7 +159,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
       ))}
     </div>
 
-    <div className="mt-2 border-t border-slate-700/50 pt-2">
+    <div className="mt-2 border-t border-slate-700/40 pt-2">
       <div className="grid grid-cols-2 gap-1.5">
         {phrases.map((phrase) => (
           <button
@@ -180,7 +167,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
             type="button"
             data-phrase-pick={phrase.id}
             onClick={() => onPickPhrase(phrase.id)}
-            className="flex min-w-0 items-center justify-center gap-1 rounded-lg border border-cyan-400/25 bg-slate-900/55 px-2 py-1.5 text-[10px] font-extrabold text-slate-100 transition-colors hover:border-cyan-300/70 hover:bg-slate-800/70 cursor-pointer"
+            className="flex min-w-0 items-center justify-center gap-1 rounded-lg border border-cyan-400/30 bg-slate-900/35 px-2 py-1.5 text-[10px] font-extrabold text-slate-100 transition-colors hover:border-cyan-300/70 hover:bg-slate-800/55 cursor-pointer"
           >
             <span className="text-cyan-300" aria-hidden="true">«</span>
             <span className="truncate">{phrase.text}</span>
