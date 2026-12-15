@@ -192,7 +192,7 @@ export function describeMailProvider(config: ServerConfig): MailProvider {
 
 export function createMailerFromConfig(config: ServerConfig): Mailer | null {
   if (config.brevoApiKey) {
-    const senderEmail = config.mailFrom?.trim() || config.gmailUser;
+    const senderEmail = config.mailFrom?.trim() || config.yandexUser || config.gmailUser;
     if (!senderEmail) {
       console.warn('[arena] BREVO_API_KEY is set, but MAIL_FROM/GMAIL_USER sender is missing');
       return null;
