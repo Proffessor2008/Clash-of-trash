@@ -111,6 +111,8 @@ export async function createApp(
     const provider = describeMailProvider(config);
     if (!mailer) {
       console.warn('[arena] email verification is enabled, but no mail provider is configured (GMAIL_USER/GMAIL_PASS or BREVO_API_KEY)');
+    } else if (provider === 'yandex') {
+      console.log('[arena] mail provider: Yandex SMTP smtp.yandex.ru:465 secure=true');
     } else if (provider === 'smtp') {
       const host = config.smtpHost?.trim() || smtpHostFor(config.gmailUser ?? '');
       console.log(`[arena] mail provider: SMTP ${host}:${config.smtpPort} secure=${config.smtpSecure}`);

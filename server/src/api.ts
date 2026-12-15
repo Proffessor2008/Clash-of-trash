@@ -787,7 +787,13 @@ export function registerApi(
 
   router.add('GET', '/api/health', async ({ res }) => {
     const persistence = config.databaseUrl ? 'postgres' : 'sqlite';
-    const mail = config.brevoApiKey ? 'brevo' : config.gmailUser && config.gmailPass ? 'smtp' : 'off';
+    const mail = config.brevoApiKey
+      ? 'brevo'
+      : config.yandexUser && config.yandexPass
+        ? 'yandex'
+        : config.gmailUser && config.gmailPass
+          ? 'smtp'
+          : 'off';
     try {
       await Promise.race([
         repo.ping(),

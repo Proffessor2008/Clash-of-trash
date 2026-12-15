@@ -11,7 +11,7 @@ export interface Mailer {
   sendVerificationCode(mail: VerificationMail): Promise<void>;
 }
 
-export type MailProvider = 'brevo' | 'smtp' | 'off';
+export type MailProvider = 'brevo' | 'yandex' | 'smtp' | 'off';
 
 const MAIL_TIMEOUTS = {
   connectionTimeout: 8000,
@@ -129,6 +129,7 @@ export function createBrevoMailer(apiKey: string, senderEmail: string, from?: st
 
 export function describeMailProvider(config: ServerConfig): MailProvider {
   if (config.brevoApiKey) return 'brevo';
+  if (config.yandexUser && config.yandexPass) return 'yandex';
   if (config.gmailUser && config.gmailPass) return 'smtp';
   return 'off';
 }
@@ -141,6 +142,17 @@ export function createMailerFromConfig(config: ServerConfig): Mailer | null {
       return null;
     }
     return createBrevoMailer(config.brevoApiKey, senderEmail, config.mailFrom);
+  }
+  if (config.yandexUser && config.yandexPass) {
+    // Yandex Mail: SSL 465 is required; the sender must match the authenticated mailbox.
+    return createSmtpMailer({
+      host: config.smtpHost?.trim() || 'smtp.yandex.ru',
+      port: config.smtpPort || 465,
+      secure: true,
+      user: config.yandexUser,
+      pass: config.yandexPass,
+      from: config.mailFrom,
+    });
   }
   if (!config.gmailUser || !config.gmailPass) return null;
   const host = config.smtpHost?.trim() || smtpHostFor(config.gmailUser);

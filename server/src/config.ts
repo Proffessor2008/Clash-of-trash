@@ -26,6 +26,9 @@ export interface ServerConfig {
   rateLimitEnabled: boolean;
   /** Require e-mail confirmation for new accounts. */
   emailVerificationEnabled: boolean;
+  /** Yandex mailbox + app password (preferred SMTP provider). */
+  yandexUser?: string;
+  yandexPass?: string;
   /** Personal Gmail account used as SMTP sender (App Password, not account password). */
   gmailUser?: string;
   gmailPass?: string;
@@ -93,6 +96,8 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     trustProxy: env.TRUST_PROXY === '1' || env.RENDER === 'true',
     rateLimitEnabled: env.RATE_LIMIT_ENABLED !== '0',
     emailVerificationEnabled: env.EMAIL_VERIFICATION !== '0',
+    yandexUser: env.YANDEX_USER?.trim() || undefined,
+    yandexPass: env.YANDEX_PASS?.replace(/\s+/g, '') || undefined,
     gmailUser: env.GMAIL_USER?.trim() || env.SMTP_USER?.trim() || undefined,
     gmailPass: env.GMAIL_PASS?.replace(/\s+/g, '') || env.SMTP_PASS?.replace(/\s+/g, '') || undefined,
     mailFrom: env.MAIL_FROM?.trim() || undefined,

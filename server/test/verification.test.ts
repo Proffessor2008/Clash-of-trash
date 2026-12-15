@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config';
 import { createApp, type AppHandle } from '../src/app';
 import type { Mailer } from '../src/mailer';
-import { smtpHostFor } from '../src/mailer';
+import { describeMailProvider, smtpHostFor } from '../src/mailer';
 
 let now = 1_800_000_000_000;
 const sent: Array<{ to: string; code: string }> = [];
@@ -142,6 +142,22 @@ test('mail host detection: gmail, yandex and mail.ru', () => {
   assert.equal(smtpHostFor('user@gmail.com'), 'smtp.gmail.com');
   assert.equal(smtpHostFor('user@yandex.ru'), 'smtp.yandex.ru');
   assert.equal(smtpHostFor('user@mail.ru'), 'smtp.mail.ru');
+});
+
+test('mail provider priority: yandex before gmail, brevo first', () => {
+  const cfg = loadConfig({
+    yandexUser: 'a@yandex.ru',
+    yandexPass: 'pass',
+    gmailUser: 'b@gmail.com',
+    gmailPass: 'pass',
+    brevoApiKey: undefined,
+  });
+  assert.equal(describeMailProvider(cfg), 'yandex');
+  assert.equal(
+    describeMailProvider(loadConfig({ yandexUser: 'a@yandex.ru', yandexPass: 'pass', brevoApiKey: 'key' })),
+    'brevo'
+  );
+  assert.equal(describeMailProvider(loadConfig({ yandexUser: undefined, yandexPass: undefined, gmailUser: undefined, gmailPass: undefined, brevoApiKey: undefined })), 'off');
 });
 
 test('email verification: retry registration with the same password', async () => {
