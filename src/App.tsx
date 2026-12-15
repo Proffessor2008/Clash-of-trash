@@ -160,6 +160,12 @@ export function App() {
   const onlineStateRef = useRef<MatchState | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  // Online selection is local-only: mirror it into the server HUD without
+  // replacing the rest of the snapshot (ally hand, energy, timers, result).
+  const syncOnlineSelection = useCallback((slot: number | null) => {
+    if (!onlineRef.current) return;
+    setHud((prev) => (prev ? { ...prev, blue: { ...prev.blue, selectedSlot: slot } } : prev));
+  }, []);
   const [draggingSlots, setDraggingSlots] = useState<Record<Team, number | null>>({
     blue: null,
     red: null,
@@ -258,7 +264,16 @@ export function App() {
   // Initialize simulation engine, renderer & smooth animation loop
   useEffect(() => {
     const engine = new GameEngine(
-      (snap) => setHud(snap),
+      (snap) => {
+        // Online/2v2 HUD is server-authoritative. Local engine emits happen when
+        // selecting a card, muting sound or changing profile — letting them replace
+        // the HUD would wipe the server-only ally snapshot and make the arena jump.
+        if (onlineRef.current) {
+          setHud((prev) => (prev ? { ...prev, muted: snap.muted } : prev));
+          return;
+        }
+        setHud(snap);
+      },
       (team, slot) => triggerDeny(team, slot)
     );
     const renderer = new ArenaRenderer();
@@ -489,6 +504,7 @@ export function App() {
       if (!drag.moved) {
         // Snappy click/tap toggles selected slot
         engine.selectSlot(drag.team, drag.slot);
+        if (onlineRef.current) syncOnlineSelection(engine.players.blue.selectedSlot);
         return;
       }
 
@@ -508,7 +524,7 @@ export function App() {
       window.removeEventListener('pointerup', handlePointerEnd);
       window.removeEventListener('pointercancel', handlePointerEnd);
     };
-  }, [clientToArena, syncDraggingSlots]);
+  }, [clientToArena, syncDraggingSlots, syncOnlineSelection]);
 
   // Keyboard shortcuts for desktop 1P & simultaneous 2P keyboard play
   useEffect(() => {
@@ -548,6 +564,7 @@ export function App() {
       if (blueIdx !== -1) {
         sound.unlock();
         engine.selectSlot('blue', blueIdx);
+        if (onlineRef.current) syncOnlineSelection(engine.players.blue.selectedSlot);
         return;
       }
       if (e.code === 'Space' || e.code === 'KeyF') {
@@ -599,7 +616,7 @@ export function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [showDeck, showArenas]);
+  }, [showDeck, showArenas, syncOnlineSelection]);
 
   const handleCardPointerDown = useCallback(
     (team: Team, slot: number, e: React.PointerEvent<HTMLButtonElement>) => {
@@ -876,10 +893,11 @@ export function App() {
       const serverY = online.side === 'red' ? ARENA_H - y : y;
       online.socket.send({ t: 'match.input', action: 'play', slot, x: serverX, y: serverY });
       engine.players.blue.selectedSlot = null;
+      syncOnlineSelection(null);
       return;
     }
     engine.tryPlayCard(team, slot, x, y, true);
-  }, []);
+  }, [syncOnlineSelection]);
 
   const exitOnline = useCallback(() => {
     const online = onlineRef.current;
@@ -1450,26 +1468,36 @@ export function App() {
         </div>
       </main>
 
-      {/* 2V2 ALLY TRAY — read-only view of the teammate's hand */}
-      {showActiveHud && hud.ally && (
-        <div className="relative z-20 w-full shrink-0 mt-1">
-          <div className="mx-auto mb-0.5 flex max-w-[560px] items-center justify-between px-2 text-[8px] font-black uppercase tracking-wider text-cyan-300/70">
+      {/* 2V2 ALLY RAIL — smaller, fixed-height, read-only view of the teammate's hand */}
+      {showActiveHud && (hud.ally || hud.mode === '2v2') && (
+        <div className="relative z-20 w-full shrink-0 mt-1" data-ally-rail>
+          <div className="mx-auto mb-0.5 flex max-w-[500px] items-center justify-between px-2 text-[8px] font-black uppercase tracking-wider text-cyan-300/70">
             <span className="truncate">
               Союзник{onlineTeammate ? ` · ${onlineTeammate}` : ''}
             </span>
             <span className="text-slate-500">только просмотр</span>
           </div>
-          <PlayerTray
-            team="blue"
-            player={hud.ally}
-            doubleEnergy={hud.doubleEnergy}
-            tripleEnergy={hud.tripleEnergy}
-            compact
-            readOnly
-            draggingSlot={null}
-            deniedSlot={null}
-            onCardPointerDown={() => undefined}
-          />
+          {/* Reserved height: the ally rail never changes the arena scale. */}
+          <div className="h-[var(--ally-tray-h)]">
+            {hud.ally ? (
+              <PlayerTray
+                team="blue"
+                player={hud.ally}
+                doubleEnergy={hud.doubleEnergy}
+                tripleEnergy={hud.tripleEnergy}
+                compact
+                ally
+                readOnly
+                draggingSlot={null}
+                deniedSlot={null}
+                onCardPointerDown={() => undefined}
+              />
+            ) : (
+              <div className="mx-auto flex h-full w-full max-w-[500px] items-center justify-center rounded-lg border border-cyan-400/20 bg-[#081224]/88 text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                Ожидаем данные союзника…
+              </div>
+            )}
+          </div>
         </div>
       )}
 

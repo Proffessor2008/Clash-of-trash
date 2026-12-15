@@ -7,7 +7,7 @@ Android-сплэша: при запуске виден тёмный систем
 ## Как устроено
 
 - `capacitor.config.ts`: `appId: com.onrender.clash_of_trash.twa`, `appName: Trash Manal`.
-- WebView открывает live-сайт `https://clash-of-trash.onrender.com`; API, WebSocket,
+- WebView открывает live-сайт `https://trashmanal.ru`; API, WebSocket,
   авторизация и обновления контента работают как в браузере (same-origin).
 - Загрузочный экран встроен в `index.html` сайта и показывается сразу после системного
   сплэша, до готовности React.

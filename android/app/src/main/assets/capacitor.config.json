@@ -3,11 +3,12 @@
 	"appName": "Trash Manal",
 	"webDir": "dist",
 	"server": {
-		"url": "https://clash-of-trash.onrender.com",
+		"url": "https://trashmanal.ru",
 		"androidScheme": "https",
 		"cleartext": false,
 		"allowNavigation": [
-			"clash-of-trash.onrender.com"
+			"trashmanal.ru",
+			"www.trashmanal.ru"
 		]
 	},
 	"android": {

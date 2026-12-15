@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CARDS } from '../game/constants';
 import { UnitRig } from './UnitRig';
@@ -11,6 +11,10 @@ interface FriendsPanelProps {
   onSessionRefresh: () => void;
   onInvite?: (userId: number, mode: FriendlyMode) => void;
 }
+
+/** A friend counts as online both in the lobby and while in a battle. */
+const isFriendOnline = (friend: FriendWire): boolean =>
+  friend.online || friend.presence === 'online' || friend.presence === 'in_battle';
 
 export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   api,
@@ -29,6 +33,18 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   const [friendProfile, setFriendProfile] = useState<PublicProfileWire | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [modePickerOpen, setModePickerOpen] = useState(false);
+
+  // Online friends go first; the original roster order is kept inside both groups.
+  const sortedFriends = useMemo(() => {
+    const roster = friends?.friends ?? [];
+    return roster
+      .map((friend, index) => ({ friend, index }))
+      .sort((a, b) => {
+        const onlineDelta = Number(isFriendOnline(b.friend)) - Number(isFriendOnline(a.friend));
+        return onlineDelta || a.index - b.index;
+      })
+      .map(({ friend }) => friend);
+  }, [friends]);
 
   const load = useCallback(async () => {
     if (!api) return;
@@ -184,7 +200,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
           <p className="text-[11px] text-slate-500">Пока никого. Отправьте ссылку или введите код друга.</p>
         )}
         <div className="flex flex-col divide-y divide-slate-800/70">
-          {friends?.friends.map((friend) => (
+          {sortedFriends.map((friend) => (
             <div
               key={friend.friendshipId}
               role="button"

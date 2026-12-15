@@ -7,10 +7,10 @@ const config: CapacitorConfig = {
   // Load the live HTTPS game. It already contains the full-screen web loader,
   // while the native launch theme hides the app icon.
   server: {
-    url: 'https://clash-of-trash.onrender.com',
+    url: 'https://trashmanal.ru',
     androidScheme: 'https',
     cleartext: false,
-    allowNavigation: ['clash-of-trash.onrender.com'],
+    allowNavigation: ['trashmanal.ru', 'www.trashmanal.ru'],
   },
   android: {
     backgroundColor: '#070a0f',

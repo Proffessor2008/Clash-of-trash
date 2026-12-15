@@ -12,6 +12,11 @@
   --tray-next-w-compact: clamp(36px, 9vw, 44px);
   --tray-rig: clamp(30px, 5.8dvh, 56px);
   --tray-rig-compact: clamp(22px, 4.4dvh, 40px);
+  /* 2v2 ally hand: a smaller, fixed-height rail so the battlefield never rescales. */
+  --tray-card-h-ally: clamp(38px, 5.2dvh, 46px);
+  --tray-next-w-ally: clamp(28px, 6.5vw, 34px);
+  --tray-rig-ally: clamp(17px, 3.2dvh, 26px);
+  --ally-tray-h: calc(var(--tray-card-h-ally) + 30px);
   --tray-gap: clamp(4px, 0.55dvh, 8px);
   --nav-safe: env(safe-area-inset-bottom, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);

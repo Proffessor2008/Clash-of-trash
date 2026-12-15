@@ -54,6 +54,8 @@ export interface ServerConfig {
 
 /** Known production clients; additional origins can be supplied via CORS_ORIGINS. */
 const DEFAULT_CORS_ORIGINS = [
+  'https://trashmanal.ru',
+  'https://www.trashmanal.ru',
   'https://clash-of-trash.onrender.com',
   'https://proffessor2008.github.io',
   // Capacitor WebView (Android uses https://localhost, iOS capacitor://localhost)

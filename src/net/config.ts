@@ -29,8 +29,8 @@ function isNativeApp(): boolean {
 }
 
 /** Bundled Android/iOS builds talk to the production server explicitly. */
-const NATIVE_API_BASE = 'https://clash-of-trash.onrender.com';
-const NATIVE_WS_URL = 'wss://clash-of-trash.onrender.com/ws';
+const NATIVE_API_BASE = 'https://trashmanal.ru';
+const NATIVE_WS_URL = 'wss://trashmanal.ru/ws';
 
 export const ONLINE_API_BASE = (
   runtime?.apiBase ?? buildApiBase ?? (isNativeApp() ? NATIVE_API_BASE : '')
