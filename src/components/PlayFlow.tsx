@@ -19,7 +19,7 @@ interface PlayFlowProps {
   onSession: (session: SessionWire, api: ArenaApi) => void;
 }
 
-type Stage = 'loading' | 'auth' | 'searching' | 'drafting';
+type Stage = 'loading' | 'auth' | 'verify' | 'searching' | 'drafting';
 
 /**
  * Account gate + matchmaking in one compact flow.
@@ -47,6 +47,10 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [verifyEmail, setVerifyEmail] = useState('');
+  const [resendIn, setResendIn] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftStateWire | null>(null);
   const [queue, setQueue] = useState<{
     searching: boolean;
@@ -280,20 +284,84 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
     onClose();
   };
 
+  useEffect(() => {
+    if (stage !== 'verify') return;
+    const timer = window.setInterval(() => setResendIn((value) => (value > 0 ? value - 1 : 0)), 1000);
+    return () => window.clearInterval(timer);
+  }, [stage]);
+
   const submit = async () => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const next =
-        authMode === 'login'
-          ? await api.login({ email, password })
-          : await api.register({ email, nick, password });
+      if (authMode === 'login') {
+        const next = await api.login({ email, password });
+        storeSession(next);
+        api.setToken(next.token);
+        await start(next);
+        return;
+      }
+      const result = await api.register({ email, nick, password });
+      if ('verificationRequired' in result) {
+        setEmail(result.email);
+        setVerifyEmail(result.email);
+        setCode('');
+        setNotice('Код подтверждения отправлен на ' + result.email);
+        setResendIn(60);
+        setStage('verify');
+        return;
+      }
+      storeSession(result);
+      api.setToken(result.token);
+      await start(result);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'email_not_verified') {
+        setVerifyEmail(email);
+        setCode('');
+        setNotice('Введите код из письма, отправленного на ' + email);
+        setResendIn(0);
+        setError(null);
+        setStage('verify');
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : 'Не удалось выполнить вход');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    if (busy) return;
+    const clean = code.replace(/\D/g, '').slice(0, 6);
+    if (clean.length !== 6) {
+      setError('Введите 6 цифр из письма');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.verifyEmail({ email: verifyEmail, code: clean });
       storeSession(next);
       api.setToken(next.token);
       await start(next);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось выполнить вход');
+      setError(err instanceof ApiError ? err.message : 'Не удалось подтвердить почту');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (busy || resendIn > 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.resendVerification(verifyEmail);
+      setNotice('Код отправлен повторно на ' + verifyEmail);
+      setResendIn(60);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Не удалось отправить код');
     } finally {
       setBusy(false);
     }
@@ -306,14 +374,22 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-black uppercase tracking-wide text-white">
-              {mode === 'battle' ? 'Поиск боя' : mode === 'duo' ? 'Поиск 2×2' : 'Аккаунт'}
+              {stage === 'verify'
+                ? 'Подтверждение почты'
+                : mode === 'battle'
+                  ? 'Поиск боя'
+                  : mode === 'duo'
+                    ? 'Поиск 2×2'
+                    : 'Аккаунт'}
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              {mode === 'battle'
-                ? 'Аккаунт нужен для сохранения прогресса'
-                : mode === 'duo'
-                  ? 'Командный бой · без рейтинга и наград'
-                  : 'Войдите, чтобы прогресс сохранялся на всех устройствах'}
+              {stage === 'verify'
+                ? 'Введите код из письма, чтобы завершить регистрацию'
+                : mode === 'battle'
+                  ? 'Аккаунт нужен для сохранения прогресса'
+                  : mode === 'duo'
+                    ? 'Командный бой · без рейтинга и наград'
+                    : 'Войдите, чтобы прогресс сохранялся на всех устройствах'}
             </p>
           </div>
           <button
@@ -390,6 +466,58 @@ export const PlayFlow: React.FC<PlayFlowProps> = ({
               className="mt-3 w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 text-sm font-black uppercase disabled:opacity-40 cursor-pointer"
             >
               {busy ? 'Подождите…' : authMode === 'login' ? 'Войти' : 'Создать аккаунт'}
+            </button>
+          </div>
+        )}
+
+        {stage === 'verify' && (
+          <div className="mt-4">
+            <div className="text-center text-[12px] text-slate-400 leading-snug">
+              Мы отправили 6-значный код на{' '}
+              <span className="text-slate-100 font-bold break-all">{verifyEmail}</span>. Код действует 15 минут.
+            </div>
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void verify();
+              }}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              className="mt-3 w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-center text-2xl font-black tracking-[0.4em] text-cyan-100 placeholder:text-slate-700 focus:outline-none focus:border-cyan-400"
+            />
+            {notice && !error && (
+              <div className="mt-2 text-[11px] font-bold text-emerald-300 text-center">{notice}</div>
+            )}
+            {error && <div className="mt-2 text-[11px] font-bold text-rose-300 text-center">{error}</div>}
+            <button
+              type="button"
+              onClick={() => void verify()}
+              disabled={busy || code.length !== 6}
+              className="mt-3 w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 text-sm font-black uppercase disabled:opacity-40 cursor-pointer"
+            >
+              {busy ? 'Проверяем…' : 'Подтвердить'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void resend()}
+              disabled={busy || resendIn > 0}
+              className="mt-2 w-full py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-bold uppercase disabled:opacity-40 cursor-pointer"
+            >
+              {resendIn > 0 ? `Отправить код ещё раз (${resendIn} с)` : 'Отправить код ещё раз'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStage('auth');
+                setError(null);
+                setNotice(null);
+              }}
+              className="mt-2 w-full py-2 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-900 text-slate-500 text-[11px] font-bold uppercase cursor-pointer"
+            >
+              Назад ко входу
             </button>
           </div>
         )}

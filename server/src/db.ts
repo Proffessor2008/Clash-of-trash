@@ -23,10 +23,15 @@ export interface UserRecord {
   avatar: string;
   banner: string;
   created_at: number;
+  email_verified: number;
 }
 
 export interface UserWithSecret extends UserRecord {
   pass_hash: string;
+  verify_code_hash: string;
+  verify_expires_at: number;
+  verify_attempts: number;
+  verify_sent_at: number;
 }
 
 export interface PublicUserRecord {
@@ -163,7 +168,12 @@ CREATE TABLE IF NOT EXISTS users (
   avatar TEXT NOT NULL DEFAULT '{}',
   banner TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
-  token_version INTEGER NOT NULL DEFAULT 1
+  token_version INTEGER NOT NULL DEFAULT 1,
+  email_verified INTEGER NOT NULL DEFAULT 1,
+  verify_code_hash TEXT NOT NULL DEFAULT '',
+  verify_expires_at INTEGER NOT NULL DEFAULT 0,
+  verify_attempts INTEGER NOT NULL DEFAULT 0,
+  verify_sent_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS profiles (
   user_id INTEGER PRIMARY KEY,
@@ -320,6 +330,20 @@ export class Repo {
     } catch {
       // column already exists
     }
+    // Existing accounts are treated as verified; only new registrations start unverified.
+    for (const sql of [
+      "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE users ADD COLUMN verify_code_hash TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE users ADD COLUMN verify_expires_at INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN verify_attempts INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN verify_sent_at INTEGER NOT NULL DEFAULT 0",
+    ]) {
+      try {
+        this.db.exec(sql);
+      } catch {
+        // column already exists
+      }
+    }
     try {
       this.db.exec("ALTER TABLE invites ADD COLUMN friendly_mode TEXT NOT NULL DEFAULT 'standard'");
     } catch {
@@ -344,7 +368,7 @@ export class Repo {
 
   public createUser(email: string, passHash: string, nick: string, now: number): UserRecord {
     const insert = this.db.prepare(
-      'INSERT INTO users (email, pass_hash, nick, tag, avatar, banner, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO users (email, pass_hash, nick, tag, avatar, banner, created_at, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?, 0)'
     );
     let tag = '';
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -353,7 +377,7 @@ export class Repo {
         const result = insert.run(email, passHash, nick, tag, '{}', '', now);
         const id = Number(result.lastInsertRowid);
         this.ensureStarterData(id);
-        return { id, email, nick, tag, avatar: '{}', banner: '', created_at: now };
+        return { id, email, nick, tag, avatar: '{}', banner: '', created_at: now, email_verified: 0 };
       } catch (error) {
         const message = error instanceof Error ? error.message : '';
         if (!message.includes('UNIQUE') || message.includes('users.email')) throw error;
@@ -364,7 +388,7 @@ export class Repo {
 
   public findUserByEmail(email: string): UserWithSecret | null {
     const row = this.db
-      .prepare('SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at FROM users WHERE email = ?')
+      .prepare('SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at, email_verified, verify_code_hash, verify_expires_at, verify_attempts, verify_sent_at FROM users WHERE email = ?')
       .get(email) as Row | undefined;
     return row ? this.toUserWithSecret(row) : null;
   }
@@ -401,14 +425,14 @@ export class Repo {
 
   public findUserByTag(tag: string): UserRecord | null {
     const row = this.db
-      .prepare('SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE UPPER(tag) = UPPER(?)')
+      .prepare('SELECT id, email, nick, tag, avatar, banner, created_at, email_verified FROM users WHERE UPPER(tag) = UPPER(?)')
       .get(tag) as Row | undefined;
     return row ? this.toUser(row) : null;
   }
 
   public findUserById(id: number): UserRecord | null {
     const row = this.db
-      .prepare('SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE id = ?')
+      .prepare('SELECT id, email, nick, tag, avatar, banner, created_at, email_verified FROM users WHERE id = ?')
       .get(id) as Row | undefined;
     return row ? this.toUser(row) : null;
   }
@@ -434,11 +458,41 @@ export class Repo {
       avatar: String(row.avatar),
       banner: String(row.banner),
       created_at: Number(row.created_at),
+      email_verified: Number(row.email_verified ?? 1),
     };
   }
 
   private toUserWithSecret(row: Row): UserWithSecret {
-    return { ...this.toUser(row), pass_hash: String(row.pass_hash) };
+    return {
+      ...this.toUser(row),
+      pass_hash: String(row.pass_hash),
+      verify_code_hash: String(row.verify_code_hash ?? ''),
+      verify_expires_at: Number(row.verify_expires_at ?? 0),
+      verify_attempts: Number(row.verify_attempts ?? 0),
+      verify_sent_at: Number(row.verify_sent_at ?? 0),
+    };
+  }
+
+  public saveVerificationCode(userId: number, codeHash: string, expiresAt: number, sentAt: number): void {
+    this.db
+      .prepare(
+        'UPDATE users SET verify_code_hash = ?, verify_expires_at = ?, verify_attempts = 0, verify_sent_at = ? WHERE id = ?'
+      )
+      .run(codeHash, expiresAt, sentAt, userId);
+  }
+
+  public markEmailVerified(userId: number): void {
+    this.db
+      .prepare(
+        "UPDATE users SET email_verified = 1, verify_code_hash = '', verify_expires_at = 0, verify_attempts = 0 WHERE id = ?"
+      )
+      .run(userId);
+  }
+
+  public incrementVerificationAttempts(userId: number): number {
+    this.db.prepare('UPDATE users SET verify_attempts = verify_attempts + 1 WHERE id = ?').run(userId);
+    const row = this.db.prepare('SELECT verify_attempts FROM users WHERE id = ?').get(userId) as Row | undefined;
+    return Number(row?.verify_attempts ?? 0);
   }
 
   public updateCosmetics(userId: number, avatar: string | null, banner: string | null): void {

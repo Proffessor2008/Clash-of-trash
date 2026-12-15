@@ -18,6 +18,7 @@ import { createStore, type DataStore } from './store';
 import { Router, json } from './http';
 import { RateLimiter, clientIp } from './rateLimit';
 import { getTokenVersion } from './sessionVersion';
+import { createGmailMailer, type Mailer } from './mailer';
 
 export interface AppHandle {
   server: Server;
@@ -79,7 +80,16 @@ function buildCsp(markup: string): string | null {
   ].join('; ');
 }
 
-export async function createApp(config: ServerConfig, storeOverride?: DataStore): Promise<AppHandle> {
+export interface AppOptions {
+  /** Override mail delivery (tests). Pass null to disable sending. */
+  mailer?: Mailer | null;
+}
+
+export async function createApp(
+  config: ServerConfig,
+  storeOverride?: DataStore,
+  options: AppOptions = {}
+): Promise<AppHandle> {
   if (config.dbPath !== ':memory:') {
     mkdirSync(dirname(config.dbPath), { recursive: true });
   }
@@ -95,6 +105,15 @@ export async function createApp(config: ServerConfig, storeOverride?: DataStore)
   server.keepAliveTimeout = 15_000;
   server.maxHeadersCount = 100;
   const router = new Router();
+  const mailer: Mailer | null =
+    options.mailer !== undefined
+      ? options.mailer
+      : config.gmailUser && config.gmailPass
+        ? createGmailMailer(config.gmailUser, config.gmailPass, config.mailFrom)
+        : null;
+  if (config.emailVerificationEnabled && !mailer) {
+    console.warn('[arena] email verification is enabled, but GMAIL_USER/GMAIL_PASS are not set');
+  }
   const hub = new Hub(store, config);
   const apiLimiter = new RateLimiter(config.now);
 
@@ -134,7 +153,7 @@ export async function createApp(config: ServerConfig, storeOverride?: DataStore)
     if (indexMarkup) csp = buildCsp(indexMarkup);
   }
 
-  registerApi(router, store, config, hub);
+  registerApi(router, store, config, hub, mailer);
 
   const resolveUser = async (req: IncomingMessage): Promise<number | null> => {
     const header = req.headers.authorization;

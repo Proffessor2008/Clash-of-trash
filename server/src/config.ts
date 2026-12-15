@@ -24,6 +24,14 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Disable API/WS throttling only for local tests. */
   rateLimitEnabled: boolean;
+  /** Require e-mail confirmation for new accounts. */
+  emailVerificationEnabled: boolean;
+  /** Personal Gmail account used as SMTP sender (App Password, not account password). */
+  gmailUser?: string;
+  gmailPass?: string;
+  mailFrom?: string;
+  verificationTtlMs: number;
+  verificationResendMs: number;
   queueTickMs: number;
   rng: () => number;
   now: () => number;
@@ -78,6 +86,12 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     corsOrigins: parseOrigins(env.CORS_ORIGINS),
     trustProxy: env.TRUST_PROXY === '1' || env.RENDER === 'true',
     rateLimitEnabled: env.RATE_LIMIT_ENABLED !== '0',
+    emailVerificationEnabled: env.EMAIL_VERIFICATION !== '0',
+    gmailUser: env.GMAIL_USER?.trim() || undefined,
+    gmailPass: env.GMAIL_PASS?.replace(/\s+/g, '') || undefined,
+    mailFrom: env.MAIL_FROM?.trim() || undefined,
+    verificationTtlMs: num(env.VERIFY_TTL_MS, 15 * 60_000),
+    verificationResendMs: num(env.VERIFY_RESEND_MS, 60_000),
     queueTickMs: num(env.QUEUE_TICK_MS, 250),
     // Cryptographically strong default for loot boxes, bot decks and drafts.
     rng: () => randomInt(0, 0x1_0000_0000) / 0x1_0000_0000,

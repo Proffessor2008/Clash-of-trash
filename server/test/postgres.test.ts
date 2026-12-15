@@ -21,6 +21,7 @@ const config = loadConfig({
   dbPath: ':memory:',
   authSecret: 'pg-test',
   rateLimitEnabled: false,
+  emailVerificationEnabled: false,
   matchWindowMs: 500,
   queueTickMs: 40,
   inviteTtlMs: 5000,

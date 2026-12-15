@@ -31,6 +31,8 @@ npm run server:start         # http://127.0.0.1:8787
 Деплой: [docs/DEPLOY.md](docs/DEPLOY.md) (VPS, Pages, Layero, Render), для Render —
 готовый [render.yaml](render.yaml) и [docs/RENDER.md](docs/RENDER.md).
 
+Подтверждение e-mail и Gmail SMTP: [docs/EMAIL_VERIFICATION.md](docs/EMAIL_VERIFICATION.md).
+
 PWA и сборка Android APK/AAB: [docs/ANDROID_APK.md](docs/ANDROID_APK.md)
 (manifest, service worker и иконки уже в репозитории).
 

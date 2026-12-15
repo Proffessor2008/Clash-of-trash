@@ -32,6 +32,9 @@ import type {
 export interface DataStore {
   createUser(email: string, passHash: string, nick: string, now: number): Promise<UserRecord>;
   findUserByEmail(email: string): Promise<UserWithSecret | null>;
+  saveVerificationCode(userId: number, codeHash: string, expiresAt: number, sentAt: number): Promise<void>;
+  markEmailVerified(userId: number): Promise<void>;
+  incrementVerificationAttempts(userId: number): Promise<number>;
   findUserById(id: number): Promise<UserRecord | null>;
   getPublicUsers(ids: number[]): Promise<PublicUserRecord[]>;
   updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void>;
@@ -193,6 +196,15 @@ export class SqliteStore implements DataStore {
   }
   public async findUserByEmail(email: string): Promise<UserWithSecret | null> {
     return this.repo.findUserByEmail(email);
+  }
+  public async saveVerificationCode(userId: number, codeHash: string, expiresAt: number, sentAt: number): Promise<void> {
+    this.repo.saveVerificationCode(userId, codeHash, expiresAt, sentAt);
+  }
+  public async markEmailVerified(userId: number): Promise<void> {
+    this.repo.markEmailVerified(userId);
+  }
+  public async incrementVerificationAttempts(userId: number): Promise<number> {
+    return this.repo.incrementVerificationAttempts(userId);
   }
   public async findUserById(id: number): Promise<UserRecord | null> {
     return this.repo.findUserById(id);

@@ -17,6 +17,7 @@ const config = loadConfig({
   dbPath: ':memory:',
   authSecret: 'test-secret',
   rateLimitEnabled: false,
+  emailVerificationEnabled: false,
   matchWindowMs: 900,
   queueTickMs: 40,
   inviteTtlMs: 8000,

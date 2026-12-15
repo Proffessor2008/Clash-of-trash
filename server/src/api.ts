@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'node:http';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { friendCodeFor, hashPassword, issueToken, userIdFromFriendCode, verifyPassword } from './auth';
+import type { Mailer } from './mailer';
 import type { FriendEntry, DeckRecord, PublicUserRecord } from './db';
 import type { DataStore as Repo } from './store';
 import type { ServerConfig } from './config';
@@ -98,7 +100,26 @@ async function sessionPayload(repo: Repo, config: ServerConfig, userId: number) 
   };
 }
 
-export function registerApi(router: Router, repo: Repo, config: ServerConfig, notifier: RealtimeNotifier): void {
+function verificationHash(userId: number, code: string, secret: string): string {
+  return createHmac('sha256', secret).update(`${userId}:${code}`).digest('hex');
+}
+
+function sameVerificationHash(stored: string, actual: string): boolean {
+  if (!stored || stored.length !== actual.length) return false;
+  try {
+    return timingSafeEqual(Buffer.from(stored, 'hex'), Buffer.from(actual, 'hex'));
+  } catch {
+    return false;
+  }
+}
+
+export function registerApi(
+  router: Router,
+  repo: Repo,
+  config: ServerConfig,
+  notifier: RealtimeNotifier,
+  mailer: Mailer | null
+): void {
   const limiter = new RateLimiter(config.now);
   const enforce = (key: string, max: number, windowMs: number): void => {
     if (config.rateLimitEnabled && !limiter.consume(key, max, windowMs)) {
@@ -112,6 +133,26 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     enforce(`${bucket}:user:${userId}`, max, windowMs);
   };
 
+  const issueVerificationCode = async (user: { id: number; email: string; nick: string }): Promise<void> => {
+    if (!mailer) {
+      throw new HttpError(503, 'mail_unavailable', 'Отправка писем временно не настроена');
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const now = config.now();
+    await repo.saveVerificationCode(
+      user.id,
+      verificationHash(user.id, code, config.authSecret),
+      now + config.verificationTtlMs,
+      now
+    );
+    try {
+      await mailer.sendVerificationCode({ to: user.email, code, nick: user.nick });
+    } catch (error) {
+      console.error('[mail] failed to send verification code', error);
+      throw new HttpError(503, 'email_send_failed', 'Не удалось отправить письмо. Попробуйте ещё раз.');
+    }
+  };
+
   // ------------------------------------------------------------- auth
 
   router.add('POST', '/api/auth/register', async ({ req, res, body }) => {
@@ -123,7 +164,22 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     if (!email) throw new HttpError(400, 'invalid_email', 'Некорректный e-mail');
     if (!nick) throw new HttpError(400, 'invalid_nick', 'Ник: 3–16 символов, буквы/цифры/_-');
     if (!password) throw new HttpError(400, 'weak_password', 'Пароль от 6 символов');
-    if (await repo.findUserByEmail(email)) throw new HttpError(409, 'email_taken', 'Этот e-mail уже занят');
+    const existing = await repo.findUserByEmail(email);
+    if (existing) {
+      // Allow an unverified account to request a fresh code with the right password.
+      const samePassword = await verifyPassword(password, existing.pass_hash);
+      if (existing.email_verified === 1 || !samePassword) {
+        throw new HttpError(409, 'email_taken', 'Этот e-mail уже занят');
+      }
+      if (!config.emailVerificationEnabled) {
+        await repo.markEmailVerified(existing.id);
+        json(res, 201, await sessionPayload(repo, config, existing.id));
+        return;
+      }
+      await issueVerificationCode(existing);
+      json(res, 201, { verificationRequired: true, email });
+      return;
+    }
 
     let user;
     try {
@@ -135,7 +191,13 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
       }
       throw error;
     }
-    json(res, 201, await sessionPayload(repo, config, user.id));
+    if (!config.emailVerificationEnabled) {
+      await repo.markEmailVerified(user.id);
+      json(res, 201, await sessionPayload(repo, config, user.id));
+      return;
+    }
+    await issueVerificationCode(user);
+    json(res, 201, { verificationRequired: true, email });
   });
 
   router.add('POST', '/api/auth/login', async ({ req, res, body }) => {
@@ -151,7 +213,68 @@ export function registerApi(router: Router, repo: Repo, config: ServerConfig, no
     if (!user || !valid) {
       throw new HttpError(401, 'invalid_credentials', 'Неверный e-mail или пароль');
     }
+    if (config.emailVerificationEnabled && user.email_verified !== 1) {
+      throw new HttpError(403, 'email_not_verified', 'Подтвердите e-mail: введите код из письма');
+    }
+    if (user.email_verified !== 1) await repo.markEmailVerified(user.id);
     json(res, 200, await sessionPayload(repo, config, user.id));
+  });
+
+  router.add('POST', '/api/auth/verify', async ({ req, res, body }) => {
+    enforceIp(req, 'verify', 30, 10 * 60_000);
+    const input = (body ?? {}) as Record<string, unknown>;
+    const email = normalizeEmail(input.email);
+    const code = String(input.code ?? '').replace(/\s+/g, '');
+    if (!email) throw new HttpError(400, 'invalid_email', 'Некорректный e-mail');
+    if (!/^\d{6}$/.test(code)) throw new HttpError(400, 'invalid_code', 'Введите 6-значный код из письма');
+    enforce(`verify:email:${email}`, 12, 10 * 60_000);
+
+    const user = await repo.findUserByEmail(email);
+    if (!user) throw new HttpError(400, 'invalid_code', 'Неверный код');
+    if (user.email_verified === 1) {
+      // Never mint a session from an email alone: a verified account must sign in.
+      throw new HttpError(409, 'already_verified', 'Почта уже подтверждена. Войдите в аккаунт.');
+    }
+    const now = config.now();
+    if (!user.verify_code_hash || user.verify_expires_at <= now) {
+      throw new HttpError(400, 'code_expired', 'Код истёк. Запросите новый.');
+    }
+    if (user.verify_attempts >= 5) {
+      throw new HttpError(429, 'too_many_attempts', 'Слишком много попыток. Запросите новый код.');
+    }
+    const actual = verificationHash(user.id, code, config.authSecret);
+    if (!sameVerificationHash(user.verify_code_hash, actual)) {
+      await repo.incrementVerificationAttempts(user.id);
+      throw new HttpError(400, 'invalid_code', 'Неверный код');
+    }
+    await repo.markEmailVerified(user.id);
+    json(res, 200, await sessionPayload(repo, config, user.id));
+  });
+
+  router.add('POST', '/api/auth/resend', async ({ req, res, body }) => {
+    enforceIp(req, 'resend', 15, 10 * 60_000);
+    const input = (body ?? {}) as Record<string, unknown>;
+    const email = normalizeEmail(input.email);
+    if (!email) throw new HttpError(400, 'invalid_email', 'Некорректный e-mail');
+    enforce(`resend:email:${email}`, 8, 10 * 60_000);
+    const user = await repo.findUserByEmail(email);
+    if (!user || user.email_verified === 1) {
+      // Do not reveal whether an account exists.
+      json(res, 200, { ok: true });
+      return;
+    }
+    if (!config.emailVerificationEnabled) {
+      await repo.markEmailVerified(user.id);
+      json(res, 200, { ok: true });
+      return;
+    }
+    const now = config.now();
+    if (user.verify_sent_at && now - user.verify_sent_at < config.verificationResendMs) {
+      const wait = Math.ceil((config.verificationResendMs - (now - user.verify_sent_at)) / 1000);
+      throw new HttpError(429, 'resend_too_soon', `Код уже отправлен. Повторите через ${wait} с`);
+    }
+    await issueVerificationCode(user);
+    json(res, 200, { ok: true, email });
   });
 
   router.add(

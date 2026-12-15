@@ -48,7 +48,12 @@ const STATEMENTS = [
     avatar TEXT NOT NULL DEFAULT '{}',
     banner TEXT NOT NULL DEFAULT '',
     created_at BIGINT NOT NULL,
-    token_version INTEGER NOT NULL DEFAULT 1
+    token_version INTEGER NOT NULL DEFAULT 1,
+    email_verified INTEGER NOT NULL DEFAULT 1,
+    verify_code_hash TEXT NOT NULL DEFAULT '',
+    verify_expires_at BIGINT NOT NULL DEFAULT 0,
+    verify_attempts INTEGER NOT NULL DEFAULT 0,
+    verify_sent_at BIGINT NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS profiles (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -325,6 +330,20 @@ export class PostgresStore implements DataStore {
     } catch {
       // column already exists
     }
+    // Existing accounts are treated as verified; only new registrations start unverified.
+    for (const sql of [
+      'ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1',
+      "ALTER TABLE users ADD COLUMN verify_code_hash TEXT NOT NULL DEFAULT ''",
+      'ALTER TABLE users ADD COLUMN verify_expires_at BIGINT NOT NULL DEFAULT 0',
+      'ALTER TABLE users ADD COLUMN verify_attempts INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE users ADD COLUMN verify_sent_at BIGINT NOT NULL DEFAULT 0',
+    ]) {
+      try {
+        await pool.query(sql);
+      } catch {
+        // column already exists
+      }
+    }
   }
 
   public async ping(): Promise<void> {
@@ -348,7 +367,7 @@ export class PostgresStore implements DataStore {
         tag = generateTag();
         try {
           const result = await client.query(
-            'INSERT INTO users (email, pass_hash, nick, tag, avatar, banner, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+            'INSERT INTO users (email, pass_hash, nick, tag, avatar, banner, created_at, email_verified) VALUES ($1, $2, $3, $4, $5, $6, $7, 0) RETURNING id',
             [email, passHash, nick, tag, '{}', '', now]
           );
           id = Number((result.rows[0] as Row).id);
@@ -364,7 +383,7 @@ export class PostgresStore implements DataStore {
 
       await this.starterData(client, id);
       await client.query('COMMIT');
-      return { id, email, nick, tag, avatar: '{}', banner: '', created_at: now };
+      return { id, email, nick, tag, avatar: '{}', banner: '', created_at: now, email_verified: 0 };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -375,11 +394,20 @@ export class PostgresStore implements DataStore {
 
   public async findUserByEmail(email: string): Promise<UserWithSecret | null> {
     const result = await this.pool.query(
-      'SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at FROM users WHERE email = $1',
+      'SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at, email_verified, verify_code_hash, verify_expires_at, verify_attempts, verify_sent_at FROM users WHERE email = $1',
       [email]
     );
     const row = result.rows[0] as Row | undefined;
-    return row ? { ...this.toUser(row), pass_hash: String(row.pass_hash) } : null;
+    return row
+      ? {
+          ...this.toUser(row),
+          pass_hash: String(row.pass_hash),
+          verify_code_hash: String(row.verify_code_hash ?? ''),
+          verify_expires_at: Number(row.verify_expires_at ?? 0),
+          verify_attempts: Number(row.verify_attempts ?? 0),
+          verify_sent_at: Number(row.verify_sent_at ?? 0),
+        }
+      : null;
   }
 
   public async getPublicUsers(ids: number[]): Promise<PublicUserRecord[]> {
@@ -413,7 +441,7 @@ export class PostgresStore implements DataStore {
 
   public async findUserByTag(tag: string): Promise<UserRecord | null> {
     const result = await this.pool.query(
-      'SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE UPPER(tag) = UPPER($1)',
+      'SELECT id, email, nick, tag, avatar, banner, created_at, email_verified FROM users WHERE UPPER(tag) = UPPER($1)',
       [tag]
     );
     const row = result.rows[0] as Row | undefined;
@@ -422,7 +450,7 @@ export class PostgresStore implements DataStore {
 
   public async findUserById(id: number): Promise<UserRecord | null> {
     const result = await this.pool.query(
-      'SELECT id, email, nick, tag, avatar, banner, created_at FROM users WHERE id = $1',
+      'SELECT id, email, nick, tag, avatar, banner, created_at, email_verified FROM users WHERE id = $1',
       [id]
     );
     const row = result.rows[0] as Row | undefined;
@@ -453,7 +481,35 @@ export class PostgresStore implements DataStore {
       avatar: String(row.avatar),
       banner: String(row.banner),
       created_at: Number(row.created_at),
+      email_verified: Number(row.email_verified ?? 1),
     };
+  }
+
+  public async saveVerificationCode(
+    userId: number,
+    codeHash: string,
+    expiresAt: number,
+    sentAt: number
+  ): Promise<void> {
+    await this.pool.query(
+      'UPDATE users SET verify_code_hash = $1, verify_expires_at = $2, verify_attempts = 0, verify_sent_at = $3 WHERE id = $4',
+      [codeHash, expiresAt, sentAt, userId]
+    );
+  }
+
+  public async markEmailVerified(userId: number): Promise<void> {
+    await this.pool.query(
+      "UPDATE users SET email_verified = 1, verify_code_hash = '', verify_expires_at = 0, verify_attempts = 0 WHERE id = $1",
+      [userId]
+    );
+  }
+
+  public async incrementVerificationAttempts(userId: number): Promise<number> {
+    const result = await this.pool.query(
+      'UPDATE users SET verify_attempts = verify_attempts + 1 WHERE id = $1 RETURNING verify_attempts',
+      [userId]
+    );
+    return Number((result.rows[0] as Row | undefined)?.verify_attempts ?? 0);
   }
 
   public async updateCosmetics(userId: number, avatar: string | null, banner: string | null): Promise<void> {

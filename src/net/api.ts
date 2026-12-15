@@ -42,6 +42,8 @@ export interface SessionWire {
   claimedMilestones?: number[];
 }
 
+export type AuthResultWire = SessionWire | { verificationRequired: true; email: string };
+
 export interface MilestoneClaimWire extends SessionWire {
   rewards: CardRewardWire[];
 }
@@ -219,12 +221,20 @@ export class ArenaApi {
     return payload as T;
   }
 
-  public register(input: { email: string; nick: string; password: string }): Promise<SessionWire> {
+  public register(input: { email: string; nick: string; password: string }): Promise<AuthResultWire> {
     return this.request('POST', '/api/auth/register', input);
   }
 
   public login(input: { email: string; password: string }): Promise<SessionWire> {
     return this.request('POST', '/api/auth/login', input);
+  }
+
+  public verifyEmail(input: { email: string; code: string }): Promise<SessionWire> {
+    return this.request('POST', '/api/auth/verify', input);
+  }
+
+  public resendVerification(email: string): Promise<{ ok: boolean }> {
+    return this.request('POST', '/api/auth/resend', { email });
   }
 
   public me(): Promise<SessionWire> {

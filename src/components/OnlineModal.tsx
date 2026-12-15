@@ -303,6 +303,10 @@ export const OnlineModal: React.FC<OnlineModalProps> = ({
         authMode === 'login'
           ? await api.login({ email, password })
           : await api.register({ email, nick, password });
+      if ('verificationRequired' in result) {
+        setError('Подтвердите e-mail: введите код из письма в окне входа');
+        return;
+      }
       await finishAuth(result);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Не удалось подключиться к серверу');

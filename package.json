@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "server:build": "tsc -p server/tsconfig.json",
     "server:start": "node server/dist/server/src/index.js",
-    "server:test": "node server/dist/server/test/integration.test.js && node server/dist/server/test/postgres.test.js && node server/dist/server/test/client-hud.test.js && node server/dist/server/test/training.test.js && node server/dist/server/test/draft.test.js && node server/dist/server/test/draft-flow.test.js",
+    "server:test": "node server/dist/server/test/integration.test.js && node server/dist/server/test/postgres.test.js && node server/dist/server/test/client-hud.test.js && node server/dist/server/test/training.test.js && node server/dist/server/test/draft.test.js && node server/dist/server/test/draft-flow.test.js && node server/dist/server/test/verification.test.js",
     "server:install": "npm install --prefix server --ignore-scripts",
     "server:test:pg": "node server/dist/server/test/postgres.test.js",
     "sim:build": "tsc tools/sim/run.ts tools/sim/duel.ts tools/sim/swap.ts tools/sim/balance-audit.ts tools/sim/duel-matrix.ts tools/sim/live-audit.ts tools/sim/card-audit.ts tools/sim/crossbow-lane.ts tools/sim/rocket-accuracy.ts tools/sim/desant-accuracy.ts tools/sim/icebreaker-accuracy.ts tools/sim/melee-sight.ts tools/sim/lane-targeting.ts --outDir .sim-build --module commonjs --moduleResolution node --target es2022 --esModuleInterop --skipLibCheck --lib es2022,dom --types node",
