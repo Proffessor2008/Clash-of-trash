@@ -37,6 +37,8 @@ npm run server:start         # http://127.0.0.1:8787
 
 Производительность и аудит узких мест: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
+Фаервол сервера (nftables + fail2ban): [docs/FIREWALL.md](docs/FIREWALL.md).
+
 Подтверждение e-mail, NotiSend/Gmail SMTP: [docs/EMAIL_VERIFICATION.md](docs/EMAIL_VERIFICATION.md).
 
 PWA и сборка Android APK/AAB: [docs/ANDROID_APK.md](docs/ANDROID_APK.md)
