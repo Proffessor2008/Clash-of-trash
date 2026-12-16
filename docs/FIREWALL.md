@@ -1,6 +1,6 @@
 # Firewall на TimeWeb (nftables + fail2ban)
 
-Сервер: `186.246.29.25`, Ubuntu 26.04.
+Сервер: `45.9.122.238`, Ubuntu 26.04.
 
 ## Что установлено
 
@@ -25,7 +25,6 @@
 - ICMPv6 (neighbor discovery, PMTU, диагностика);
 - TCP 22 (SSH) — не более 12 новых подключений/мин, burst 20 пакетов;
 - TCP 80/443 (nginx);
-- TCP 10050 (Zabbix agent) **только** с 92.53.116.12, 92.53.116.111, 92.53.116.119;
 - остальное дропается и логируется с rate-limit 5/мин (prefix `trashmanal-fw-drop:`).
 
 ## nftables
@@ -51,8 +50,6 @@ table inet trashmanal_fw {
 
         tcp dport 22 ct state new limit rate 12/minute burst 20 packets accept
         tcp dport { 80, 443 } accept
-        tcp dport 10050 ip saddr { 92.53.116.12, 92.53.116.111, 92.53.116.119 } accept
-
         limit rate 5/minute log prefix "trashmanal-fw-drop: " level info
         counter drop
     }
@@ -124,8 +121,9 @@ fail2ban-client set sshd unbanip 203.0.113.10
 
 - Новое SSH-подключение — проходит.
 - `https://trashmanal.ru/api/health` — 200.
-- Порт 10050 с постороннего IP — недоступен.
-- Порты 8787 и 5432 наружу не слушают (только 127.0.0.1).
+- Порты 8787, 5432 и 10050 наружу не слушают (только 127.0.0.1); Zabbix-агент на новом сервере не установлен.
+- На старом сервере `186.246.29.25` порт 10050 был ограничен IP TimeWeb; после миграции он выключен вместе с приложением.
+
 - `ufw status` → inactive; `systemctl is-enabled nftables fail2ban` → enabled.
 - Fail2ban обнаруживает неудачные попытки `sshd-session` и применяет бан через nftables.
 

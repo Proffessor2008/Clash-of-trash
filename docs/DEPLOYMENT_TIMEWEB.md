@@ -4,11 +4,13 @@
 
 ## Сервер
 
-- IP: `186.246.29.25`, SSH: `root@186.246.29.25`
+- IP: `45.9.122.238`, SSH: `root@45.9.122.238` — новый продакшен.
+- Старый сервер `186.246.29.25` оставлен холодным резервом: `trashmanal.service`,
+  автодеплой и бэкап-таймер на нём остановлены/отключены, данные сохранены.
 - ОС: Ubuntu 26.04, Node.js 22, PostgreSQL 18, nginx 1.28
-- Домен: `trashmanal.ru`, `www.trashmanal.ru` → A-запись `186.246.29.25` (DNS reg.ru)
+- Домен: `trashmanal.ru`, `www.trashmanal.ru` → A-запись `45.9.122.238`
 - HTTPS: Let's Encrypt, автопродление `certbot.timer`
-- Firewall: UFW — открыты только 22, 80, 443
+- Firewall: nftables + fail2ban (UFW отключён); открыты только 22, 80, 443
 - PostgreSQL слушает только `127.0.0.1:5432`; Node — только `127.0.0.1:8787`
 
 ## Компоненты
@@ -68,8 +70,8 @@ PGPASSWORD="$DB_PASS" pg_restore -h 127.0.0.1 -U trashmanal -d trashmanal --clea
 У регистратора reg.ru должны быть записи:
 
 ```
-trashmanal.ru      A  186.246.29.25
-www.trashmanal.ru  A  186.246.29.25
+trashmanal.ru      A  45.9.122.238
+www.trashmanal.ru  A  45.9.122.238
 ```
 
 Сертификат уже выпущен для обоих имён; после смены DNS он продолжит продлеваться автоматически.
