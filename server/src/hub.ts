@@ -24,6 +24,7 @@ import type { FriendlyMode } from '../../src/game/friendlyModes';
 import { isFriendlyMode } from '../../src/game/friendlyModes';
 import type { CardId, ProfileState } from '../../src/game/types';
 import type { InviteRecord } from './db';
+import type { AdminRuntimeStats } from './adminTypes';
 
 type WsRole = 'lobby' | 'game';
 
@@ -252,6 +253,16 @@ export class Hub implements RealtimeNotifier {
   public statusOf(userId: number): PresenceStatus {
     if (this.inBattle.has(userId) || this.draftByUser.has(userId)) return 'in_battle';
     return this.isOnline(userId) ? 'online' : 'offline';
+  }
+
+  /** Live in-memory counters for the admin dashboard. */
+  public adminStats(): AdminRuntimeStats {
+    return {
+      activeBattles: this.battles.size,
+      onlineUsers: this.clients.size,
+      onlineSockets: this.sockets.size,
+      activeDrafts: this.drafts.size,
+    };
   }
 
   public notifyUser(userId: number, message: unknown): void {

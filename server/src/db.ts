@@ -3,6 +3,14 @@ import { CARD_ORDER, DEFAULT_BLUE_DECK } from '../../src/game/constants';
 import type { CardId, CardReward, ProfileState } from '../../src/game/types';
 import { applyChestRewards, type ChestRewardBundle, type ChestSource, type ChestTier } from '../../src/game/chests';
 import type { FriendlyMode } from '../../src/game/friendlyModes';
+import {
+  ADMIN_TABLES,
+  type AdminDatabaseStats,
+  type AdminPlayer,
+  type AdminPlayerPatch,
+  type AdminPlayerSearchResult,
+  type AdminTableName,
+} from './adminTypes';
 import { generateTag } from './auth';
 import {
   buildCardTelemetryReport,
@@ -32,6 +40,8 @@ export interface UserWithSecret extends UserRecord {
   verify_expires_at: number;
   verify_attempts: number;
   verify_sent_at: number;
+  banned_at: number;
+  ban_reason: string;
 }
 
 export interface PublicUserRecord {
@@ -173,7 +183,9 @@ CREATE TABLE IF NOT EXISTS users (
   verify_code_hash TEXT NOT NULL DEFAULT '',
   verify_expires_at INTEGER NOT NULL DEFAULT 0,
   verify_attempts INTEGER NOT NULL DEFAULT 0,
-  verify_sent_at INTEGER NOT NULL DEFAULT 0
+  verify_sent_at INTEGER NOT NULL DEFAULT 0,
+  banned_at INTEGER NOT NULL DEFAULT 0,
+  ban_reason TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS profiles (
   user_id INTEGER PRIMARY KEY,
@@ -339,6 +351,8 @@ export class Repo {
       "ALTER TABLE users ADD COLUMN verify_expires_at INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE users ADD COLUMN verify_attempts INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE users ADD COLUMN verify_sent_at INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN banned_at INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''",
     ]) {
       try {
         this.db.exec(sql);
@@ -390,7 +404,7 @@ export class Repo {
 
   public findUserByEmail(email: string): UserWithSecret | null {
     const row = this.db
-      .prepare('SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at, email_verified, verify_code_hash, verify_expires_at, verify_attempts, verify_sent_at FROM users WHERE email = ?')
+      .prepare('SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at, email_verified, verify_code_hash, verify_expires_at, verify_attempts, verify_sent_at, banned_at, ban_reason FROM users WHERE email = ?')
       .get(email) as Row | undefined;
     return row ? this.toUserWithSecret(row) : null;
   }
@@ -472,7 +486,138 @@ export class Repo {
       verify_expires_at: Number(row.verify_expires_at ?? 0),
       verify_attempts: Number(row.verify_attempts ?? 0),
       verify_sent_at: Number(row.verify_sent_at ?? 0),
+      banned_at: Number(row.banned_at ?? 0),
+      ban_reason: String(row.ban_reason ?? ''),
     };
+  }
+
+  // -------------------------------------------------------------- admin
+
+  private toAdminPlayer(row: Row): AdminPlayer {
+    return {
+      id: Number(row.id),
+      email: String(row.email),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar ?? '{}'),
+      banner: String(row.banner ?? ''),
+      createdAt: Number(row.created_at),
+      emailVerified: Number(row.email_verified ?? 0) === 1,
+      banned: Number(row.banned_at ?? 0) > 0,
+      banReason: String(row.ban_reason ?? ''),
+      coins: Number(row.coins ?? 0),
+      trophies: Number(row.trophies ?? 0),
+      bestTrophies: Number(row.best_trophies ?? 0),
+      level: Number(row.level ?? 1),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+    };
+  }
+
+  private static readonly ADMIN_PLAYER_SELECT = `
+    SELECT u.id, u.email, u.nick, u.tag, u.avatar, u.banner, u.created_at,
+           u.email_verified, u.banned_at, u.ban_reason,
+           COALESCE(p.coins, 0) AS coins,
+           COALESCE(p.trophies, 0) AS trophies,
+           COALESCE(p.best_trophies, 0) AS best_trophies,
+           COALESCE(p.level, 1) AS level,
+           COALESCE(p.wins, 0) AS wins,
+           COALESCE(p.losses, 0) AS losses,
+           COALESCE(p.draws, 0) AS draws
+      FROM users u
+      LEFT JOIN profiles p ON p.user_id = u.id
+  `;
+
+  public getAdminPlayer(id: number): AdminPlayer | null {
+    const row = this.db
+      .prepare(`${Repo.ADMIN_PLAYER_SELECT} WHERE u.id = ?`)
+      .get(id) as Row | undefined;
+    return row ? this.toAdminPlayer(row) : null;
+  }
+
+  public searchAdminPlayers(query: string, limit: number, offset: number): AdminPlayerSearchResult {
+    const term = query.trim();
+    const where = term
+      ? `WHERE (
+          CAST(u.id AS TEXT) = ? OR
+          u.nick LIKE ? COLLATE NOCASE OR
+          u.email LIKE ? COLLATE NOCASE OR
+          UPPER(u.tag) = UPPER(?)
+        )`
+      : '';
+    const like = `%${term}%`;
+    const args = term ? [term, like, like, term] : [];
+    const totalRow = this.db
+      .prepare(`SELECT COUNT(*) AS n FROM users u ${where}`)
+      .get(...args) as Row | undefined;
+    const rows = this.db
+      .prepare(`${Repo.ADMIN_PLAYER_SELECT} ${where} ORDER BY u.id DESC LIMIT ? OFFSET ?`)
+      .all(...args, limit, offset) as Row[];
+    return { players: rows.map((row) => this.toAdminPlayer(row)), total: Number(totalRow?.n ?? 0) };
+  }
+
+  public getAdminDatabaseStats(now: number): AdminDatabaseStats {
+    const row = this.db
+      .prepare(
+        'SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recent FROM users'
+      )
+      .get(now - 24 * 60 * 60_000) as Row | undefined;
+    return {
+      totalPlayers: Number(row?.total ?? 0),
+      newPlayers24h: Number(row?.recent ?? 0),
+    };
+  }
+
+  public updateAdminPlayer(id: number, patch: AdminPlayerPatch, now: number): AdminPlayer | null {
+    const exists = this.db.prepare('SELECT 1 AS x FROM users WHERE id = ?').get(id);
+    if (!exists) return null;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('INSERT OR IGNORE INTO profiles (user_id) VALUES (?)').run(id);
+      if (patch.coins !== undefined) {
+        this.db.prepare('UPDATE profiles SET coins = ? WHERE user_id = ?').run(patch.coins, id);
+      }
+      if (patch.trophies !== undefined) {
+        this.db
+          .prepare('UPDATE profiles SET trophies = ?, best_trophies = MAX(best_trophies, ?) WHERE user_id = ?')
+          .run(patch.trophies, patch.trophies, id);
+      }
+      if (patch.emailVerified !== undefined) {
+        this.db
+          .prepare(
+            "UPDATE users SET email_verified = ?, verify_code_hash = '', verify_expires_at = 0, verify_attempts = 0 WHERE id = ?"
+          )
+          .run(patch.emailVerified ? 1 : 0, id);
+      }
+      if (patch.banned !== undefined) {
+        if (patch.banned) {
+          this.db
+            .prepare(
+              'UPDATE users SET banned_at = CASE WHEN banned_at = 0 THEN ? ELSE banned_at END, ban_reason = ? WHERE id = ?'
+            )
+            .run(now, patch.banReason ?? '', id);
+        } else {
+          this.db.prepare("UPDATE users SET banned_at = 0, ban_reason = '' WHERE id = ?").run(id);
+        }
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    return this.getAdminPlayer(id);
+  }
+
+  public listAdminTableRows(
+    table: AdminTableName,
+    limit: number,
+    offset: number
+  ): Array<Record<string, unknown>> {
+    const spec = ADMIN_TABLES[table];
+    if (!spec) return [];
+    const sql = `SELECT ${spec.columns.join(', ')} FROM ${table} ORDER BY ${spec.orderBy} LIMIT ? OFFSET ?`;
+    return this.db.prepare(sql).all(limit, offset) as Row[];
   }
 
   public saveVerificationCode(userId: number, codeHash: string, expiresAt: number, sentAt: number): void {

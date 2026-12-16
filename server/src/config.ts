@@ -24,6 +24,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Disable API/WS throttling only for local tests. */
   rateLimitEnabled: boolean;
+  /** Shared secret for the built-in admin API (x-admin-key header). */
+  adminSecret?: string;
   /** Require e-mail confirmation for new accounts. */
   emailVerificationEnabled: boolean;
   /** Yandex mailbox + app password (preferred SMTP provider). */
@@ -103,6 +105,7 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     corsOrigins: parseOrigins(env.CORS_ORIGINS),
     trustProxy: env.TRUST_PROXY === '1' || env.RENDER === 'true',
     rateLimitEnabled: env.RATE_LIMIT_ENABLED !== '0',
+    adminSecret: env.ADMIN_SECRET?.trim() || undefined,
     emailVerificationEnabled: env.EMAIL_VERIFICATION !== '0',
     yandexUser: env.YANDEX_USER?.trim() || undefined,
     yandexPass: env.YANDEX_PASS?.replace(/\s+/g, '') || undefined,

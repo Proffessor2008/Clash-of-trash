@@ -12,6 +12,7 @@ import {
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { verifyToken } from './auth';
 import { registerApi } from './api';
+import { registerAdmin } from './admin';
 import type { ServerConfig } from './config';
 import { Hub } from './hub';
 import { createStore, type DataStore } from './store';
@@ -44,7 +45,7 @@ const MIME: Record<string, string> = {
 /** Only the files that are actually part of the built client may be served. */
 function isAllowedStatic(relativePath: string): boolean {
   const posix = relativePath.split(sep).join('/');
-  if (posix === 'index.html' || posix === 'manifest.json' || posix === 'sw.js') return true;
+  if (posix === 'index.html' || posix === 'admin.html' || posix === 'manifest.json' || posix === 'sw.js') return true;
   if (posix === '.well-known/assetlinks.json') return true;
   return /^(icons|assets)\/[A-Za-z0-9._-]+$/.test(posix);
 }
@@ -158,14 +159,17 @@ export async function createApp(
   let csp: string | null = null;
   if (hasStatic) {
     cacheAsset('index.html');
+    cacheAsset('admin.html');
     cacheAsset('manifest.json');
     cacheAsset('sw.js');
     cacheAsset('.well-known/assetlinks.json');
     const indexMarkup = cachedAssets.get('index.html')?.body.toString('utf8') ?? '';
-    if (indexMarkup) csp = buildCsp(indexMarkup);
+    const adminMarkup = cachedAssets.get('admin.html')?.body.toString('utf8') ?? '';
+    if (indexMarkup || adminMarkup) csp = buildCsp(indexMarkup + '\n' + adminMarkup);
   }
 
   registerApi(router, store, config, hub, mailer);
+  registerAdmin(router, store, config, hub);
 
   const resolveUser = async (req: IncomingMessage): Promise<number | null> => {
     const header = req.headers.authorization;
@@ -197,7 +201,7 @@ export async function createApp(
     if (origin) {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('vary', 'Origin');
-      res.setHeader('access-control-allow-headers', 'content-type, authorization');
+      res.setHeader('access-control-allow-headers', 'content-type, authorization, x-admin-key');
       res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     }
   };

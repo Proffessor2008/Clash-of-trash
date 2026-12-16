@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="theme-color" content="#060913" />
+  <title>Trash Manal — Админ-панель</title>
+  <style>
+    :root {
+      --bg: #060913;
+      --panel: #0e1526;
+      --panel-2: #111b30;
+      --panel-3: #0a1222;
+      --border: #1e2b45;
+      --border-soft: rgba(0, 229, 255, 0.16);
+      --text: #e6f1ff;
+      --muted: #8298b5;
+      --accent: #00e5ff;
+      --accent-2: #ff8a00;
+      --ok: #35e0a1;
+      --danger: #ff5576;
+      --warning: #ffc857;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background:
+        radial-gradient(1100px 500px at 85% -10%, rgba(0, 229, 255, 0.12), transparent 60%),
+        radial-gradient(900px 420px at 0% 110%, rgba(255, 138, 0, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    .brand {
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      font-size: 17px;
+      color: #fff;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .brand span { color: var(--accent); }
+    .brand small {
+      margin-left: 9px;
+      padding: 3px 7px;
+      border: 1px solid rgba(255, 138, 0, 0.45);
+      border-radius: 999px;
+      color: var(--accent-2);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+    }
+    /* Login */
+    .login-view {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 22px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 430px;
+      padding: 30px;
+      background: linear-gradient(160deg, rgba(14, 21, 38, 0.98), rgba(6, 9, 19, 0.98));
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 26px 90px rgba(0, 0, 0, 0.65), 0 0 40px rgba(0, 229, 255, 0.05);
+    }
+    .login-card h1 { margin: 18px 0 6px; font-size: 25px; line-height: 1.1; }
+    .login-card p { margin: 0 0 22px; color: var(--muted); }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel-3);
+      color: var(--text);
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: rgba(0, 229, 255, 0.7);
+      box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.1);
+    }
+    input[type="checkbox"] { width: auto; accent-color: var(--accent); }
+    .btn {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 14px;
+      font-weight: 700;
+      transition: transform 0.08s, border-color 0.15s, background 0.15s;
+    }
+    .btn:hover { border-color: rgba(0, 229, 255, 0.5); background: #14213b; }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      width: 100%;
+      border-color: rgba(0, 229, 255, 0.6);
+      background: linear-gradient(120deg, var(--accent), #3bb7ff);
+      color: #04101b;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 11px 15px;
+    }
+    .btn-primary:hover { background: linear-gradient(120deg, #4ff0ff, #61c5ff); }
+    .btn-accent { border-color: rgba(255, 138, 0, 0.55); color: #ffd9a4; }
+    .btn-accent:hover { background: rgba(255, 138, 0, 0.14); }
+    .btn-danger { border-color: rgba(255, 85, 118, 0.55); color: #ffc2ce; }
+    .btn-danger:hover { background: rgba(255, 85, 118, 0.14); }
+    .btn-small { padding: 6px 9px; font-size: 12px; border-radius: 8px; }
+    .error { color: #ff92a5; font-size: 12px; min-height: 18px; margin: 12px 0 0; }
+    /* Shell */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 13px 22px;
+      background: rgba(6, 9, 19, 0.88);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .page { max-width: 1500px; margin: 0 auto; padding: 20px 22px 50px; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(120px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      position: relative;
+      overflow: hidden;
+      padding: 15px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: linear-gradient(165deg, var(--panel), var(--panel-3));
+    }
+    .stat-card::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 2px;
+      background: var(--accent);
+      opacity: 0.75;
+    }
+    .stat-card:nth-child(2)::after { background: var(--accent-2); }
+    .stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+    .stat-value { margin-top: 7px; font-size: 27px; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: linear-gradient(160deg, rgba(14, 21, 38, 0.95), rgba(10, 18, 34, 0.95));
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.22);
+    }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .panel h2 { margin: 0 0 13px; font-size: 17px; letter-spacing: 0.02em; }
+    .panel-head h2 { margin-bottom: 0; }
+    .toolbar { display: flex; gap: 9px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+    .toolbar input { flex: 1 1 260px; min-width: 0; }
+    .toolbar select { width: auto; min-width: 160px; }
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid rgba(30, 43, 69, 0.7); vertical-align: middle; }
+    th {
+      color: var(--muted);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      background: rgba(6, 9, 19, 0.55);
+      white-space: nowrap;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(0, 229, 255, 0.035); }
+    .players-table { min-width: 1040px; }
+    .players-table td { font-size: 12.5px; }
+    .player-name { font-weight: 800; }
+    .player-tag { color: var(--muted); font-size: 11px; }
+    .player-email { color: #b6c9e2; word-break: break-word; }
+    .mini-input { width: 104px; padding: 6px 8px; font-size: 12px; }
+    .check-cell { text-align: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .badge-ok { color: var(--ok); border-color: rgba(53, 224, 161, 0.35); background: rgba(53, 224, 161, 0.08); }
+    .badge-warn { color: var(--warning); border-color: rgba(255, 200, 87, 0.35); background: rgba(255, 200, 87, 0.08); }
+    .badge-danger { color: var(--danger); border-color: rgba(255, 85, 118, 0.4); background: rgba(255, 85, 118, 0.09); }
+    .row-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+    .player-card-note { display: none; }
+    .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    .pager-info { color: var(--muted); font-size: 12px; }
+    .empty { padding: 28px 14px; text-align: center; color: var(--muted); }
+    .db-table { min-width: 720px; }
+    .db-table td { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    /* Toasts */
+    .toasts {
+      position: fixed;
+      z-index: 100;
+      top: 18px;
+      right: 18px;
+      width: min(360px, calc(100vw - 24px));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      padding: 12px 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #0e1a2f;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+      animation: toastIn 0.18s ease-out;
+    }
+    .toast.ok { border-color: rgba(53, 224, 161, 0.55); }
+    .toast.err { border-color: rgba(255, 85, 118, 0.6); }
+    .toast.warn { border-color: rgba(255, 200, 87, 0.55); }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+    /* Mobile */
+    @media (max-width: 1080px) {
+      .stats-grid { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .topbar { align-items: flex-start; padding: 11px 14px; flex-direction: column; }
+      .top-actions { width: 100%; justify-content: space-between; }
+      .page { padding: 14px 12px 44px; }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .stat-card { padding: 12px; }
+      .stat-value { font-size: 23px; }
+      .panel { padding: 13px; }
+      .players-table { min-width: 0; }
+      .players-table thead { display: none; }
+      .players-table, .players-table tbody, .players-table tr, .players-table td { display: block; width: 100%; }
+      .players-table tr {
+        margin-bottom: 12px;
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: rgba(6, 9, 19, 0.32);
+      }
+      .players-table tr:hover { background: rgba(6, 9, 19, 0.42); }
+      .players-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        border-bottom: 1px dashed rgba(30, 43, 69, 0.75);
+        padding: 7px 0;
+        text-align: right;
+      }
+      .players-table td::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        flex: 0 0 auto;
+        text-align: left;
+      }
+      .players-table td:last-child { border-bottom: none; }
+      .players-table td.action-cell { display: block; text-align: left; }
+      .players-table td.action-cell::before { display: block; margin-bottom: 7px; }
+      .row-actions { justify-content: flex-start; }
+      .mini-input { width: 115px; }
+      .toolbar select { width: 100%; flex: 1 1 160px; }
+      .toolbar input { flex-basis: 100%; }
+      .toasts { top: 10px; right: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="loginView" class="login-view">
+    <section class="login-card">
+      <div class="brand">TRASH <span>MANAL</span><small>ADMIN</small></div>
+      <h1>Админ-панель</h1>
+      <p>Введите секретный ключ администратора. Ключ хранится только в этой вкладке (sessionStorage).</p>
+      <form id="loginForm" autocomplete="off">
+        <div class="field">
+          <label for="secretInput">ADMIN_SECRET</label>
+          <input id="secretInput" type="password" placeholder="••••••••••••••••" spellcheck="false" autocomplete="off" />
+        </div>
+        <button id="loginBtn" class="btn btn-primary" type="submit">Войти</button>
+        <p id="loginError" class="error" role="alert"></p>
+      </form>
+    </section>
+  </main>
+
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="brand">TRASH <span>MANAL</span><small>ADMIN</small></div>
+      <div class="top-actions">
+        <span class="status-pill"><span class="status-dot"></span><span id="adminStatus">на связи</span></span>
+        <button id="logoutBtn" class="btn btn-small" type="button">Выйти</button>
+      </div>
+    </header>
+    <div class="page">
+      <section class="stats-grid" aria-label="Статистика сервера">
+        <div class="stat-card"><div class="stat-label">Всего игроков</div><div id="statTotal" class="stat-value">—</div></div>
+        <div class="stat-card"><div class="stat-label">Новых за 24ч</div><div id="statNew" class="stat-value">—</div></div>
+        <div class="stat-card"><div class="stat-label">Онлайн (люди)</div><div id="statOnlineUsers" class="stat-value">—</div></div>
+        <div class="stat-card"><div class="stat-label">WebSocket сокеты</div><div id="statSockets" class="stat-value">—</div></div>
+        <div class="stat-card"><div class="stat-label">Активных боёв</div><div id="statBattles" class="stat-value">—</div></div>
+        <div class="stat-card"><div class="stat-label">Активных драфтов</div><div id="statDrafts" class="stat-value">—</div></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Игроки</h2>
+          <button id="refreshPlayers" class="btn btn-small" type="button">Обновить</button>
+        </div>
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="Живой поиск: ID, ник, e-mail или тег…" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="table-wrap">
+          <table class="players-table" aria-label="Игроки">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Игрок</th>
+                <th>E-mail</th>
+                <th>Регистрация</th>
+                <th>Баланс</th>
+                <th>Кубки</th>
+                <th>Почта</th>
+                <th>Статус</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody id="playersBody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <button id="playersPrev" class="btn btn-small" type="button">← Назад</button>
+          <span id="playersPage" class="pager-info">—</span>
+          <button id="playersNext" class="btn btn-small" type="button">Далее →</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Последние записи БД</h2>
+          <button id="refreshTable" class="btn btn-small" type="button">Обновить</button>
+        </div>
+        <div class="toolbar">
+          <select id="tableSelect" aria-label="Таблица БД"></select>
+          <select id="rowsLimit" aria-label="Количество строк">
+            <option value="25">25 строк</option>
+            <option value="50">50 строк</option>
+            <option value="100">100 строк</option>
+            <option value="200">200 строк</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="db-table" aria-label="Записи БД">
+            <thead><tr id="dbHead"></tr></thead>
+            <tbody id="dbBody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <button id="tablePrev" class="btn btn-small" type="button">← Назад</button>
+          <span id="tablePage" class="pager-info">—</span>
+          <button id="tableNext" class="btn btn-small" type="button">Далее →</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+      var KEY_STORAGE = 'tm_admin_secret_v1';
+      var state = {
+        key: '',
+        page: 1,
+        limit: 25,
+        total: 0,
+        query: '',
+        tables: [],
+        table: 'users',
+        tableOffset: 0,
+        tableLimit: 25,
+        statsTimer: null,
+        searchTimer: null
+      };
+      var els = {
+        loginView: document.getElementById('loginView'),
+        appView: document.getElementById('appView'),
+        loginForm: document.getElementById('loginForm'),
+        secretInput: document.getElementById('secretInput'),
+        loginBtn: document.getElementById('loginBtn'),
+        loginError: document.getElementById('loginError'),
+        logoutBtn: document.getElementById('logoutBtn'),
+        adminStatus: document.getElementById('adminStatus'),
+        toasts: document.getElementById('toasts'),
+        playersBody: document.getElementById('playersBody'),
+        searchInput: document.getElementById('searchInput'),
+        refreshPlayers: document.getElementById('refreshPlayers'),
+        playersPrev: document.getElementById('playersPrev'),
+        playersNext: document.getElementById('playersNext'),
+        playersPage: document.getElementById('playersPage'),
+        refreshTable: document.getElementById('refreshTable'),
+        tableSelect: document.getElementById('tableSelect'),
+        rowsLimit: document.getElementById('rowsLimit'),
+        dbHead: document.getElementById('dbHead'),
+        dbBody: document.getElementById('dbBody'),
+        tablePrev: document.getElementById('tablePrev'),
+        tableNext: document.getElementById('tableNext'),
+        tablePage: document.getElementById('tablePage'),
+        statTotal: document.getElementById('statTotal'),
+        statNew: document.getElementById('statNew'),
+        statOnlineUsers: document.getElementById('statOnlineUsers'),
+        statSockets: document.getElementById('statSockets'),
+        statBattles: document.getElementById('statBattles'),
+        statDrafts: document.getElementById('statDrafts')
+      };
+
+      function toast(message, kind) {
+        var el = document.createElement('div');
+        el.className = 'toast ' + (kind || 'ok');
+        el.textContent = message;
+        els.toasts.appendChild(el);
+        while (els.toasts.children.length > 4) els.toasts.removeChild(els.toasts.firstChild);
+        window.setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 3800);
+      }
+
+      function setStatus(text) {
+        els.adminStatus.textContent = text;
+      }
+
+      async function api(path, options) {
+        options = options || {};
+        var headers = { 'x-admin-key': state.key };
+        if (options.body !== undefined) headers['content-type'] = 'application/json';
+        var controller = new AbortController();
+        var timeout = window.setTimeout(function () { controller.abort(); }, 16000);
+        var response;
+        try {
+          response = await fetch(path, {
+            method: options.method || 'GET',
+            headers: headers,
+            body: options.body === undefined ? undefined : JSON.stringify(options.body),
+            signal: controller.signal,
+            cache: 'no-store'
+          });
+        } catch (error) {
+          window.clearTimeout(timeout);
+          throw new Error(error && error.name === 'AbortError' ? 'Сервер не отвечает' : 'Сетевая ошибка');
+        }
+        window.clearTimeout(timeout);
+        var payload = null;
+        try { payload = await response.json(); } catch (e) { payload = null; }
+        if (!response.ok) {
+          var message = payload && payload.error && payload.error.message ? payload.error.message : 'Ошибка запроса (' + response.status + ')';
+          if (response.status === 401) {
+            clearSecret();
+            showLogin('Ключ недействителен. Войдите заново.');
+          }
+          throw new Error(message);
+        }
+        return payload;
+      }
+
+      function saveSecret(value) {
+        state.key = value;
+        try { sessionStorage.setItem(KEY_STORAGE, value); } catch (e) { /* storage unavailable */ }
+      }
+
+      function clearSecret() {
+        state.key = '';
+        try { sessionStorage.removeItem(KEY_STORAGE); } catch (e) { /* ignore */ }
+        stopAutoRefresh();
+      }
+
+      function showLogin(message) {
+        els.appView.classList.add('hidden');
+        els.loginView.classList.remove('hidden');
+        els.secretInput.value = '';
+        els.loginError.textContent = message || '';
+        setTimeout(function () { if (!els.loginView.classList.contains('hidden')) els.secretInput.focus(); }, 30);
+      }
+
+      function showApp() {
+        els.loginView.classList.add('hidden');
+        els.appView.classList.remove('hidden');
+      }
+
+      function stopAutoRefresh() {
+        if (state.statsTimer) window.clearInterval(state.statsTimer);
+        state.statsTimer = null;
+      }
+
+      async function loadStats(silent) {
+        try {
+          var data = await api('/api/admin/stats');
+          els.statTotal.textContent = data.totalPlayers;
+          els.statNew.textContent = data.newPlayers24h;
+          els.statOnlineUsers.textContent = data.onlineUsers;
+          els.statSockets.textContent = data.onlineSockets;
+          els.statBattles.textContent = data.activeBattles;
+          els.statDrafts.textContent = data.activeDrafts;
+          setStatus('на связи');
+          if (!silent) setStatus('на связи');
+        } catch (error) {
+          setStatus('ошибка связи');
+          if (!silent) toast(error.message, 'err');
+        }
+      }
+
+      function cell(label, textOrNode) {
+        var td = document.createElement('td');
+        td.setAttribute('data-label', label);
+        if (textOrNode instanceof Node) td.appendChild(textOrNode);
+        else td.textContent = textOrNode == null ? '—' : String(textOrNode);
+        return td;
+      }
+
+      function formatDate(ms) {
+        if (!ms) return '—';
+        try { return new Date(Number(ms)).toLocaleString('ru-RU'); } catch (e) { return '—'; }
+      }
+
+      function createPlayerRow(player) {
+        var row = document.createElement('tr');
+        row.dataset.userId = String(player.id);
+
+        row.appendChild(cell('ID', '#' + player.id));
+
+        var identity = document.createElement('div');
+        var name = document.createElement('div');
+        name.className = 'player-name';
+        name.textContent = player.nick;
+        var tag = document.createElement('div');
+        tag.className = 'player-tag';
+        tag.textContent = '#' + player.tag;
+        identity.appendChild(name);
+        identity.appendChild(tag);
+        row.appendChild(cell('Игрок', identity));
+
+        var email = document.createElement('div');
+        email.className = 'player-email';
+        email.textContent = player.email;
+        row.appendChild(cell('E-mail', email));
+
+        row.appendChild(cell('Регистрация', formatDate(player.createdAt)));
+
+        var coinsInput = document.createElement('input');
+        coinsInput.type = 'number';
+        coinsInput.min = '0';
+        coinsInput.step = '1';
+        coinsInput.className = 'mini-input';
+        coinsInput.value = String(player.coins);
+        coinsInput.setAttribute('aria-label', 'Баланс игрока ' + player.id);
+        row.appendChild(cell('Баланс', coinsInput));
+
+        var trophiesInput = document.createElement('input');
+        trophiesInput.type = 'number';
+        trophiesInput.min = '0';
+        trophiesInput.step = '1';
+        trophiesInput.className = 'mini-input';
+        trophiesInput.value = String(player.trophies);
+        trophiesInput.setAttribute('aria-label', 'Кубки игрока ' + player.id);
+        row.appendChild(cell('Кубки', trophiesInput));
+
+        var verifiedCheckbox = document.createElement('input');
+        verifiedCheckbox.type = 'checkbox';
+        verifiedCheckbox.checked = Boolean(player.emailVerified);
+        verifiedCheckbox.setAttribute('aria-label', 'Почта подтверждена ' + player.id);
+        var verifyCell = cell('Почта', verifiedCheckbox);
+        verifyCell.classList.add('check-cell');
+        row.appendChild(verifyCell);
+
+        var statusBox = document.createElement('div');
+        var badge = document.createElement('span');
+        badge.className = 'badge ' + (player.banned ? 'badge-danger' : 'badge-ok');
+        badge.textContent = player.banned ? 'Забанен' : 'Активен';
+        statusBox.appendChild(badge);
+        if (player.banned && player.banReason) {
+          var reason = document.createElement('div');
+          reason.className = 'player-tag';
+          reason.textContent = player.banReason;
+          statusBox.appendChild(reason);
+        }
+        row.appendChild(cell('Статус', statusBox));
+
+        var actions = document.createElement('div');
+        actions.className = 'row-actions';
+
+        var saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-small btn-accent';
+        saveBtn.textContent = 'Сохранить';
+        saveBtn.addEventListener('click', async function () {
+          var coins = Number(coinsInput.value);
+          var trophies = Number(trophiesInput.value);
+          if (!Number.isInteger(coins) || coins < 0) { toast('Баланс должен быть целым числом ≥ 0', 'err'); return; }
+          if (!Number.isInteger(trophies) || trophies < 0) { toast('Кубки должны быть целым числом ≥ 0', 'err'); return; }
+          saveBtn.disabled = true;
+          try {
+            await api('/api/admin/players/' + player.id, {
+              method: 'PATCH',
+              body: { coins: coins, trophies: trophies, emailVerified: verifiedCheckbox.checked }
+            });
+            toast('Игрок #' + player.id + ' сохранён', 'ok');
+            await Promise.all([loadPlayers(), loadStats(true)]);
+          } catch (error) {
+            toast(error.message, 'err');
+            saveBtn.disabled = false;
+          }
+        });
+
+        var banBtn = document.createElement('button');
+        banBtn.type = 'button';
+        banBtn.className = 'btn btn-small ' + (player.banned ? '' : 'btn-danger');
+        banBtn.textContent = player.banned ? 'Разбанить' : 'Забанить';
+        banBtn.addEventListener('click', async function () {
+          if (player.banned) {
+            if (!window.confirm('Снять бан с игрока ' + player.nick + '? Доступ войти вернётся.')) return;
+            banBtn.disabled = true;
+            try {
+              await api('/api/admin/players/' + player.id, { method: 'PATCH', body: { banned: false } });
+              toast('Бан снят', 'ok');
+              await Promise.all([loadPlayers(), loadStats(true)]);
+            } catch (error) {
+              toast(error.message, 'err');
+              banBtn.disabled = false;
+            }
+            return;
+          }
+          var reason = window.prompt('Причина бана игрока ' + player.nick + ':', '');
+          if (reason === null) return;
+          reason = reason.trim();
+          if (!reason) { toast('Причина бана обязательна', 'err'); return; }
+          if (reason.length > 500) { toast('Причина слишком длинная (до 500 символов)', 'err'); return; }
+          banBtn.disabled = true;
+          try {
+            await api('/api/admin/players/' + player.id, { method: 'PATCH', body: { banned: true, banReason: reason } });
+            toast('Игрок #' + player.id + ' забанен', 'ok');
+            await Promise.all([loadPlayers(), loadStats(true)]);
+          } catch (error) {
+            toast(error.message, 'err');
+            banBtn.disabled = false;
+          }
+        });
+
+        actions.appendChild(saveBtn);
+        actions.appendChild(banBtn);
+        var actionCell = cell('Действия', actions);
+        actionCell.classList.add('action-cell');
+        row.appendChild(actionCell);
+        return row;
+      }
+
+      async function loadPlayers() {
+        els.playersBody.innerHTML = '';
+        var loading = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = 9;
+        td.className = 'empty';
+        td.textContent = 'Загрузка…';
+        loading.appendChild(td);
+        els.playersBody.appendChild(loading);
+        els.playersPrev.disabled = true;
+        els.playersNext.disabled = true;
+        try {
+          var data = await api('/api/admin/players?q=' + encodeURIComponent(state.query) + '&page=' + state.page + '&limit=' + state.limit);
+          state.total = data.total;
+          els.playersBody.innerHTML = '';
+          if (!data.players.length) {
+            var emptyRow = document.createElement('tr');
+            var emptyCell = document.createElement('td');
+            emptyCell.colSpan = 9;
+            emptyCell.className = 'empty';
+            emptyCell.textContent = state.query ? 'Игроки не найдены' : 'Пока нет игроков';
+            emptyRow.appendChild(emptyCell);
+            els.playersBody.appendChild(emptyRow);
+          } else {
+            var fragment = document.createDocumentFragment();
+            data.players.forEach(function (player) { fragment.appendChild(createPlayerRow(player)); });
+            els.playersBody.appendChild(fragment);
+          }
+          var pages = Math.max(1, Math.ceil(data.total / state.limit));
+          els.playersPage.textContent = 'Страница ' + state.page + ' из ' + pages + ' · всего ' + data.total;
+          els.playersPrev.disabled = state.page <= 1;
+          els.playersNext.disabled = state.page >= pages;
+        } catch (error) {
+          els.playersBody.innerHTML = '';
+          var errorRow = document.createElement('tr');
+          var errorCell = document.createElement('td');
+          errorCell.colSpan = 9;
+          errorCell.className = 'empty';
+          errorCell.textContent = 'Ошибка: ' + error.message;
+          errorRow.appendChild(errorCell);
+          els.playersBody.appendChild(errorRow);
+          toast(error.message, 'err');
+          els.playersPrev.disabled = false;
+          els.playersNext.disabled = false;
+        }
+      }
+
+      function formatCellValue(value) {
+        if (value === null || value === undefined) return '—';
+        if (typeof value === 'object') {
+          try { return JSON.stringify(value); } catch (e) { return String(value); }
+        }
+        return String(value);
+      }
+
+      async function loadTablesList() {
+        try {
+          var data = await api('/api/admin/tables');
+          state.tables = data.tables || [];
+          els.tableSelect.innerHTML = '';
+          state.tables.forEach(function (table) {
+            var option = document.createElement('option');
+            option.value = table.name;
+            option.textContent = table.name;
+            els.tableSelect.appendChild(option);
+          });
+          if (!state.tables.some(function (t) { return t.name === state.table; })) {
+            state.table = state.tables[0] ? state.tables[0].name : 'users';
+          }
+          els.tableSelect.value = state.table;
+        } catch (error) {
+          toast(error.message, 'err');
+        }
+      }
+
+      async function loadTableRows() {
+        els.dbHead.innerHTML = '';
+        els.dbBody.innerHTML = '';
+        var loading = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = 12;
+        td.className = 'empty';
+        td.textContent = 'Загрузка…';
+        loading.appendChild(td);
+        els.dbBody.appendChild(loading);
+        try {
+          var data = await api('/api/admin/tables/' + encodeURIComponent(state.table) + '?limit=' + state.tableLimit + '&offset=' + state.tableOffset);
+          els.dbHead.innerHTML = '';
+          (data.columns || []).forEach(function (column) {
+            var th = document.createElement('th');
+            th.textContent = column;
+            els.dbHead.appendChild(th);
+          });
+          els.dbBody.innerHTML = '';
+          if (!data.rows.length) {
+            var empty = document.createElement('tr');
+            var emptyCell = document.createElement('td');
+            emptyCell.colSpan = Math.max(1, (data.columns || []).length);
+            emptyCell.className = 'empty';
+            emptyCell.textContent = 'Строк нет';
+            empty.appendChild(emptyCell);
+            els.dbBody.appendChild(empty);
+          } else {
+            var fragment = document.createDocumentFragment();
+            data.rows.forEach(function (row) {
+              var tr = document.createElement('tr');
+              (data.columns || []).forEach(function (column) {
+                var cellEl = document.createElement('td');
+                var value = formatCellValue(row[column]);
+                cellEl.textContent = value;
+                cellEl.title = value;
+                tr.appendChild(cellEl);
+              });
+              fragment.appendChild(tr);
+            });
+            els.dbBody.appendChild(fragment);
+          }
+          els.tablePage.textContent = 'Записи ' + (data.offset + 1) + '–' + (data.offset + data.rows.length) + ' из таблицы ' + data.table;
+          els.tablePrev.disabled = data.offset <= 0;
+          els.tableNext.disabled = data.rows.length < data.limit;
+        } catch (error) {
+          els.dbBody.innerHTML = '';
+          var row = document.createElement('tr');
+          var c = document.createElement('td');
+          c.colSpan = 12;
+          c.className = 'empty';
+          c.textContent = 'Ошибка: ' + error.message;
+          row.appendChild(c);
+          els.dbBody.appendChild(row);
+          toast(error.message, 'err');
+        }
+      }
+
+      async function enterApp() {
+        showApp();
+        setStatus('загрузка…');
+        try {
+          await loadStats(false);
+          await loadTablesList();
+          await Promise.all([loadPlayers(), loadTableRows()]);
+          stopAutoRefresh();
+          state.statsTimer = window.setInterval(function () { loadStats(true); }, 10000);
+        } catch (error) {
+          toast(error.message, 'err');
+        }
+      }
+
+      els.loginForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var value = els.secretInput.value.trim();
+        if (!value) { els.loginError.textContent = 'Введите ключ администратора'; return; }
+        els.loginBtn.disabled = true;
+        els.loginError.textContent = '';
+        var previousKey = state.key;
+        saveSecret(value);
+        try {
+          await api('/api/admin/stats');
+          els.loginBtn.disabled = false;
+          await enterApp();
+        } catch (error) {
+          state.key = previousKey;
+          if (!previousKey) clearSecret();
+          els.loginError.textContent = error.message;
+          els.loginBtn.disabled = false;
+        }
+      });
+
+      els.logoutBtn.addEventListener('click', function () {
+        clearSecret();
+        showLogin('');
+      });
+
+      els.searchInput.addEventListener('input', function () {
+        if (state.searchTimer) window.clearTimeout(state.searchTimer);
+        state.searchTimer = window.setTimeout(function () {
+          state.query = els.searchInput.value.trim();
+          state.page = 1;
+          loadPlayers();
+        }, 300);
+      });
+
+      els.refreshPlayers.addEventListener('click', function () { loadPlayers(); });
+      els.playersPrev.addEventListener('click', function () {
+        if (state.page > 1) { state.page -= 1; loadPlayers(); }
+      });
+      els.playersNext.addEventListener('click', function () {
+        var pages = Math.max(1, Math.ceil(state.total / state.limit));
+        if (state.page < pages) { state.page += 1; loadPlayers(); }
+      });
+
+      els.tableSelect.addEventListener('change', function () {
+        state.table = els.tableSelect.value;
+        state.tableOffset = 0;
+        loadTableRows();
+      });
+      els.rowsLimit.addEventListener('change', function () {
+        state.tableLimit = Number(els.rowsLimit.value) || 25;
+        state.tableOffset = 0;
+        loadTableRows();
+      });
+      els.refreshTable.addEventListener('click', function () { loadTableRows(); });
+      els.tablePrev.addEventListener('click', function () {
+        state.tableOffset = Math.max(0, state.tableOffset - state.tableLimit);
+        loadTableRows();
+      });
+      els.tableNext.addEventListener('click', function () {
+        state.tableOffset += state.tableLimit;
+        loadTableRows();
+      });
+
+      (async function boot() {
+        var saved = '';
+        try { saved = sessionStorage.getItem(KEY_STORAGE) || ''; } catch (e) { saved = ''; }
+        if (!saved) {
+          showLogin('');
+          return;
+        }
+        state.key = saved;
+        try {
+          await api('/api/admin/stats');
+          await enterApp();
+        } catch (error) {
+          clearSecret();
+          showLogin(error.message || 'Войдите заново');
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

@@ -16,6 +16,7 @@ import { RateLimiter, clientIp } from './rateLimit';
 import { userLocks } from './locks';
 import { getTokenVersion, rememberTokenVersion } from './sessionVersion';
 import type { CardId } from '../../src/game/types';
+import type { AdminRuntimeStats } from './adminTypes';
 
 // A real scrypt hash used for unknown e-mails so login timing does not reveal
 // whether an account exists.
@@ -46,6 +47,7 @@ export interface RealtimeNotifier {
   notifyUser(userId: number, message: unknown): void;
   issueWsTicket(userId: number, role: 'lobby' | 'game'): { ticket: string; expiresAt: number };
   closeUserSockets(userId: number): void;
+  adminStats(): AdminRuntimeStats;
 }
 
 export interface PublicUser {
@@ -172,6 +174,14 @@ export function registerApi(
     if (existing) {
       // Allow an unverified account to request a fresh code with the right password.
       const samePassword = await verifyPassword(password, existing.pass_hash);
+      if (existing.banned_at > 0) {
+        if (!samePassword) throw new HttpError(409, 'email_taken', 'Этот e-mail уже занят');
+        throw new HttpError(
+          403,
+          'account_banned',
+          existing.ban_reason ? `Аккаунт заблокирован: ${existing.ban_reason}` : 'Аккаунт заблокирован'
+        );
+      }
       if (existing.email_verified === 1 || !samePassword) {
         throw new HttpError(409, 'email_taken', 'Этот e-mail уже занят');
       }
@@ -217,6 +227,13 @@ export function registerApi(
     if (!user || !valid) {
       throw new HttpError(401, 'invalid_credentials', 'Неверный e-mail или пароль');
     }
+    if (user.banned_at > 0) {
+      throw new HttpError(
+        403,
+        'account_banned',
+        user.ban_reason ? `Аккаунт заблокирован: ${user.ban_reason}` : 'Аккаунт заблокирован'
+      );
+    }
     if (config.emailVerificationEnabled && user.email_verified !== 1) {
       throw new HttpError(403, 'email_not_verified', 'Подтвердите e-mail: введите код из письма');
     }
@@ -235,6 +252,9 @@ export function registerApi(
 
     const user = await repo.findUserByEmail(email);
     if (!user) throw new HttpError(400, 'invalid_code', 'Неверный код');
+    if (user.banned_at > 0) {
+      throw new HttpError(403, 'account_banned', 'Аккаунт заблокирован');
+    }
     if (user.email_verified === 1) {
       // Never mint a session from an email alone: a verified account must sign in.
       throw new HttpError(409, 'already_verified', 'Почта уже подтверждена. Войдите в аккаунт.');
@@ -262,7 +282,7 @@ export function registerApi(
     if (!email) throw new HttpError(400, 'invalid_email', 'Некорректный e-mail');
     enforce(`resend:email:${email}`, 8, 10 * 60_000);
     const user = await repo.findUserByEmail(email);
-    if (!user || user.email_verified === 1) {
+    if (!user || user.email_verified === 1 || user.banned_at > 0) {
       // Do not reveal whether an account exists.
       json(res, 200, { ok: true });
       return;

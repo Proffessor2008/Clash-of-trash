@@ -22,6 +22,13 @@ import type { ChestRewardBundle, ChestTier } from '../../src/game/chests';
 import type { FriendlyMode } from '../../src/game/friendlyModes';
 import type { ServerConfig } from './config';
 import type {
+  AdminDatabaseStats,
+  AdminPlayer,
+  AdminPlayerPatch,
+  AdminPlayerSearchResult,
+  AdminTableName,
+} from './adminTypes';
+import type {
   CardTelemetryReport,
   CardTelemetryRow,
   TelemetryMode,
@@ -41,6 +48,12 @@ export interface DataStore {
   updateNick(userId: number, nick: string): Promise<void>;
   getTokenVersion(userId: number): Promise<number>;
   bumpTokenVersion(userId: number): Promise<number>;
+
+  getAdminPlayer(id: number): Promise<AdminPlayer | null>;
+  searchAdminPlayers(query: string, limit: number, offset: number): Promise<AdminPlayerSearchResult>;
+  getAdminDatabaseStats(now: number): Promise<AdminDatabaseStats>;
+  updateAdminPlayer(id: number, patch: AdminPlayerPatch, now: number): Promise<AdminPlayer | null>;
+  listAdminTableRows(table: AdminTableName, limit: number, offset: number): Promise<Array<Record<string, unknown>>>;
 
   getProfile(userId: number): Promise<ProfileRecord>;
   recordRankedResult(userId: number, outcome: 'win' | 'loss' | 'draw', trophyDelta: number): Promise<ProfileRecord>;
@@ -223,6 +236,25 @@ export class SqliteStore implements DataStore {
   }
   public async bumpTokenVersion(userId: number): Promise<number> {
     return this.repo.bumpTokenVersion(userId);
+  }
+  public async getAdminPlayer(id: number): Promise<AdminPlayer | null> {
+    return this.repo.getAdminPlayer(id);
+  }
+  public async searchAdminPlayers(query: string, limit: number, offset: number): Promise<AdminPlayerSearchResult> {
+    return this.repo.searchAdminPlayers(query, limit, offset);
+  }
+  public async getAdminDatabaseStats(now: number): Promise<AdminDatabaseStats> {
+    return this.repo.getAdminDatabaseStats(now);
+  }
+  public async updateAdminPlayer(id: number, patch: AdminPlayerPatch, now: number): Promise<AdminPlayer | null> {
+    return this.repo.updateAdminPlayer(id, patch, now);
+  }
+  public async listAdminTableRows(
+    table: AdminTableName,
+    limit: number,
+    offset: number
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.repo.listAdminTableRows(table, limit, offset);
   }
   public async getProfile(userId: number): Promise<ProfileRecord> {
     return this.repo.getProfile(userId);

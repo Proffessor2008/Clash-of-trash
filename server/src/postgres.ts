@@ -26,6 +26,14 @@ import type {
 } from './db';
 import type { DataStore } from './store';
 import {
+  ADMIN_TABLES,
+  type AdminDatabaseStats,
+  type AdminPlayer,
+  type AdminPlayerPatch,
+  type AdminPlayerSearchResult,
+  type AdminTableName,
+} from './adminTypes';
+import {
   buildCardTelemetryReport,
   telemetrySince,
   type CardTelemetryReport,
@@ -53,7 +61,9 @@ const STATEMENTS = [
     verify_code_hash TEXT NOT NULL DEFAULT '',
     verify_expires_at BIGINT NOT NULL DEFAULT 0,
     verify_attempts INTEGER NOT NULL DEFAULT 0,
-    verify_sent_at BIGINT NOT NULL DEFAULT 0
+    verify_sent_at BIGINT NOT NULL DEFAULT 0,
+    banned_at BIGINT NOT NULL DEFAULT 0,
+    ban_reason TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS profiles (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -339,6 +349,8 @@ export class PostgresStore implements DataStore {
       'ALTER TABLE users ADD COLUMN verify_expires_at BIGINT NOT NULL DEFAULT 0',
       'ALTER TABLE users ADD COLUMN verify_attempts INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE users ADD COLUMN verify_sent_at BIGINT NOT NULL DEFAULT 0',
+      'ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at BIGINT NOT NULL DEFAULT 0',
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT NOT NULL DEFAULT ''",
     ]) {
       try {
         await pool.query(sql);
@@ -396,7 +408,7 @@ export class PostgresStore implements DataStore {
 
   public async findUserByEmail(email: string): Promise<UserWithSecret | null> {
     const result = await this.pool.query(
-      'SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at, email_verified, verify_code_hash, verify_expires_at, verify_attempts, verify_sent_at FROM users WHERE email = $1',
+      'SELECT id, email, pass_hash, nick, tag, avatar, banner, created_at, email_verified, verify_code_hash, verify_expires_at, verify_attempts, verify_sent_at, banned_at, ban_reason FROM users WHERE email = $1',
       [email]
     );
     const row = result.rows[0] as Row | undefined;
@@ -408,8 +420,155 @@ export class PostgresStore implements DataStore {
           verify_expires_at: Number(row.verify_expires_at ?? 0),
           verify_attempts: Number(row.verify_attempts ?? 0),
           verify_sent_at: Number(row.verify_sent_at ?? 0),
+          banned_at: Number(row.banned_at ?? 0),
+          ban_reason: String(row.ban_reason ?? ''),
         }
       : null;
+  }
+
+  // -------------------------------------------------------------- admin
+
+  private toAdminPlayer(row: Row): AdminPlayer {
+    return {
+      id: Number(row.id),
+      email: String(row.email),
+      nick: String(row.nick),
+      tag: String(row.tag),
+      avatar: String(row.avatar ?? '{}'),
+      banner: String(row.banner ?? ''),
+      createdAt: Number(row.created_at),
+      emailVerified: Number(row.email_verified ?? 0) === 1,
+      banned: Number(row.banned_at ?? 0) > 0,
+      banReason: String(row.ban_reason ?? ''),
+      coins: Number(row.coins ?? 0),
+      trophies: Number(row.trophies ?? 0),
+      bestTrophies: Number(row.best_trophies ?? 0),
+      level: Number(row.level ?? 1),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+    };
+  }
+
+  private static readonly ADMIN_PLAYER_SELECT = `
+    SELECT u.id, u.email, u.nick, u.tag, u.avatar, u.banner, u.created_at,
+           u.email_verified, u.banned_at, u.ban_reason,
+           COALESCE(p.coins, 0) AS coins,
+           COALESCE(p.trophies, 0) AS trophies,
+           COALESCE(p.best_trophies, 0) AS best_trophies,
+           COALESCE(p.level, 1) AS level,
+           COALESCE(p.wins, 0) AS wins,
+           COALESCE(p.losses, 0) AS losses,
+           COALESCE(p.draws, 0) AS draws
+      FROM users u
+      LEFT JOIN profiles p ON p.user_id = u.id
+  `;
+
+  public async getAdminPlayer(id: number): Promise<AdminPlayer | null> {
+    const result = await this.pool.query(`${PostgresStore.ADMIN_PLAYER_SELECT} WHERE u.id = $1`, [id]);
+    const row = result.rows[0] as Row | undefined;
+    return row ? this.toAdminPlayer(row) : null;
+  }
+
+  public async searchAdminPlayers(
+    query: string,
+    limit: number,
+    offset: number
+  ): Promise<AdminPlayerSearchResult> {
+    const term = query.trim();
+    const like = `%${term}%`;
+    const where = term
+      ? `WHERE (
+          CAST(u.id AS TEXT) = $1 OR
+          u.nick ILIKE $2 OR
+          u.email ILIKE $2 OR
+          UPPER(u.tag) = UPPER($1)
+        )`
+      : '';
+    const args = term ? [term, like] : [];
+    const totalResult = await this.pool.query(
+      `SELECT COUNT(*) AS n FROM users u ${where}`,
+      args
+    );
+    const rows = await this.pool.query(
+      `${PostgresStore.ADMIN_PLAYER_SELECT} ${where}
+        ORDER BY u.id DESC LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+      [...args, limit, offset]
+    );
+    return {
+      players: (rows.rows as Row[]).map((row) => this.toAdminPlayer(row)),
+      total: Number((totalResult.rows[0] as Row | undefined)?.n ?? 0),
+    };
+  }
+
+  public async getAdminDatabaseStats(now: number): Promise<AdminDatabaseStats> {
+    const result = await this.pool.query(
+      'SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= $1 THEN 1 ELSE 0 END) AS recent FROM users',
+      [now - 24 * 60 * 60_000]
+    );
+    const row = result.rows[0] as Row | undefined;
+    return {
+      totalPlayers: Number(row?.total ?? 0),
+      newPlayers24h: Number(row?.recent ?? 0),
+    };
+  }
+
+  public async updateAdminPlayer(
+    id: number,
+    patch: AdminPlayerPatch,
+    now: number
+  ): Promise<AdminPlayer | null> {
+    const exists = await this.pool.query('SELECT 1 AS x FROM users WHERE id = $1', [id]);
+    if (exists.rowCount === 0) return null;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [id]);
+      if (patch.coins !== undefined) {
+        await client.query('UPDATE profiles SET coins = $1 WHERE user_id = $2', [patch.coins, id]);
+      }
+      if (patch.trophies !== undefined) {
+        await client.query(
+          'UPDATE profiles SET trophies = $1, best_trophies = GREATEST(best_trophies, $1) WHERE user_id = $2',
+          [patch.trophies, id]
+        );
+      }
+      if (patch.emailVerified !== undefined) {
+        await client.query(
+          "UPDATE users SET email_verified = $1, verify_code_hash = '', verify_expires_at = 0, verify_attempts = 0 WHERE id = $2",
+          [patch.emailVerified ? 1 : 0, id]
+        );
+      }
+      if (patch.banned !== undefined) {
+        if (patch.banned) {
+          await client.query(
+            'UPDATE users SET banned_at = CASE WHEN banned_at = 0 THEN $1 ELSE banned_at END, ban_reason = $2 WHERE id = $3',
+            [now, patch.banReason ?? '', id]
+          );
+        } else {
+          await client.query("UPDATE users SET banned_at = 0, ban_reason = '' WHERE id = $1", [id]);
+        }
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return this.getAdminPlayer(id);
+  }
+
+  public async listAdminTableRows(
+    table: AdminTableName,
+    limit: number,
+    offset: number
+  ): Promise<Array<Record<string, unknown>>> {
+    const spec = ADMIN_TABLES[table];
+    if (!spec) return [];
+    const sql = `SELECT ${spec.columns.join(', ')} FROM ${table} ORDER BY ${spec.orderBy} LIMIT $1 OFFSET $2`;
+    const result = await this.pool.query(sql, [limit, offset]);
+    return result.rows as Row[];
   }
 
   public async getPublicUsers(ids: number[]): Promise<PublicUserRecord[]> {
