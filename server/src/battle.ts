@@ -153,7 +153,11 @@ export class Battle {
     if (this.ended) return false;
     const player = this.players.find((entry) => entry.userId === userId);
     if (!player || this.botControlled.has(userId)) return false;
-    return this.engine.tryPlayCard(player.team, slot, x, y, true, player.seat);
+    const played = this.engine.tryPlayCard(player.team, slot, x, y, true, player.seat);
+    // Confirmation must not wait for the next 30 Hz snapshot: send the new hand,
+    // energy and spawn event immediately after the authoritative input.
+    if (played) this.broadcast();
+    return played;
   }
 
   public applySelect(userId: number, slot: number | null): void {

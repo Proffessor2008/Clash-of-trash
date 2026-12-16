@@ -46,6 +46,7 @@ import { ARENA_H, ARENA_W, CARDS, RIVER_Y } from './game/constants';
 import { GameEngine } from './game/engine';
 import { countUpgradableCards, getClaimableMilestones } from './game/progression';
 import { ArenaRenderer } from './game/renderer';
+import { initRigSprites } from './game/rigSprites';
 import type { ChestDropWire, MatchEndWire, MatchState } from './game/net-protocol';
 import { CARD_ORDER } from './game/constants';
 import type { CardId, CardReward, Difficulty, GameMode, HudSnapshot, PreviewInput, ProfileState, Team } from './game/types';
@@ -152,6 +153,7 @@ const MENU_PAGE_WIDTH: Record<MenuTab, string> = {
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
@@ -414,7 +416,19 @@ export function App() {
   const clientToArena = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0, inArena: false };
-    const rect = canvas.getBoundingClientRect();
+    // The frame loop refreshes this once per frame. Pointermove must not force
+    // layout on every event (it used to cause reflows while the HUD updated).
+    let rect = canvasRectRef.current;
+    if (!rect) {
+      const measured = canvas.getBoundingClientRect();
+      rect = {
+        left: measured.left,
+        top: measured.top,
+        width: measured.width,
+        height: measured.height,
+      };
+      canvasRectRef.current = rect;
+    }
     if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0, inArena: false };
     let x = ((clientX - rect.left) / rect.width) * ARENA_W;
     let y = ((clientY - rect.top) / rect.height) * ARENA_H;
@@ -444,6 +458,8 @@ export function App() {
     engine.liveSpellVisuals = true;
     engineRef.current = engine;
     rendererRef.current = renderer;
+    // Warm the rig sprite cache while the player is still in the menu.
+    initRigSprites();
     setHud(engine.getSnapshot());
 
     let rafId = 0;
@@ -491,8 +507,18 @@ export function App() {
         const ctx = canvas.getContext('2d');
         if (ctx) {
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const targetW = Math.max(1, Math.round(canvas.clientWidth * dpr));
-          const targetH = Math.max(1, Math.round(canvas.clientHeight * dpr));
+          // One layout read per frame feeds both the backing-store size and
+          // pointer-to-arena mapping (previously repeated per preview/pointer event).
+          const measured = canvas.getBoundingClientRect();
+          const rect = {
+            left: measured.left,
+            top: measured.top,
+            width: measured.width,
+            height: measured.height,
+          };
+          canvasRectRef.current = rect;
+          const targetW = Math.max(1, Math.round(rect.width * dpr));
+          const targetH = Math.max(1, Math.round(rect.height * dpr));
           if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
@@ -1181,13 +1207,26 @@ export function App() {
         const previousStateAt = lastOnlineStateAtRef.current;
         const snapshotDt =
           previousStateAt > 0 ? Math.min(0.25, Math.max(0.01, (nowMs - previousStateAt) / 1000)) : 1 / 30;
+        const previousState = onlineStateRef.current;
         lastOnlineStateAtRef.current = nowMs;
         onlineStateRef.current = msg;
         // The engine/renderer use every 30 Hz snapshot; React HUD updates are
         // throttled to ~14 Hz, which removes most mobile React reconciliation
-        // work without changing canvas smoothness.
+        // work without changing canvas smoothness. A card leaving/entering the
+        // hand is the latency-sensitive case: bypass the throttle for it.
+        const handChanged =
+          previousState === null ||
+          (['blue', 'red', 'blue2', 'red2'] as const).some((side) => {
+            const previousHand = previousState[side]?.hand;
+            const nextHand = msg[side]?.hand;
+            if (!previousHand || !nextHand) return previousHand !== nextHand;
+            return (
+              previousHand.length !== nextHand.length ||
+              previousHand.some((card, index) => card !== nextHand[index])
+            );
+          });
         syncEngineFromState(engine, msg, online.side, online.seat, snapshotDt);
-        if (nowMs - lastHudStateAtRef.current >= 70 || msg.phase === 'gameover') {
+        if (handChanged || nowMs - lastHudStateAtRef.current >= 70 || msg.phase === 'gameover') {
           lastHudStateAtRef.current = nowMs;
           const localSelected = engine.players.blue.selectedSlot;
           setHud((prev) => {

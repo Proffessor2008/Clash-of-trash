@@ -130,7 +130,22 @@ export class ArenaSocket {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private lastInboundAt = 0;
+  private connecting = false;
   private authProvider: (() => Promise<string>) | null = null;
+  private networkListenersBound = false;
+
+  /** A phone returning from a tunnel/background must not wait for the backoff timer. */
+  private readonly onNetworkWake = (): void => {
+    if (this.closedByUser || this.ws || this.connecting || !this.authProvider) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    void this.openSocket().catch(() => {
+      if (!this.closedByUser) this.scheduleReconnect();
+    });
+  };
 
   constructor(private readonly url: string) {}
 
@@ -151,16 +166,24 @@ export class ArenaSocket {
   public connect(provider: () => Promise<string>): Promise<void> {
     this.authProvider = provider;
     this.closedByUser = false;
+    if (!this.networkListenersBound && typeof window !== 'undefined') {
+      window.addEventListener('online', this.onNetworkWake);
+      document.addEventListener('visibilitychange', this.onNetworkWake);
+      this.networkListenersBound = true;
+    }
     return this.openSocket();
   }
 
   private async openSocket(): Promise<void> {
+    if (this.ws || this.connecting) return;
     const provider = this.authProvider;
     if (!provider) throw new Error('socket_auth_missing');
+    this.connecting = true;
     let ticket: string;
     try {
       ticket = await provider();
     } catch (error) {
+      this.connecting = false;
       const status = (error as { status?: number }).status;
       if (status === 401 || status === 403 || (error instanceof Error && error.message === 'no_session')) {
         // Auth/session is gone; retrying forever would only spam the API.
@@ -168,7 +191,8 @@ export class ArenaSocket {
       }
       throw error;
     }
-    return new Promise((resolve, reject) => {
+    try {
+      await new Promise<void>((resolve, reject) => {
       const url = `${this.url}${this.url.includes('?') ? '&' : '?'}ticket=${encodeURIComponent(ticket)}`;
       const ws = new WebSocket(url);
       this.ws = ws;
@@ -193,11 +217,15 @@ export class ArenaSocket {
       };
       ws.onclose = () => {
         this.stopHeartbeat();
+        this.connecting = false;
         this.emitStatus(false);
         this.ws = null;
         if (!this.closedByUser) this.scheduleReconnect();
       };
-    });
+      });
+    } finally {
+      this.connecting = false;
+    }
   }
 
   public send(message: ClientMessage): void {
@@ -214,6 +242,12 @@ export class ArenaSocket {
     this.closedByUser = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.stopHeartbeat();
+    if (this.networkListenersBound && typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onNetworkWake);
+      document.removeEventListener('visibilitychange', this.onNetworkWake);
+      this.networkListenersBound = false;
+    }
+    this.connecting = false;
     this.ws?.close();
     this.ws = null;
   }
