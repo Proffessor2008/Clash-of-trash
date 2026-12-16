@@ -35,6 +35,8 @@ npm run server:start         # http://127.0.0.1:8787
 
 Деплой на TimeWeb (trashmanal.ru, автодеплой, БД): [docs/DEPLOYMENT_TIMEWEB.md](docs/DEPLOYMENT_TIMEWEB.md).
 
+Админ-панель и Adminer (управление игроками и БД): [docs/ADMIN.md](docs/ADMIN.md).
+
 Производительность и аудит узких мест: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 Фаервол сервера (nftables + fail2ban): [docs/FIREWALL.md](docs/FIREWALL.md).
